@@ -177,7 +177,7 @@ Como administrador financiero, contador, tesorero o auditor, quiero acceder al m
 
 **Por qué esta prioridad**: El acceso identificado permite que cada usuario del área financiera vea el punto de partida relevante para su rol y establece la base para cualquier operación posterior dentro del módulo. El formateo y la validación del RUT reducen errores de captura, y el control del menú desde el encabezado mantiene la navegación accesible sin cambiar de pantalla.
 
-**Prueba Independiente**: Un usuario de prueba de cada rol puede escribir su RUT con o sin puntos ni guion y con el dígito verificador en mayúscula o minúscula cuando corresponda, comprobar que se formatea y valida, iniciar sesión con su contraseña, verificar el panel según su rol, abrir y cerrar el menú lateral desde el encabezado, cerrar sesión y comprobar que se solicitan nuevamente las credenciales.
+**Prueba Independiente**: Un usuario de prueba de cada rol puede escribir su RUT con o sin puntos ni guion y con el dígito verificador en mayúscula o minúscula cuando corresponda, comprobar que se formatea y valida, iniciar sesión con su contraseña, verificar el panel según su rol, abrir y cerrar el menú lateral desde el encabezado, cerrar sesión y comprobar que se solicitan nuevamente las credenciales. También se comprueban los mensajes para un usuario inactivo y para credenciales válidas sin un rol asignado.
 
 **Escenarios de Aceptación**:
 
@@ -201,6 +201,8 @@ Como administrador financiero, contador, tesorero o auditor, quiero acceder al m
 18. **Dado** que un usuario autenticado ve el encabezado, **cuando** selecciona el botón "Menú" con el menú lateral cerrado, **entonces** el menú lateral se abre y muestra únicamente las secciones permitidas para su rol.
 19. **Dado** que el menú lateral está abierto, **cuando** el usuario selecciona nuevamente el botón "Menú", **entonces** el menú se cierra sin cambiar de pantalla, sin cerrar sesión y sin modificar datos.
 20. **Dado** que un usuario cerró sesión, **cuando** revisa el encabezado de la pantalla de acceso, **entonces** no puede abrir el menú lateral sin autenticarse de nuevo.
+21. **Dado** que un usuario de prueba está inactivo, **cuando** confirma el acceso con su RUT y contraseña, **entonces** el sistema muestra exactamente el mensaje "Usuario inactivo. Contacta al administrador.", no crea la sesión y no abre ningún panel.
+22. **Dado** que un usuario tiene credenciales válidas pero su rol no existe o no es válido, **cuando** confirma el acceso, **entonces** el sistema muestra exactamente el mensaje "El usuario no tiene un rol válido asignado.", no crea la sesión y no abre ningún panel.
 
 **Usuarios de prueba ficticios**:
 
@@ -512,12 +514,16 @@ Como Contador, quiero que cada reporte financiero tenga los botones "Exportar PD
 10. **Dado** que existen datos inconsistentes que impiden validar el reporte, **cuando** se intenta exportar, **entonces** la exportación se bloquea y se muestra la advertencia correspondiente.
 11. **Dado** que se exporta un reporte, **cuando** se revisa el módulo, **entonces** no se modifican cuentas, asientos, pagos, periodos ni filtros.
 12. **Dado** que se revisa el menú lateral, **cuando** se compara con las acciones del reporte, **entonces** la exportación no crea una opción de menú adicional.
+13. **Dado** que se revisan las opciones exportables, **cuando** se consulta el catálogo disponible, **entonces** aparece "Movimientos por Periodo" además de los cuatro reportes financieros.
+14. **Dado** que "Movimientos por Periodo" está visible para un periodo seleccionado, **cuando** se exporta a PDF o Excel, **entonces** el archivo incluye nombre de la empresa, periodo, fecha de generación, columnas Fecha, Concepto, Cuenta, Débito y Crédito, y los totales aplicables.
+15. **Dado** que se revisan los formatos de exportación ofrecidos, **cuando** se comparan con este alcance, **entonces** solo están disponibles PDF y Excel y no se ofrecen CSV ni HTML.
+16. **Dado** que se exporta "Movimientos por Periodo", **cuando** se revisan las cifras y el módulo, **entonces** coinciden con la pantalla, conservan el mismo periodo y no crean una opción de menú ni modifican datos.
 
 ---
 
 ### Historia de Usuario 20 - Filtros de asientos y pagos (Prioridad: P1)
 
-Como usuario, quiero filtrar asientos y pagos por fecha, cuenta, monto y estado, para encontrar rápidamente los movimientos que necesito revisar.
+Como usuario, quiero filtrar asientos y pagos por fecha, cuenta, monto y estado, filtrar cuentas y periodos por texto, y acotar los pagos por tipo y entidad, para encontrar rápidamente los movimientos que necesito revisar.
 
 **Por qué esta prioridad**: Los filtros reducen el tiempo de localización de movimientos y disminuyen errores al revisar listados extensos.
 
@@ -539,6 +545,12 @@ Como usuario, quiero filtrar asientos y pagos por fecha, cuenta, monto y estado,
 12. **Dado** que un rango de fechas o montos es inválido, **cuando** se intenta filtrar, **entonces** se muestra un mensaje específico y no se aplica ese filtro.
 13. **Dado** que un rol no tiene acceso a un listado, **cuando** revisa el módulo, **entonces** no ve los filtros de ese listado.
 14. **Dado** que se revisa el menú lateral, **cuando** se comparan los filtros, **entonces** no se crea una nueva opción de menú ni una pantalla de búsqueda global.
+15. **Dado** que el listado de cuentas contables está visible, **cuando** se usa el filtro "Filtrar cuentas", **entonces** se muestran solo las cuentas cuyo código, nombre o tipo coincide con el texto, sin distinción de mayúsculas ni tildes.
+16. **Dado** que el listado de periodos contables está visible, **cuando** se usa el filtro "Filtrar periodos", **entonces** se muestran solo los periodos cuyo nombre o estado coincide con el texto.
+17. **Dado** que el listado de asientos está visible, **cuando** se escribe en el filtro "Buscar texto", **entonces** se muestran solo los asientos cuyo número o concepto coincide con el texto, sin distinción de mayúsculas ni tildes.
+18. **Dado** que el listado de pagos y cobros está visible, **cuando** se escribe en el filtro "Filtrar pagos", **entonces** se muestran solo los movimientos cuyo número, método o nota coincide con el texto, sin distinción de mayúsculas ni tildes.
+19. **Dado** que el listado de pagos y cobros está visible, **cuando** se selecciona un tipo o una entidad, **entonces** se muestran solo los pagos o cobros de ese tipo y de esa entidad; la opción inicial representa ausencia de filtro.
+20. **Dado** que un filtro produce resultados, **cuando** se revisa el contador del listado de asientos o pagos, **entonces** se muestra exactamente el formato "N registro(s) · $total", donde N es la cantidad de registros filtrados y el total es la suma en CLP de esos registros.
 
 ---
 
@@ -785,6 +797,8 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - ¿Qué ocurre cuando el dígito verificador se escribe como k minúscula o K mayúscula?
 - ¿Qué ocurre cuando el dígito verificador no coincide con la validación del RUT?
 - ¿Qué ocurre cuando se ingresa un RUT válido pero no registrado y una contraseña cualquiera?
+- ¿Qué ocurre cuando se intenta acceder con un usuario inactivo?
+- ¿Qué ocurre cuando las credenciales son válidas pero el usuario no tiene un rol asignado?
 - ¿Qué ocurre cuando se abre y cierra el menú lateral desde el botón "Menú" en una pantalla estrecha?
 - ¿Qué ocurre cuando se cierra sesión mientras el menú lateral está abierto?
 - ¿Qué ocurre cuando la contraseña incluye mayúsculas, minúsculas o caracteres especiales?
@@ -865,6 +879,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - ¿Qué ocurre cuando se cambia el periodo después de abrir el reporte?
 - ¿Qué ocurre cuando se exporta el mismo reporte dos veces seguidas?
 - ¿Qué ocurre cuando se exportan PDF y Excel del mismo periodo?
+- ¿Qué ocurre cuando se solicita exportar "Movimientos por Periodo" en CSV o HTML?
 - ¿Qué ocurre cuando un rol sin acceso a reportes intenta usar los botones directamente?
 - ¿Qué ocurre cuando el archivo no puede descargarse?
 - ¿Qué ocurre cuando se cargan o restablecen datos antes de exportar?
@@ -876,6 +891,9 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - ¿Qué ocurre cuando se selecciona una cuenta sin movimientos?
 - ¿Qué ocurre cuando un pago no tiene asiento relacionado y se filtra por cuenta?
 - ¿Qué ocurre cuando un asiento tiene varias líneas con cuentas distintas?
+- ¿Qué ocurre cuando el filtro de cuentas o asientos incluye tildes, mayúsculas o texto parcial?
+- ¿Qué ocurre cuando el filtro de pagos combina texto, tipo y entidad?
+- ¿Qué ocurre cuando el contador de resultados muestra cero registros y un total en cero?
 - ¿Qué ocurre cuando se restablecen datos con filtros aplicados?
 - ¿Qué ocurre cuando un rol sin acceso intenta usar los filtros directamente?
 - ¿Qué ocurre cuando una tabla no tiene registros?
@@ -1276,6 +1294,24 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-370**: Los importes DEBEN mostrarse en formato chileno con "$", puntos de miles y sin decimales, incluidas las etiquetas compactas.
 - **FR-371**: La semilla y el plan de cuentas DEBEN usar "IVA Débito Fiscal" e "IVA Crédito Fiscal" como nombres de las cuentas de IVA.
 - **FR-372**: Los documentos creados sin moneda explícita DEBEN almacenarse con CLP.
+- **FR-373**: El listado de cuentas contables DEBE ofrecer un filtro textual identificado como `cuentas-filtro`, con texto de ayuda "Código, nombre o tipo".
+- **FR-374**: El filtro de cuentas DEBE mostrar solo las cuentas cuyo código, nombre o tipo coincide con el texto capturado.
+- **FR-375**: El listado de periodos contables DEBE ofrecer un filtro textual identificado como `periodos-filtro`, con texto de ayuda "Nombre o estado".
+- **FR-376**: El filtro de periodos DEBE mostrar solo los periodos cuyo nombre o estado coincide con el texto capturado.
+- **FR-377**: El listado de asientos DEBE ofrecer un filtro textual identificado como `asientos-filtro`, con texto de ayuda "Número o concepto".
+- **FR-378**: El listado de pagos y cobros DEBE ofrecer un filtro textual identificado como `pagos-filtro-texto`, con texto de ayuda "Número, método o nota".
+- **FR-379**: El listado de pagos y cobros DEBE ofrecer los filtros `pagos-filtro-tipo`, con opciones para pago o cobro, y `pagos-filtro-entidad`, con opciones de cliente o proveedor; la opción inicial de cada uno DEBE representar ausencia de filtro.
+- **FR-380**: Los filtros textuales DEBEN comparar sin distinción de mayúsculas ni tildes y DEBEN combinarse con los demás filtros activos del listado.
+- **FR-381**: Los listados de asientos y pagos DEBEN mostrar un contador con el formato exacto "N registro(s) · $total", donde N es la cantidad de registros resultantes y el total es la suma en CLP de esos registros.
+- **FR-382**: El total del contador DEBE calcularse desde los registros filtrados usando importes enteros en centavos y DEBE mostrar cero cuando no haya registros.
+- **FR-383**: El catálogo de exportación DEBE incluir "Movimientos por Periodo" además de los cuatro reportes financieros existentes.
+- **FR-384**: La exportación de "Movimientos por Periodo" DEBE presentar las columnas Fecha, Concepto, Cuenta, Débito y Crédito, junto con la empresa, el periodo, la fecha de generación y los totales aplicables.
+- **FR-385**: La exportación DEBE ofrecer únicamente PDF y Excel para este alcance, incluido "Movimientos por Periodo".
+- **FR-386**: El sistema NO DEBE ofrecer exportación en CSV ni HTML.
+- **FR-387**: "Movimientos por Periodo" DEBE usar el mismo modelo de exportación, permisos, periodo y validación que los reportes, sin modificar datos ni crear una opción de menú.
+- **FR-388**: Cuando un usuario inactivo intente iniciar sesión con credenciales válidas, el sistema DEBE mostrar exactamente "Usuario inactivo. Contacta al administrador." y NO DEBE crear la sesión.
+- **FR-389**: Cuando las credenciales sean válidas pero el usuario no tenga un rol válido asignado, el sistema DEBE mostrar exactamente "El usuario no tiene un rol válido asignado." y NO DEBE crear la sesión.
+- **FR-390**: Los mensajes de usuario inactivo y rol inválido NO DEBEN sustituir el mensaje genérico "RUT o contraseña incorrectos" para RUT inexistente o contraseña incorrecta.
 
 ### Requisitos de Extensibilidad 
 
@@ -1524,6 +1560,16 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-162**: El 100% de las referencias visibles y persistidas a la moneda usa CLP.
 - **SC-163**: El 100% de las cuentas de IVA en datos de ejemplo usa "IVA Débito Fiscal" o "IVA Crédito Fiscal".
 - **SC-164**: Se detectan 0 cambios en cálculos, permisos e igualdad contable tras el cambio de moneda y terminología.
+- **SC-165**: El 100% de las búsquedas en `cuentas-filtro` devuelve solo las cuentas cuyo código, nombre o tipo coincide con el texto.
+- **SC-166**: El 100% de las búsquedas en `periodos-filtro` devuelve solo los periodos cuyo nombre o estado coincide con el texto.
+- **SC-167**: El 100% de las búsquedas en `asientos-filtro` devuelve solo los asientos cuyo número o concepto coincide con el texto, sin distinguir mayúsculas ni tildes.
+- **SC-168**: El 100% de las búsquedas en `pagos-filtro-texto`, `pagos-filtro-tipo` y `pagos-filtro-entidad` devuelve solo los pagos o cobros que cumplen todos los criterios aplicados.
+- **SC-169**: El 100% de los contadores de asientos y pagos muestra exactamente el formato "N registro(s) · $total" con la cantidad y el total de los registros filtrados.
+- **SC-170**: El 100% de las exportaciones de "Movimientos por Periodo" genera PDF o Excel con empresa, periodo, fecha, columnas y totales coherentes con la pantalla.
+- **SC-171**: Se detectan 0 opciones de exportación CSV o HTML en este alcance.
+- **SC-172**: El 100% de los intentos de acceso con un usuario inactivo muestra "Usuario inactivo. Contacta al administrador." y no crea sesión.
+- **SC-173**: El 100% de los intentos de acceso con credenciales válidas y rol inválido muestra "El usuario no tiene un rol válido asignado." y no crea sesión.
+- **SC-174**: El 100% de los intentos con RUT inexistente o contraseña incorrecta conserva el mensaje "RUT o contraseña incorrectos".
 
 ## Suposiciones
 

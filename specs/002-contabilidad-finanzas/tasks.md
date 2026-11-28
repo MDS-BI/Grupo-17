@@ -892,6 +892,17 @@ description: "Task list for feature implementation"
 
 ---
 
+## Fase 40: Alineación documental del comportamiento vigente
+
+**Propósito**: Registrar en la documentación de la característica los comportamientos ya presentes en el módulo que quedaron fuera de las historias documentadas, sin modificar código.
+
+- [X] T347 [US20] Documentar en `spec.md`, `contracts/filtros-movimientos.md` y `data-model.md` los filtros textuales de cuentas, periodos, asientos y pagos, el filtro de tipo y entidad de pagos, la normalización de texto y el contador `N registro(s) · $total` (FR-373–FR-382, SC-165–SC-169)
+- [X] T348 [US19] Documentar en `spec.md`, `contracts/exportacion-reportes.md` y `data-model.md` el reporte exportable "Movimientos por Periodo" en PDF y Excel, con columnas Fecha, Concepto, Cuenta, Débito y Crédito, excluyendo CSV y HTML de este alcance (FR-383–FR-387, SC-170–SC-171)
+- [X] T349 [US8] Documentar en `spec.md`, `contracts/acceso-roles.md` y `data-model.md` los mensajes "Usuario inactivo. Contacta al administrador." y "El usuario no tiene un rol válido asignado.", conservando el error genérico de credenciales (FR-388–FR-390, SC-172–SC-174)
+- [X] T350 Verificar que `spec.md`, `contracts/`, `data-model.md` y `tasks.md` describen de forma coherente el alcance aprobado, sin introducir comportamientos externos a él
+
+---
+
 ## Dependencias y Orden de Ejecución
 
 - La Fase 1 (Configuración) y la Fase 2 (Fundacional) bloquean todas las historias de usuario.
@@ -899,7 +910,7 @@ description: "Task list for feature implementation"
 - US1 debe completarse antes que US7 porque `calcularGastosPorCuenta()` se reutiliza en las series de la sección "Análisis financiero".
 - US8, US9 y US10 son prerrequisitos funcionales para verificar vistas por sesión, permisos y semilla en US1 y US7.
 - US11 y US24–US26 cierran la navegación y el formato antes de las mejoras visuales P2.
-- Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias.
+- Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias; la Fase 40 cierra la trazabilidad documental del comportamiento vigente.
 - Los archivos compartidos `src/contabilidad/reportes.js`, `src/contabilidad/dinero.js`, `src/app.js` y `src/styles.css` son puntos de serialización: no marcar tareas que los modifiquen como `[P]`.
 
 ## Ejemplos Paralelos por Historia de Usuario

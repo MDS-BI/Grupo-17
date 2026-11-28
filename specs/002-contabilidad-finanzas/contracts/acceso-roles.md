@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacenamiento y las vistas que consumen permisos. La autenticación es una simulación local sin backend (HU8 y HU9).
+Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacenamiento y las vistas que consumen permisos. La autenticación es una simulación local sin backend e incluye mensajes específicos para usuario inactivo y rol inválido (HU8 y HU9).
 
 ## Forma de los Datos
 
@@ -13,7 +13,8 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
   rutNormalizado: "111111111",
   nombre: "Administrador financiero",
   contraseña: "Admin2026!",
-  rol_id: "administrador"
+  rol_id: "administrador",
+  activo: true
 }
 
 // Rol
@@ -49,7 +50,7 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
 
 - `normalizarRUT(rut)`: elimina puntos y guion, normaliza `k`/`K` a `k` y devuelve la forma de comparación.
 - `validarFormatoRUT(rut)`: comprueba 7 u 8 dígitos y dígito verificador numérico o `k`; no valida autenticidad.
-- `iniciarSesion(rut, contraseña)`: compara `normalizarRUT(rut)` y contraseña contra los usuarios de la semilla; crea `Sesion` o devuelve error genérico.
+- `iniciarSesion(rut, contraseña)`: compara `normalizarRUT(rut)` y contraseña contra los usuarios de la semilla; crea `Sesion` o devuelve el mensaje correspondiente a credenciales inválidas, usuario inactivo o rol inválido.
 - `cerrarSesion()`: elimina la sesión activa y bloquea el acceso a cualquier panel.
 - `obtenerSesionActiva()`: devuelve la sesión vigente o `null`.
 - `obtenerPermisos(seccion)`: devuelve el `PermisoRol` de la sección para la sesión activa.
@@ -68,6 +69,9 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
 
 - Entidades, Documentos y Búsqueda siempre son `noDisponible` y no generan `OpcionMenu`.
 - El error para RUT inexistente y contraseña incorrecta es exactamente "RUT o contraseña incorrectos".
+- Si el usuario existe pero `activo === false`, el error es exactamente "Usuario inactivo. Contacta al administrador." y no se crea sesión.
+- Si las credenciales son válidas pero no existe un `Rol` para `rol_id`/`rolId`, el error es exactamente "El usuario no tiene un rol válido asignado." y no se crea sesión.
+- Los mensajes de usuario inactivo y rol inválido no sustituyen al mensaje genérico de credenciales inválidas.
 - Si falta RUT o contraseña, se devuelve un mensaje específico por campo y no se crea sesión.
 - Los permisos se copian a la sesión al autenticarse; un cambio de rol requiere cerrar sesión.
 - Después de cerrar sesión, cualquier intento de navegación interna debe redirigir a la pantalla de acceso.

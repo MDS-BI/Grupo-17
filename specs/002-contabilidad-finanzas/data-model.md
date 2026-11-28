@@ -7,7 +7,7 @@
 
 Este módulo añade contabilidad por partida doble sobre el módulo base. Reutiliza `Entity` (terceros: clientes, proveedores, bancos), `Document` (documentos de origen, p. ej., facturas) y `ModuleConfig` (etiquetas y ciclo de vida), y agrega ocho entidades persistentes: `CuentaContable`, `AsientoContable`, `LineaAsiento`, `Pago`, `PeriodoContable`, `Usuario`, `Rol` y `RegistroActividad`, además de una `Sesion` activa como máximo.
 
-`Usuario` identifica a los cuatro usuarios de prueba mediante RUT, contraseña y rol. `Rol` define el panel de inicio, la matriz de `permisos` y las acciones globales disponibles. `RegistroActividad` conserva la trazabilidad inmutable de creación, edición y anulación de asientos y pagos, con usuario, rol, fecha, hora y campos modificados. Las Historias de Usuario 7 a 29 también introducen conceptos derivados que no se persisten como colecciones independientes: `PermisoRol`, `OpcionMenu`, `PanelInicio`, `DatosEjemplo`, `EstadoInicial`, `DestinoNavegacion`, `ControlAccion`, `EstadoPago`, `ResumenPagos`, `ReporteFinanciero`, `SaldoContable`, `CierrePeriodo`, `AlertaPago`, `ResumenAlerta`, `ArchivoReporte`, `ListadoFiltrado`, `TablaOrdenable`, `IdentidadCorporativa`, `PantallaAcceso`, `FormularioAcceso`, `MenuLateral`, `IdentificacionUsuario`, `ImporteFormateado`, `FormularioVisible`, `ListadoPrincipal`, `ControlFiltro`, `FilaTotales` y `MensajeListaVacia`.
+`Usuario` identifica a los cuatro usuarios de prueba mediante RUT, contraseña y rol. `Rol` define el panel de inicio, la matriz de `permisos` y las acciones globales disponibles. `RegistroActividad` conserva la trazabilidad inmutable de creación, edición y anulación de asientos y pagos, con usuario, rol, fecha, hora y campos modificados. Las Historias de Usuario 7 a 29 también introducen conceptos derivados que no se persisten como colecciones independientes: `PermisoRol`, `OpcionMenu`, `PanelInicio`, `DatosEjemplo`, `EstadoInicial`, `DestinoNavegacion`, `ControlAccion`, `EstadoPago`, `ResumenPagos`, `ReporteFinanciero`, `SaldoContable`, `CierrePeriodo`, `AlertaPago`, `ResumenAlerta`, `ArchivoReporte`, `MovimientosPorPeriodo`, `ListadoFiltrado`, `TablaOrdenable`, `IdentidadCorporativa`, `PantallaAcceso`, `FormularioAcceso`, `MenuLateral`, `IdentificacionUsuario`, `ImporteFormateado`, `FormularioVisible`, `ListadoPrincipal`, `ControlFiltro`, `FilaTotales` y `MensajeListaVacia`.
 
 Cada movimiento económico se registra como un asiento con dos o más líneas cuyos débitos y créditos deben sumar igual (partida doble). Un `Document` puede originar un asiento; un `Pago` puede generar y referenciar su asiento en el libro mayor. Todo importe se almacena como entero en centavos y se formatea en CLP solo en la capa de presentación.
 
@@ -30,6 +30,7 @@ Usuario ficticio y determinista que representa a una persona del área financier
 | nombre | string | — | Nombre visible del usuario de prueba | Obligatorio, no vacío |
 | contraseña | string | — | Credencial fija de demostración | Obligatorio, sensible a mayúsculas. Solo se compara localmente; no se muestra en la interfaz ni se registra en consolas |
 | rol_id | string | FK → Rol (`id`) | Rol asignado al usuario | Obligatorio. Al eliminar el rol se aplica `RESTRICT`; los roles de la semilla no se eliminan |
+| activo | boolean | — | Habilitación del usuario para autenticarse | Por defecto `true`; si es `false`, el acceso válido muestra "Usuario inactivo. Contacta al administrador." y no crea `Sesion` |
 
 **Usuarios de la semilla**:
 
@@ -238,6 +239,8 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 - `rut` se almacena en formato puntuado y su forma normalizada sin puntos ni guion es única.
 - Se aceptan RUT con 7 u 8 dígitos y dígito verificador numérico o `K`/`k`; no se valida autenticidad fuera del listado de usuarios de prueba.
 - La comparación de contraseñas distingue mayúsculas y minúsculas; un RUT inexistente y una contraseña incorrecta producen el mismo mensaje: "RUT o contraseña incorrectos".
+- Si `activo === false`, el acceso con credenciales válidas muestra "Usuario inactivo. Contacta al administrador." y no crea `Sesion`.
+- Si no existe un `Rol` para `rol_id`/`rolId`, el acceso con credenciales válidas muestra "El usuario no tiene un rol válido asignado." y no crea `Sesion`.
 - Si falta RUT o contraseña, se indica qué dato falta y no se abre ningún panel.
 - Los cuatro usuarios de la semilla no se eliminan ni se editan durante la demostración.
 
@@ -334,9 +337,11 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 ### Filtros y ordenación
 
-- Los filtros de asientos aplican a `date`, líneas (`cuenta_id`), totales y `status`; los de pagos aplican a `date`, asiento relacionado, `amount` y estado visible.
-- Los rangos de fecha y monto son inclusivos; una entrada inválida muestra mensaje claro y no altera el listado.
+- Los filtros de asientos aplican a `date`, líneas (`cuenta_id`), totales, `status` y texto de número o concepto; los de pagos aplican a `date`, asiento relacionado, `amount`, estado visible, texto de número/método/nota, tipo y entidad.
+- Los filtros de cuentas aplican a `code`, `name` y `type`; los de periodos aplican a `name` y `status`.
+- La comparación textual elimina tildes y uniforma mayúsculas; los rangos de fecha y monto son inclusivos y una entrada inválida muestra mensaje claro sin alterar el listado.
 - Los filtros se combinan con AND, se pueden limpiar y no persisten entre sesiones ni modifican registros.
+- El contador derivado de cada listado filtrado usa `registros.length` y `totalCentavos` y se presenta como `N registro(s) · $total`.
 - Ordenar tablas no muta entidades: se comparan fechas ISO como cronología, importes como enteros y estados según su orden definido.
 
 ## Precisión Monetaria y Validación de Totales
@@ -472,6 +477,7 @@ No se elimina ninguna de las cinco entidades contables originales; se añaden `U
 - Sin solapamiento de periodos, abiertos o cerrados (clarificación 2026-11-02).
 - La autenticación se simula con `Usuario`, `Rol` y `Sesion` en `sessionStorage`; no existe servicio externo (HU8).
 - El RUT se normaliza para comparar; el mensaje de error es idéntico para RUT desconocido y contraseña incorrecta (HU8).
+- `Usuario.activo === false` produce "Usuario inactivo. Contacta al administrador." y un rol inexistente produce "El usuario no tiene un rol válido asignado.", sin crear sesión (HU8).
 - Los permisos se ocultan en el menú en lugar de deshabilitarse; las secciones excluidas no tienen control de navegación (HU9 y HU11).
 - La carga de semilla reemplaza el conjunto previo y el restablecimiento conserva usuarios y roles (HU10).
 - `fechaVencimiento` es obligatoria y `vencido` es un estado derivado en lectura; no se almacena como valor independiente (HU12).
@@ -482,7 +488,9 @@ No se elimina ninguna de las cinco entidades contables originales; se añaden `U
 - Las alertas de vencimientos son vistas derivadas del panel del Tesorero, con semanas de lunes a domingo y categorías mutuamente excluyentes (HU17).
 - La identidad corporativa usa la constante `Comercial Los Andes SpA` y un logotipo ficticio en línea, sin configuración editable (HU18).
 - La exportación comparte el modelo generado para la pantalla, es de solo lectura y no produce eventos de auditoría (HU19).
+- El catálogo de exportación incluye "Movimientos por Periodo" con columnas Fecha, Concepto, Cuenta, Débito y Crédito; este alcance ofrece solo PDF y Excel y no incluye CSV ni HTML (HU19).
 - Los filtros son estado local de cada listado, no una entidad ni una búsqueda global; el estado de pagos sustituye al control previo para evitar duplicidad (HU20).
+- Los filtros textuales de cuentas, periodos, asientos y pagos, el filtro de tipo/entidad de pagos y el contador `N registro(s) · $total` son vistas derivadas y no se persisten (HU20).
 - Paleta, íconos, ordenación, confirmaciones y menú móvil se derivan de configuración compartida y no alteran reglas financieras (HU21).
 
 ## Notas de Extensibilidad
@@ -606,7 +614,8 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 |---|---|---|
 | `IdentidadCorporativa` | Constante `NOMBRE_EMPRESA = "Comercial Los Andes SpA"` y logotipo ficticio en línea | Presente en el encabezado de todas las pantallas posteriores al acceso |
 | `ModeloExportacion` | Reporte activo, periodo y utilidades compartidas | Único origen para pantalla, PDF y Excel: empresa, periodo, fecha de generación, filas, totales y estado vacío |
-| `ArchivoReporte` | `ModeloExportacion` y generador vanilla | Descarga con `Blob`/`URL.createObjectURL`; nombre `Comercial-Los-Andes-SpA_<reporte>_<periodo>.{pdf,xls}` |
+| `MovimientosPorPeriodo` | `ModeloExportacion` con `reporte = "movimientos"` | Columnas Fecha, Concepto, Cuenta, Débito y Crédito; mismo modelo, permisos y validación que los reportes |
+| `ArchivoReporte` | `ModeloExportacion` y generador vanilla | Descarga con `Blob`/`URL.createObjectURL`; nombre `Comercial-Los-Andes-SpA_<reporte>_<periodo>.{pdf,xls}`; sin CSV ni HTML en este alcance |
 | `TotalesReporte` | Cálculo del reporte | Deben coincidir exactamente entre pantalla y archivo; exportación bloqueada si el reporte no cuadra |
 
 - La identidad corporativa no sustituye el título de la pantalla ni aparece como opción de menú.
@@ -617,8 +626,8 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 
 | Vista derivada | Origen | Regla de presentación |
 |---|---|---|
-| `FiltroMovimientos` | Entrada local del usuario | `fechaDesde`, `fechaHasta`, `cuentaId`, `montoDesde`, `montoHasta`, `estado`; combinación AND y límites inclusivos |
-| `ListadoFiltrado` | Entidades del listado y `FiltroMovimientos` | Solo registros visibles para el rol; mensaje específico cuando no hay resultados |
+| `FiltroMovimientos` | Entrada local del usuario | `fechaDesde`, `fechaHasta`, `cuentaId`, `montoDesde`, `montoHasta`, `estado`, `texto`, `tipoPago`, `entidadId`; combinación AND, límites inclusivos y texto sin tildes ni mayúsculas |
+| `ListadoFiltrado` | Entidades del listado y `FiltroMovimientos` | Solo registros visibles para el rol; `registros.length` y `totalCentavos` alimentan `N registro(s) · $total`; mensaje específico cuando no hay resultados |
 | `OrdenTabla` | Columna seleccionada y sentido | Comparadores por fecha ISO, centavos y estado; no muta entidades |
 | `PaletaColores` e `IconoSeccion` | `src/contabilidad/interfaz-config.js` | Mismos tokens e íconos en menú, encabezados, mensajes y tablas |
 | `MensajeConfirmacion` | Guardado o eliminación permitida | Confirmación antes de borrar, mensaje de éxito después de guardar/borrar y ningún mensaje de éxito en fallos |
