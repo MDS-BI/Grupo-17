@@ -261,7 +261,7 @@ Como Administrador financiero, quiero tener en mi panel un botón para cargar da
 **Escenarios de Aceptación**:
 
 1. **Dado** que el Administrador financiero abre su panel, **cuando** revisa las acciones disponibles, **entonces** ve de forma visible los botones "Cargar datos de ejemplo" y "Restablecer datos".
-2. **Dado** que no existen datos financieros cargados, **cuando** el Administrador selecciona "Cargar datos de ejemplo", **entonces** el sistema carga una semilla determinista con al menos cuatro periodos contables no superpuestos, al menos ocho cuentas contables, al menos ocho asientos contables aprobados y al menos cuatro pagos o cobros, con al menos un asiento y un pago por periodo.
+2. **Dado** que no existen datos financieros cargados, **cuando** el Administrador selecciona "Cargar datos de ejemplo", **entonces** el sistema carga una semilla determinista con al menos cuatro periodos contables no superpuestos y cerrados en orden cronológico, al menos ocho cuentas contables, al menos ocho asientos contables aprobados contablemente correctos y al menos cuatro pagos o cobros con vencimiento no anterior a su fecha, con al menos un asiento y un pago por periodo.
 3. **Dado** que ya existen datos de ejemplo o registros creados, **cuando** el Administrador selecciona "Cargar datos de ejemplo" y confirma la acción, **entonces** el sistema reemplaza el conjunto anterior por la semilla sin duplicar periodos, cuentas, asientos ni pagos.
 4. **Dado** que la semilla fue cargada, **cuando** el Administrador consulta periodos, cuentas, asientos, pagos, reportes y gráficas, **entonces** todos muestran información coherente con los datos cargados.
 5. **Dado** que se carga la semilla en dos ocasiones distintas, **cuando** se comparan los resultados, **entonces** periodos, importes, fechas y cantidades son idénticos.
@@ -823,6 +823,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - ¿Qué ocurre cuando un pago pendiente alcanza su fecha de vencimiento sin que cambie ningún registro?
 - ¿Qué ocurre cuando se marca como pagado un pago que ya estaba vencido?
 - ¿Qué ocurre cuando un pago no tiene fecha de vencimiento registrada?
+- ¿Qué ocurre cuando se intenta registrar un pago o cobro con fecha de vencimiento anterior a la fecha del movimiento? El sistema lo rechaza con el mensaje "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro."
 - ¿Qué ocurre cuando se filtra por un estado sin pagos asociados?
 - ¿Qué ocurre cuando el total de un estado no coincide con la suma del listado filtrado?
 - ¿Qué ocurre cuando el periodo seleccionado no tiene asientos aprobados?
@@ -941,6 +942,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-017**: El sistema DEBE permitir crear y consultar periodos contables indicando su nombre, fecha de inicio y fecha de término.
 - **FR-018**: El sistema DEBE validar que la fecha de término de un periodo contable sea posterior a su fecha de inicio.
 - **FR-019**: El sistema DEBE permitir cerrar un periodo contable abierto; el estado `cerrado` es definitivo y NO DEBE ofrecerse una acción de reapertura.
+- **FR-019A**: El sistema DEBE exigir que los periodos se cierren en orden cronológico; si un periodo está cerrado, todos los periodos anteriores también deben estar cerrados.
 - **FR-020**: El sistema NO DEBE permitir registrar nuevos asientos contables en periodos que se encuentren cerrados.
 - **FR-021**: El sistema DEBE mostrar el estado de cada periodo contable para facilitar su identificación.
 - **FR-022**: El sistema DEBE permitir generar y consultar reportes de movimientos contables según el periodo seleccionado.
@@ -991,7 +993,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-067**: El panel del Administrador financiero DEBE mostrar de forma visible el botón "Restablecer datos".
 - **FR-068**: Los roles Contador, Tesorero y Auditor NO DEBEN ver los botones de carga ni de restablecimiento.
 - **FR-069**: El sistema DEBE cargar una semilla determinista que cumpla las reglas vigentes del módulo cuando el Administrador seleccione "Cargar datos de ejemplo".
-- **FR-070**: La semilla DEBE incluir al menos cuatro periodos contables no superpuestos, al menos ocho cuentas contables, al menos ocho asientos contables aprobados y al menos cuatro pagos o cobros, con al menos un asiento y un pago por periodo y al menos un pago en cada estado: pendiente, pagado y vencido.
+- **FR-070**: La semilla DEBE incluir al menos cuatro periodos contables no superpuestos y cerrados en orden cronológico, al menos ocho cuentas contables, al menos ocho asientos contables aprobados contablemente correctos y al menos cuatro pagos o cobros con vencimiento no anterior a su fecha, con al menos un asiento y un pago por periodo y al menos un pago en cada estado: pendiente, pagado y vencido.
 - **FR-071**: Los asientos de la semilla DEBEN cumplir la igualdad entre débitos y créditos.
 - **FR-072**: La carga de datos DEBE reemplazar cualquier conjunto previo para evitar duplicados de periodos, cuentas, asientos o pagos.
 - **FR-073**: Después de cargar la semilla, los paneles, listados, reportes y gráficas DEBEN reflejar de inmediato la información cargada.
@@ -1014,8 +1016,8 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-090**: El filtro por estado DEBE actualizar el listado de pagos y cobros de forma inmediata.
 - **FR-091**: El resumen DEBE destacar el estado seleccionado sin ocultar las cantidades ni los totales de los demás estados.
 - **FR-092**: Cada pago o cobro DEBE tener uno de los estados pendiente, pagado o vencido.
-- **FR-093**: El sistema DEBE solicitar una fecha de vencimiento al registrar un pago o cobro.
-- **FR-094**: Un pago o cobro DEBE considerarse vencido cuando no está pagado y su fecha de vencimiento es anterior a la fecha actual.
+- **FR-093**: El sistema DEBE solicitar una fecha de vencimiento al registrar un pago o cobro. La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro; si se intenta registrar, el sistema debe rechazarla con el mensaje claro "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro."
+- **FR-094**: Un pago o cobro DEBE considerarse vencido automáticamente cuando está pendiente, no está anulado y su fecha de vencimiento es anterior a la fecha actual.
 - **FR-095**: El sistema DEBE permitir marcar un pago o cobro como pagado y conservar el registro en el resumen.
 - **FR-096**: Todo cambio de estado DEBE reflejarse de inmediato en el resumen, en los totales y en el listado filtrado.
 - **FR-097**: El resumen y el filtro NO DEBEN crear una nueva opción de menú ni un botón duplicado que abra la misma pantalla.
@@ -1609,8 +1611,8 @@ El módulo de Contabilidad y Finanzas DEBE:
 - El menú lateral puede estar abierto o cerrado; el botón "Menú" invierte el estado visible cada vez que se selecciona.
 - Los botones de carga y restablecimiento se muestran en el panel del Administrador financiero, único rol con permiso para modificar el estado general del módulo según la Historia de Usuario 9; los demás roles no los ven.
 - "Cargar datos de ejemplo" reemplaza cualquier conjunto previo por la semilla, mientras que "Restablecer datos" limpia los registros financieros y devuelve el módulo al estado inicial sin eliminar usuarios de prueba.
-- Los periodos de la semilla son consecutivos, no se superponen y al menos uno permanece abierto para permitir registrar nuevos asientos.
-- La semilla utiliza CLP y respeta todas las reglas contables definidas, incluida la partida doble y el estado válido de los periodos.
+- Los periodos de la semilla son consecutivos, no se superponen, se cierran en orden cronológico y al menos uno permanece abierto para permitir registrar nuevos asientos.
+- La semilla utiliza CLP y respeta todas las reglas contables definidas, incluida la partida doble, el estado válido de los periodos y la corrección contable de cada asiento de ejemplo. La cuenta 5020 de la semilla se denomina "Arriendo" y los conceptos relacionados usan "arriendo".
 - Ambas acciones requieren confirmación porque afectan a todo el contenido de demostración de la sesión.
 - Los datos de la semilla son ficticios y no representan operaciones financieras reales.
 - Entidades, Documentos y Búsqueda se eliminan de la navegación visible; las estructuras Entity y Document siguen existiendo para mantener las relaciones financieras.
@@ -1621,7 +1623,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - La matriz de permisos de la Historia de Usuario 9 se actualiza con Entidades, Documentos y Búsqueda como "No disponible" para todos los roles.
 - El resumen de estados se muestra dentro de la pantalla existente "Pagos y cobros", sin crear una nueva sección de menú ni una pantalla adicional.
 - Solo el Administrador financiero y el Tesorero ven el resumen y el filtro, porque son los roles con acceso a pagos según la Historia de Usuario 9.
-- Todo pago o cobro registra una fecha de vencimiento; un registro pendiente cuya fecha ya pasó se considera vencido automáticamente.
+- Todo pago o cobro registra una fecha de vencimiento igual o posterior a la fecha del pago o cobro; un registro pendiente, no anulado, cuya fecha de vencimiento ya pasó se considera vencido automáticamente.
 - El estado pagado se obtiene de la confirmación del movimiento y no elimina el registro del listado ni del resumen.
 - "Todos" es la selección inicial del filtro y representa la ausencia de filtro, no un estado adicional.
 - Los importes del resumen se expresan en CLP y utilizan las utilidades de formato compartidas del módulo.
@@ -1647,7 +1649,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - El cierre no altera los registros existentes; solo cambia el estado del periodo y activa el bloqueo de operaciones posteriores.
 - El bloqueo se aplica a todos los roles, incluido el Administrador financiero, para garantizar la integridad de la información cerrada.
 - Los reportes financieros y las consultas de periodos cerrados permanecen disponibles para los roles autorizados.
-- La semilla de datos de ejemplo respeta los periodos cerrados y no crea movimientos dentro de ellos.
+- Los periodos cerrados de la semilla conservan movimientos históricos sembrados y no reciben movimientos nuevos después de la carga. Si un periodo de la semilla está cerrado, todos los periodos anteriores también deben estar cerrados.
 - El restablecimiento de datos sigue siendo una acción administrativa independiente y devuelve el módulo a su estado inicial según las reglas ya definidas.
 - Los mensajes de bloqueo y de acceso no disponible se muestran en español y en un lenguaje comprensible para usuarios no técnicos.
 - El registro de auditoría es una consulta de solo lectura para el Auditor y se ofrece dentro de "Reportes financieros" y desde el detalle de cada movimiento, sin crear una nueva opción de menú.

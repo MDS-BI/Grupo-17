@@ -201,7 +201,7 @@ Movimiento financiero de dinero contra un tercero: cobro a un cliente o pago a u
 | folio | number | — (UK compuesta) | Folio consecutivo del pago | Obligatorio, entero positivo, único en combinación `(series, folio)` |
 | tipo | string | — | Tipo de operación: `cobro` (entrada de dinero) o `pago` (salida de dinero) | Obligatorio, valor del conjunto cerrado; por defecto `pago` |
 | date | string | — | Fecha del pago en formato YYYY-MM-DD | Obligatorio, fecha de calendario válida |
-| fechaVencimiento | string | — | Fecha límite para considerar el movimiento como pagado | Obligatoria, fecha válida YYYY-MM-DD. Puede ser anterior, igual o posterior a `date`; es la base para derivar `vencido` |
+| fechaVencimiento | string | - | Fecha límite para considerar el movimiento como pagado | Obligatoria, fecha válida YYYY-MM-DD. No puede ser anterior a `date`; si es anterior, se rechaza con el mensaje claro "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro." Es la base para derivar `vencido` cuando el pago está pendiente y la fecha de vencimiento ya pasó |
 | entity_id | string | FK → Entity (`entity_id`) | Tercero pagado o que realiza el cobro | Obligatorio, debe referenciar una entidad existente; `RESTRICT` al eliminar la entidad |
 | ~~document_id~~ | — | — | No disponible en el MVP; los pagos no conservan documento asociado | Excluido por FR-015; no debe generarse ni validarse |
 | asiento_id | string | FK, UK → AsientoContable (`id`) | Asiento generado por el pago (1:1 opcional) | Opcional, único; debe referenciar un asiento existente; SET NULL al eliminar el asiento |
@@ -289,12 +289,13 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 ### Pago
 
 - `numero`, `date`, `fechaVencimiento`, `entity_id`, `amount` y `status` son obligatorios; `amount` debe ser un entero mayor que cero en centavos.
+- `fechaVencimiento` debe ser una fecha válida YYYY-MM-DD igual o posterior a `date`; si es anterior, el sistema rechaza el registro con el mensaje "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro."
 - `tipo` distingue cobros de pagos y debe pertenecer al conjunto `cobro`, `pago`; si no se envía, se asume `pago`.
 - Si no se envían `series` y `folio`, se generan automáticamente con la serie `COB` o `PAG` según `tipo` y el siguiente folio disponible.
 - `entity_id` y `asiento_id`, cuando existen, deben referenciar registros existentes; `document_id` no forma parte del pago en el MVP.
 - `numero` es único; `folio` es un entero positivo único en combinación `(series, folio)`, con `series` vacía normalizada a cadena vacía.
 - `asiento_id` es único: un pago genera o referencia como mucho un asiento y un asiento corresponde como mucho a un pago (1:1 opcional).
-- `status` solo admite `pendiente` o `pagado`. El estado visible `vencido` se calcula; nunca se almacena como valor independiente para evitar desincronización con la fecha actual.
+- `status` solo admite `pendiente` o `pagado`. El estado visible `vencido` se asigna automáticamente en lectura cuando el pago o cobro está `pendiente`, no está anulado y su `fechaVencimiento` ya pasó respecto a la fecha de referencia; nunca se almacena como valor independiente para evitar desincronización.
 - Marcar un pago como pagado cambia `status` a `pagado` y conserva el registro en el resumen y en el listado.
 - Un pago no se elimina físicamente una vez confirmado; las operaciones de restablecimiento limpian la colección completa de forma atómica.
 
@@ -302,6 +303,7 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 - `startDate` y `endDate` deben ser fechas válidas con `endDate >= startDate`.
 - No se permite que dos periodos se solapen, independientemente de su estado (abierto o cerrado).
+- Los periodos deben cerrarse en orden cronológico: si un periodo está cerrado, todos los periodos anteriores también deben estar cerrados.
 - Un periodo con asientos no se elimina: se cierra (`status = cerrado`). El borrado está restringido por `AsientoContable.period_id`.
 - Solo el Administrador financiero puede ejecutar `cerrarPeriodo(id)`, previa confirmación; un periodo ya cerrado no puede cerrarse dos veces y la cancelación no modifica el registro.
 - El cierre solo cambia `status` y `updatedAt`; no altera asientos, pagos, saldos ni reportes históricos.
@@ -365,10 +367,10 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 | Colección | Regla mínima | Condiciones adicionales |
 |---|---|---|
-| `periodos` | 4 | Consecutivos, sin solapamiento, al menos uno abierto |
+| `periodos` | 4 | Consecutivos, sin solapamiento, al menos uno abierto y cerrados en orden cronológico |
 | `cuentas` | 8 | Incluye cuentas hoja activas de ingreso y gasto |
-| `asientos` | 8 | Todos en `aprobado`, balanceados, al menos uno por periodo |
-| `pagos` | 4 | Al menos uno por periodo y al menos uno en cada estado visible `pendiente`, `pagado`, `vencido` |
+| `asientos` | 8 | Todos en `aprobado`, balanceados, al menos uno por periodo; los asientos de ejemplo deben ser contablemente correctos según su concepto |
+| `pagos` | 4 | Al menos uno por periodo, al menos uno en cada estado visible `pendiente`, `pagado`, `vencido`, y con `fechaVencimiento` igual o posterior a `date` |
 | `entidades` y `documentos` | Los necesarios | Solo como apoyo contextual de asientos y pagos; IDs derivados de índices fijos |
 | `usuarios` y `roles` | 4 / 4 | Se conservan de la semilla base de acceso; la carga no los duplica |
 | `auditoria` | Los necesarios | Eventos deterministas de creación, edición y anulación sobre los movimientos sembrados; sin huérfanos ni marcas aleatorias |
@@ -376,7 +378,69 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 - La semilla usa identificadores derivados de índices fijos y fechas literales; no incluye marcas de tiempo aleatorias.
 - Cargar la semilla dos veces reemplaza periodos, cuentas, asientos, pagos y auditoría por copias idénticas.
 - Los periodos cerrados de la semilla solo conservan movimientos históricos; la semilla no crea movimientos nuevos dentro de ellos.
+- Si un periodo de la semilla está cerrado, todos los periodos anteriores también están cerrados.
 - Después de cargar, paneles, listados, reportes y gráficas leen el mismo estado sin recálculos divergentes.
+
+
+### Detalle de la semilla determinista
+
+La semilla usa `FECHA_REFERENCIA_SEMILLA = 2026-10-01` para calcular vencimientos relativos. Todos los importes están en centavos CLP.
+
+#### Periodos
+
+| id | Nombre | Inicio | Término | Estado |
+|---|---|---|---|---|
+| per-2026-07 | 2026-07 | 2026-07-01 | 2026-07-31 | cerrado |
+| per-2026-08 | 2026-08 | 2026-08-01 | 2026-08-31 | cerrado |
+| per-2026-09 | 2026-09 | 2026-09-01 | 2026-09-30 | cerrado |
+| per-2026-10 | 2026-10 | 2026-10-01 | 2026-10-31 | abierto |
+| per-2026-11 | 2026-11 | 2026-11-01 | 2026-11-30 | abierto |
+
+Los periodos cerrados conservan movimientos históricos sembrados; la semilla no crea movimientos nuevos dentro de ellos después del cierre. El cierre respeta el orden cronológico: si un periodo está cerrado, todos los anteriores también lo están.
+
+#### Cuentas contables relevantes
+
+| Código | Nombre | Tipo |
+|---|---|---|
+| 1010 | Caja | activo |
+| 1020 | Bancos | activo |
+| 1100 | Clientes | activo |
+| 1200 | IVA Crédito Fiscal | activo |
+| 2010 | Proveedores | pasivo |
+| 2100 | IVA Débito Fiscal | pasivo |
+| 3010 | Capital social | patrimonio |
+| 4010 | Ventas | ingreso |
+| 4020 | Servicios | ingreso |
+| 5010 | Gastos de operación | gasto |
+| 5020 | Arriendo | gasto |
+| 5030 | Sueldos | gasto |
+
+#### Asientos contables de ejemplo
+
+| Número | Fecha | Periodo | Concepto | Estado | Líneas (Debe / Haber) |
+|---|---|---|---|---|---|
+| DI-1001 | 2026-07-01 | per-2026-07 | Aportación de capital inicial | aprobado | Débito 1020 Bancos $5.000,00 / Crédito 3010 Capital social $5.000,00 |
+| DI-1002 | 2026-07-10 | per-2026-07 | Pago de arriendo de julio | aprobado | Débito 5020 Arriendo $500,00 / Crédito 1020 Bancos $500,00 |
+| DI-1003 | 2026-08-06 | per-2026-08 | Venta de mercancía de agosto | aprobado | Débito 1100 Clientes $1.160,00 / Crédito 4010 Ventas $1.000,00 + Crédito 2100 IVA Débito Fiscal $160,00 |
+| DI-1004 | 2026-08-12 | per-2026-08 | Pago de gastos de operación de agosto | aprobado | Débito 5010 Gastos de operación $300,00 / Crédito 1020 Bancos $300,00 |
+| DI-1005 | 2026-09-08 | per-2026-09 | Venta de servicios de septiembre | aprobado | Débito 1100 Clientes $600,00 / Crédito 4020 Servicios $600,00 |
+| DI-1006 | 2026-09-15 | per-2026-09 | Pago de arriendo de septiembre | aprobado | Débito 5020 Arriendo $400,00 / Crédito 1020 Bancos $400,00 |
+| DI-1007 | 2026-10-12 | per-2026-10 | Cobro de clientes de agosto | aprobado | Débito 1020 Bancos $1.200,00 / Crédito 1100 Clientes $1.200,00 |
+| DI-1008 | 2026-10-18 | per-2026-10 | Pago de servicios de octubre | aprobado | Débito 5010 Gastos de operación $900,00 / Crédito 1020 Bancos $900,00 |
+| DI-1009 | 2026-10-22 | per-2026-10 | Venta de servicios de octubre | aprobado | Débito 1100 Clientes $700,00 / Crédito 4020 Servicios $700,00 |
+| DI-1010 | 2026-11-05 | per-2026-11 | Pago de arriendo de noviembre | aprobado | Débito 5020 Arriendo $600,00 / Crédito 1020 Bancos $600,00 |
+
+#### Pagos y cobros de ejemplo
+
+| Número | Tipo | Fecha | Vencimiento | Estado | Monto | Nota |
+|---|---|---|---|---|---|---|
+| COB-1001 | cobro | 2026-07-15 | 2026-07-30 | pagado | $800,00 | Cobro de servicios de julio |
+| PAG-1001 | pago | 2026-08-20 | 2026-08-25 | pendiente | $300,00 | Pago pendiente de gastos de agosto; en periodo cerrado se conserva como histórico |
+| COB-1002 | cobro | 2026-10-25 | 2026-11-14 | vencido (derivado) | $580,00 | Cobro pendiente de aplicar; vencimiento posterior a la fecha del cobro |
+| PAG-1002 | pago | 2026-09-18 | 2026-09-25 | anulado | $450,00 | Pago anulado conservado para auditoría |
+| PAG-1003 | pago | 2026-11-20 | 2026-11-25 | pendiente | $330,00 | Pago con vencimiento próximo; vencimiento posterior a la fecha del pago |
+
+Los pagos con estado visible `vencido` se derivan automáticamente cuando `status = pendiente`, `anulado = false` y `fechaVencimiento < fecha de referencia`.
 
 ### EstadoInicial (restablecimiento)
 

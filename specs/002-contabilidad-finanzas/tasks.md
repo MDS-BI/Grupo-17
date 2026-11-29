@@ -262,7 +262,7 @@ description: "Task list for feature implementation"
 
 ### Implementación para US10
 
-- [X] T090 [US10] Ampliar la semilla con al menos cuatro periodos, ocho cuentas, ocho asientos aprobados, pagos en tres estados y eventos de auditoría en `src/contabilidad/semilla.js`
+- [X] T090 [US10] Ampliar la semilla con al menos cuatro periodos cerrados en orden cronológico, ocho cuentas, ocho asientos aprobados contablemente correctos, pagos en tres estados con vencimiento no anterior a la fecha del movimiento y eventos de auditoría en `src/contabilidad/semilla.js`
 - [X] T091 [US10] Implementar reemplazo atómico y restablecimiento que conserva usuarios/roles en `src/contabilidad/almacenamiento.js`
 - [X] T092 [P] [US10] Agregar botones "Cargar datos de ejemplo" y "Restablecer datos" al panel del Administrador en `src/components/panel-por-rol.js`
 - [X] T093 [P] [US10] Agregar confirmaciones y mensajes de resultado en `src/components/contabilidad/comun.js`
@@ -813,7 +813,7 @@ description: "Task list for feature implementation"
 - [X] T283 Habilitar los botones "Exportar PDF" y "Exportar Excel" para todos los roles con acceso de consulta a reportes en `src/contabilidad/permisos.js`, `src/app.js` y `src/components/contabilidad/reportes.js`, con pruebas por rol per `spec.md:913-915,933` (contradicción HIGH)
 - [X] T284 Restringir las alertas de vencimiento exclusivamente al Tesorero en `src/contabilidad/permisos.js`, `src/app.js` y `src/components/panel-por-rol.js`, con pruebas para Administrador, Contador, Tesorero y Auditor per `spec.md:886,896,1285` (contradicción HIGH)
 - [X] T285 Regenerar la semilla en `src/contabilidad/semilla.js` sin asientos ni pagos en periodos cerrados y añadir validación automática de la regla per `spec.md:829,846,1273` (contradicción HIGH)
-- [X] T286 Completar la semilla en `src/contabilidad/semilla.js` con al menos un asiento y un pago por periodo y al menos un pago pendiente, pagado y vencido, con pruebas deterministas per `spec.md:753` (incumplimiento HIGH)
+- [X] T286 Completar la semilla en `src/contabilidad/semilla.js` con al menos un asiento y un pago por periodo, al menos un pago pendiente, pagado y vencido, vencimientos no anteriores a la fecha del movimiento y asientos de ejemplo contablemente correctos, con pruebas deterministas per `spec.md:753` (incumplimiento HIGH)
 - [X] T287 Implementar paneles de inicio diferenciados por rol en `src/components/panel-por-rol.js`: Administrador, Contador, Tesorero y Auditor, con cobertura de integración per `spec.md:726-730,748` (implementación parcial HIGH)
 - [X] T288 Persistir `usuarioRut` y `usuarioNombre` en la sesión de `src/contabilidad/sesion.js` y verificar que cada evento de `src/contabilidad/auditoria.js` identifique nombre, rol y RUT per `spec.md:849,1280` (incumplimiento HIGH)
 - [X] T289 Exponer el historial de auditoría desde el detalle de cada asiento y pago o cobro en `src/components/contabilidad/` y `src/app.js`, con mensaje de estado vacío per `spec.md:858,867,872,1276,1284` (incumplimiento HIGH)

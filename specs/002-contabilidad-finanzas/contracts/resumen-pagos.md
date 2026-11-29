@@ -21,7 +21,7 @@ Definir la interfaz entre `Pago`, la pantalla "Pagos y cobros" y el resumen por 
 "todos" | "pendiente" | "pagado" | "vencido"
 ```
 
-`Pago.status` se persiste como `pendiente` o `pagado`. El estado `vencido` se calcula cuando un pago pendiente tiene `fechaVencimiento` anterior a la fecha actual.
+`Pago.status` se persiste como `pendiente` o `pagado`. El estado `vencido` se asigna automáticamente en lectura cuando un pago pendiente, no anulado, tiene `fechaVencimiento` anterior a la fecha actual. `fechaVencimiento` debe ser igual o posterior a `date`; de lo contrario se rechaza con "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro."
 
 ## API
 

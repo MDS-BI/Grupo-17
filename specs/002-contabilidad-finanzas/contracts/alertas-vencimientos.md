@@ -35,7 +35,7 @@ SemanaReferencia = { inicioLunes, finDomingo }
 
 ## Comportamiento
 
-- Solo pagos `pendiente` y no anulados.
+- Solo pagos `pendiente` y no anulados; el estado vencido se determina automáticamente por fecha de vencimiento.
 - `vencido`: fecha de vencimiento anterior a la fecha de referencia.
 - `venceEstaSemana`: entre la fecha de referencia y el domingo de la semana actual, inclusive.
 - Las categorías son mutuamente excluyentes.

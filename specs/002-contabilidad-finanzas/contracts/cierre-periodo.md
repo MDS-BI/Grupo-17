@@ -40,6 +40,7 @@ MensajePeriodoCerrado = "El periodo está cerrado y no permite registrar ni modi
 - Un formulario abierto antes del cierre vuelve a validar al guardar.
 - Los listados y reportes históricos permanecen disponibles sin acciones de modificación.
 - No existe reapertura en este alcance; cerrar dos veces o sin periodo seleccionado muestra mensaje claro.
+- Los periodos deben cerrarse en orden cronológico: no se puede cerrar un periodo si existe un periodo anterior abierto.
 
 ## Restricciones
 
