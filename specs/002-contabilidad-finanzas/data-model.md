@@ -52,7 +52,7 @@ Categoría de acceso que determina el panel inicial, las opciones visibles del m
 | id | string | PK | Identificador estable del rol | Obligatorio, único: `administrador`, `contador`, `tesorero`, `auditor` |
 | nombre | string | — | Etiqueta visible del rol | Obligatorio: `Administrador financiero`, `Contador`, `Tesorero`, `Auditor` |
 | panelInicio | string | — | Clave del panel presentado tras autenticarse | Obligatorio: `integral`, `contable`, `tesoreria`, `auditoria` |
-| permisos | PermisoRol[] | — | Matriz de acceso por sección | Obligatoria, una entrada por sección del dominio. Define `OpcionMenu` y bloquea secciones no permitidas |
+| permisos | PermisoRol[] | — | Matriz de acceso por sección | Obligatoria, una entrada por sección del dominio. Define el acceso al contenido y a las acciones; no oculta las siete secciones fijas del menú lateral |
 | accionesPanel | string[] | — | Acciones globales disponibles en el panel | Obligatorio. `cerrarSesion` para los cuatro roles; `cargarDatos` y `restablecerDatos` solo para `administrador` |
 
 ### Objeto de Valor: PermisoRol
@@ -64,7 +64,7 @@ Categoría de acceso que determina el panel inicial, las opciones visibles del m
 | seccion | string | — | Sección gobernada | Obligatoria: `panel`, `cuentas`, `asientos`, `pagos`, `periodos`, `reportes`, `entidades`, `documentos`, `busqueda`, `datosDemo` |
 | acceso | string | — | Nivel de acceso | Obligatorio: `gestionar`, `registrarConsultar`, `consultar`, `ver`, `noDisponible` |
 | acciones | string[] | — | Acciones habilitadas | Derivado de `acceso`: `crear`, `editar`, `eliminar`, `cambiarEstado`, `consultarCerrarPeriodo`. Vacío para `noDisponible`, `ver` y `consultar` |
-| visibleEnMenu | boolean | — | Indica si genera una `OpcionMenu` | Derivado: `false` para `noDisponible` y para las secciones excluidas `entidades`, `documentos`, `busqueda` |
+| visibleEnMenu | boolean | — | Indica si la sección pertenece al catálogo fijo del menú | Derivado: `true` para las siete secciones principales y `false` para `noDisponible` y para las secciones excluidas `entidades`, `documentos`, `busqueda`; no controla la visibilidad del menú lateral por rol |
 
 **Matriz resultante**:
 
@@ -363,83 +363,62 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 ### DatosEjemplo (semilla determinista)
 
-| Colección | Regla mínima | Condiciones adicionales |
-|---|---|---|
-| `periodos` | 5 | 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos; 2026-10 y 2026-11 abiertos con movimientos; consecutivos, sin solapamiento y cerrados en orden cronológico |
-| `cuentas` | 8 | Incluye cuentas hoja activas de ingreso y gasto |
-| `asientos` | 8 | Todos en `aprobado`, balanceados, al menos uno por periodo; los asientos de ejemplo deben ser contablemente correctos según su concepto |
-| `pagos` | 5 | Al menos uno por periodo; estados persistidos `pendiente`, `pagado` o `anulado`; al menos un pago en cada estado visible `pendiente`, `pagado` y `vencido`; un pago pendiente con vencimiento `2026-12-04`; y `fechaVencimiento` igual o posterior a `date` |
-| `entidades` y `documentos` | Los necesarios | Entidades como apoyo contextual de asientos y pagos; documentos solo como apoyo de asientos; IDs derivados de índices fijos |
-| `usuarios` y `roles` | 4 / 4 | Se conservan de la semilla base de acceso; la carga no los duplica |
-| `auditoria` | Los necesarios | Eventos deterministas de creación, edición y anulación sobre los movimientos sembrados; sin huérfanos ni marcas aleatorias |
+`TDE-002` es la **tabla única de datos de ejemplo** de la característica. Toda mención a periodos, cuentas, asientos, pagos o importes de la semilla en `spec.md`, `contracts/` y `tasks.md` DEBE remitir a esta tabla; no se reproducen aquí otras tablas con montos exactos.
 
 - La semilla usa identificadores derivados de índices fijos y fechas literales; no incluye marcas de tiempo aleatorias.
+- Los importes se muestran en CLP sin decimales; internamente se almacenan como enteros en centavos (`$50.000` equivale a `5000000` centavos).
+- La fecha de referencia de vencimientos y alertas es siempre la fecha actual del sistema, inyectada como `fechaReferencia = fechaHoyISO()` o `fechaActual = fechaHoyISO()`; no existe `FECHA_REFERENCIA_SEMILLA`.
 - Cargar la semilla dos veces reemplaza periodos, cuentas, asientos, pagos y auditoría por copias idénticas, incluidos los periodos cerrados.
-- La semilla incluye movimientos históricos en 2026-07, 2026-08 y 2026-09, y mantiene abiertos con movimientos los periodos 2026-10 y 2026-11. La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; cargar o restablecer datos de demostración reemplaza el conjunto completo.
+- La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; cargar o restablecer datos de demostración reemplaza el conjunto completo.
 - Si un periodo de la semilla está cerrado, todos los periodos anteriores también están cerrados.
 - Después de cargar, paneles, listados, reportes y gráficas leen el mismo estado sin recálculos divergentes.
 
+#### TDE-002 — Tabla única de datos de ejemplo
 
-### Detalle de la semilla determinista
-
-La semilla usa fechas literales fijas y calcula vencimientos con la fecha actual del sistema, inyectada como `fechaReferencia = fechaHoyISO()`; no existe `FECHA_REFERENCIA_SEMILLA`. Todos los importes están en centavos CLP.
-
-#### Periodos
-
-| id | Nombre | Inicio | Término | Estado |
-|---|---|---|---|---|
-| per-2026-07 | 2026-07 | 2026-07-01 | 2026-07-31 | cerrado |
-| per-2026-08 | 2026-08 | 2026-08-01 | 2026-08-31 | cerrado |
-| per-2026-09 | 2026-09 | 2026-09-01 | 2026-09-30 | cerrado |
-| per-2026-10 | 2026-10 | 2026-10-01 | 2026-10-31 | abierto |
-| per-2026-11 | 2026-11 | 2026-11-01 | 2026-11-30 | abierto |
-
-Los periodos cerrados 2026-07, 2026-08 y 2026-09 conservan movimientos históricos sembrados; 2026-10 y 2026-11 están abiertos con movimientos. Al cargar la semilla no se añaden movimientos nuevos a periodos cerrados. El cierre respeta el orden cronológico: si un periodo está cerrado, todos los anteriores también lo están.
-
-#### Cuentas contables relevantes
-
-| Código | Nombre | Tipo |
-|---|---|---|
-| 1010 | Caja | activo |
-| 1020 | Bancos | activo |
-| 1100 | Clientes | activo |
-| 1200 | IVA Crédito Fiscal | activo |
-| 2010 | Proveedores | pasivo |
-| 2100 | IVA Débito Fiscal | pasivo |
-| 3010 | Capital social | patrimonio |
-| 4010 | Ventas | ingreso |
-| 4020 | Servicios | ingreso |
-| 5010 | Gastos de operación | gasto |
-| 5020 | Arriendo | gasto |
-| 5030 | Sueldos | gasto |
-
-#### Asientos contables de ejemplo
-
-| Número | Fecha | Periodo | Concepto | Estado | Líneas (Debe / Haber) |
+| Tipo | Identificador | Fecha o periodo | Concepto o detalle | Estado | Importe CLP exacto (sin decimales) |
 |---|---|---|---|---|---|
-| DI-1001 | 2026-07-01 | per-2026-07 | Aportación de capital inicial | aprobado | Débito 1020 Bancos $5.000,00 / Crédito 3010 Capital social $5.000,00 |
-| DI-1002 | 2026-07-10 | per-2026-07 | Pago de arriendo de julio | aprobado | Débito 5020 Arriendo $500,00 / Crédito 1020 Bancos $500,00 |
-| DI-1003 | 2026-08-06 | per-2026-08 | Venta de mercancía de agosto | aprobado | Débito 1100 Clientes $1.160,00 / Crédito 4010 Ventas $1.000,00 + Crédito 2100 IVA Débito Fiscal $160,00 |
-| DI-1004 | 2026-08-12 | per-2026-08 | Pago de gastos de operación de agosto | aprobado | Débito 5010 Gastos de operación $300,00 / Crédito 1020 Bancos $300,00 |
-| DI-1005 | 2026-09-08 | per-2026-09 | Venta de servicios de septiembre | aprobado | Débito 1100 Clientes $600,00 / Crédito 4020 Servicios $600,00 |
-| DI-1006 | 2026-09-15 | per-2026-09 | Pago de arriendo de septiembre | aprobado | Débito 5020 Arriendo $400,00 / Crédito 1020 Bancos $400,00 |
-| DI-1007 | 2026-10-12 | per-2026-10 | Cobro de clientes de agosto | aprobado | Débito 1020 Bancos $1.200,00 / Crédito 1100 Clientes $1.200,00 |
-| DI-1008 | 2026-10-18 | per-2026-10 | Pago de servicios de octubre | aprobado | Débito 5010 Gastos de operación $900,00 / Crédito 1020 Bancos $900,00 |
-| DI-1009 | 2026-10-22 | per-2026-10 | Venta de servicios de octubre | aprobado | Débito 1100 Clientes $700,00 / Crédito 4020 Servicios $700,00 |
-| DI-1010 | 2026-11-05 | per-2026-11 | Pago de arriendo de noviembre | aprobado | Débito 5020 Arriendo $600,00 / Crédito 1020 Bancos $600,00 |
+| Periodo | `per-2026-07` | 2026-07-01 a 2026-07-31 | 2026-07 | cerrado | — |
+| Periodo | `per-2026-08` | 2026-08-01 a 2026-08-31 | 2026-08 | cerrado | — |
+| Periodo | `per-2026-09` | 2026-09-01 a 2026-09-30 | 2026-09 | cerrado | — |
+| Periodo | `per-2026-10` | 2026-10-01 a 2026-10-31 | 2026-10 | abierto | — |
+| Periodo | `per-2026-11` | 2026-11-01 a 2026-11-30 | 2026-11 | abierto | — |
+| Cuenta | `1010` | — | Caja | activo | — |
+| Cuenta | `1020` | — | Bancos | activo | — |
+| Cuenta | `1100` | — | Clientes | activo | — |
+| Cuenta | `1200` | — | IVA Crédito Fiscal | activo | — |
+| Cuenta | `2010` | — | Proveedores | pasivo | — |
+| Cuenta | `2100` | — | IVA Débito Fiscal | pasivo | — |
+| Cuenta | `3010` | — | Capital social | patrimonio | — |
+| Cuenta | `4010` | — | Ventas | ingreso | — |
+| Cuenta | `4020` | — | Servicios | ingreso | — |
+| Cuenta | `5010` | — | Gastos de operación | gasto | — |
+| Cuenta | `5020` | — | Arriendo | gasto | — |
+| Cuenta | `5030` | — | Sueldos | gasto | — |
+| Asiento | `DI-1001` | 2026-07-01 · `per-2026-07` | Aportación de capital inicial: Débito `1020 Bancos` / Crédito `3010 Capital social` | aprobado | $50.000 / $50.000 |
+| Asiento | `DI-1002` | 2026-07-10 · `per-2026-07` | Arriendo de julio: Débito `5020 Arriendo` / Crédito `1020 Bancos` | aprobado | $35.000 / $35.000 |
+| Asiento | `DI-1003` | 2026-08-06 · `per-2026-08` | Venta de agosto: Débito `1100 Clientes` / Crédito `4010 Ventas` + Crédito `2100 IVA Débito Fiscal` | aprobado | $59.500 / $50.000 + $9.500 |
+| Asiento | `DI-1004` | 2026-08-12 · `per-2026-08` | Gastos de operación de agosto: Débito `5010 Gastos de operación` / Crédito `1020 Bancos` | aprobado | $12.000 / $12.000 |
+| Asiento | `DI-1005` | 2026-09-08 · `per-2026-09` | Servicios de septiembre: Débito `1100 Clientes` / Crédito `4020 Servicios` | aprobado | $25.000 / $25.000 |
+| Asiento | `DI-1006` | 2026-09-15 · `per-2026-09` | Arriendo de septiembre: Débito `5020 Arriendo` / Crédito `1020 Bancos` | aprobado | $35.000 / $35.000 |
+| Asiento | `DI-1007` | 2026-10-12 · `per-2026-10` | Cobro de clientes: Débito `1020 Bancos` / Crédito `1100 Clientes` | aprobado | $48.000 / $48.000 |
+| Asiento | `DI-1008` | 2026-10-18 · `per-2026-10` | Servicios de octubre: Débito `5010 Gastos de operación` / Crédito `1020 Bancos` | aprobado | $18.000 / $18.000 |
+| Asiento | `DI-1009` | 2026-10-22 · `per-2026-10` | Venta de servicios de octubre: Débito `1100 Clientes` / Crédito `4020 Servicios` | aprobado | $30.000 / $30.000 |
+| Asiento | `DI-1010` | 2026-11-05 · `per-2026-11` | Arriendo de noviembre: Débito `5020 Arriendo` / Crédito `1020 Bancos` | aprobado | $40.000 / $40.000 |
+| Pago | `COB-1001` | 2026-07-15 · vence 2026-07-30 | Cobro de servicios de julio | pagado | $25.000 |
+| Pago | `PAG-1001` | 2026-08-20 · vence 2026-08-25 | Gastos de agosto, conservado como histórico en periodo cerrado | pendiente | $12.000 |
+| Pago | `PAG-1002` | 2026-09-18 · vence 2026-09-25 | Pago anulado conservado para auditoría | anulado | $45.000 |
+| Pago | `COB-1002` | 2026-10-25 · vence 2026-11-14 | Cobro visible como vencido cuando la fecha actual supera el vencimiento | pendiente | $58.000 |
+| Pago | `PAG-1003` | 2026-11-20 · vence 2026-11-25 | Pago con vencimiento posterior a su fecha | pendiente | $33.000 |
+| Pago | `COB-1003` | 2026-11-25 · vence 2026-12-04 | Cobro pendiente para la alerta "vence esta semana" | pendiente | $42.000 |
 
-#### Pagos y cobros de ejemplo
+Verificación de TDE-002:
 
-| Número | Tipo | Fecha | Vencimiento | Estado | Monto | Nota |
-|---|---|---|---|---|---|---|
-| COB-1001 | cobro | 2026-07-15 | 2026-07-30 | pagado | $800,00 | Cobro de servicios de julio |
-| PAG-1001 | pago | 2026-08-20 | 2026-08-25 | pendiente | $300,00 | Pago pendiente de gastos de agosto; en periodo cerrado se conserva como histórico |
-| COB-1002 | cobro | 2026-10-25 | 2026-11-14 | pendiente | $580,00 | Cobro pendiente; se muestra como vencido cuando la fecha actual del sistema supera el vencimiento |
-| PAG-1002 | pago | 2026-09-18 | 2026-09-25 | anulado | $450,00 | Pago con `status = anulado`, conservado para auditoría |
-| PAG-1003 | pago | 2026-11-20 | 2026-11-25 | pendiente | $330,00 | Pago con vencimiento próximo; vencimiento posterior a la fecha del pago |
-| COB-1003 | cobro | 2026-11-25 | 2026-12-04 | pendiente | $420,00 | Cobro pendiente con vencimiento en la semana de la presentación |
-
-Los pagos con estado visible `vencido` se derivan automáticamente cuando `status = pendiente` y `fechaVencimiento < fechaReferencia`, con `fechaReferencia = fechaHoyISO()`. El estado `anulado` se persiste en `status`; no existe el booleano `anulado` ni el campo `anuladoEn`.
+- Cinco periodos consecutivos sin solapamiento: `2026-07`, `2026-08` y `2026-09` cerrados; `2026-10` y `2026-11` abiertos.
+- Doce cuentas contables, con "IVA Débito Fiscal" e "IVA Crédito Fiscal" con sus nombres exactos.
+- Diez asientos, todos `aprobado`, balanceados y con al menos un asiento en cada uno de los cinco periodos.
+- Seis pagos o cobros: `COB-1001` pagado, `PAG-1002` anulado y cuatro pendientes; entre los pendientes existe al menos un registro visible como `vencido` y `COB-1003` con vencimiento `2026-12-04`.
+- Los importes están en miles o decenas de miles de pesos chilenos y se presentan sin decimales.
+- No existe un booleano `anulado` ni el campo `anuladoEn`; `vencido` se deriva cuando `status = pendiente` y `fechaVencimiento < fechaActual`.
 
 ### EstadoInicial (restablecimiento)
 
@@ -541,7 +520,8 @@ No se elimina ninguna de las cinco entidades contables originales; se añaden `U
 - La autenticación se simula con `Usuario`, `Rol` y `Sesion` en `sessionStorage`; no existe servicio externo (HU8).
 - El RUT se normaliza para comparar; el mensaje de error es idéntico para RUT desconocido y contraseña incorrecta (HU8).
 - `Usuario.activo === false` produce "Usuario inactivo. Contacta al administrador." y un rol inexistente produce "El usuario no tiene un rol válido asignado.", sin crear sesión (HU8).
-- Los permisos se ocultan en el menú en lugar de deshabilitarse; las secciones excluidas no tienen control de navegación (HU9 y HU11).
+- En escritorio las siete secciones del menú están siempre visibles; los permisos restringen el contenido y las acciones, no la visibilidad de esas etiquetas (HU9, HU11 y HU24).
+- Las secciones excluidas Entidades, Documentos y Búsqueda no tienen control de navegación ni aparecen en el menú.
 - La carga de semilla reemplaza el conjunto previo y el restablecimiento conserva usuarios y roles (HU10).
 - `fechaVencimiento` es obligatoria y `vencido` es un estado derivado en lectura desde `status = pendiente`; no se almacena como valor independiente (HU12).
 - Los cuatro estados financieros se calculan solo desde asientos aprobados; los saldos iniciales se derivan de periodos anteriores y no se persisten como snapshots (HU13).
@@ -588,24 +568,29 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 | Vista derivada | Origen | Regla de presentación |
 |---|---|---|
 | `PanelInicio` | `Sesion.panelInicio` y `Sesion.permisos` | Administrador: resumen integral, periodos y asuntos prioritarios. Contador: cuentas, asientos y reportes. Tesorero: pagos, cobros y flujo de efectivo. Auditor: trazabilidad, reportes e historial |
-| `OpcionMenu` | `Sesion.permisos[].visibleEnMenu` | Solo se renderizan las secciones permitidas; las no permitidas se ocultan |
+| `OpcionMenu` | Catálogo fijo de siete secciones | En escritorio las siete opciones están siempre visibles, con ícono y nombre en texto blanco sobre fondo oscuro; la sección activa se resalta. Los permisos controlan el contenido y las acciones, no esta visibilidad |
 | `DestinoNavegacion` | Mapa fijo pantalla → control | Cada pantalla tiene un único control visible: el del menú, salvo el panel inicial que se abre con el login |
 | `ControlAccion` | `Sesion.permisos.datosDemo` y `cerrarSesion` | Cargar datos, restablecer datos y cerrar sesión son acciones del panel, no entradas de menú |
 | `MensajeBloqueo` | Intento de abrir sección no permitida o eliminada | Muestra "Acceso no disponible" o "Sección no disponible" sin presentar contenido |
+| `BotonMenu` | Ancho de pantalla | Solo se muestra en pantallas pequeñas; en escritorio el menú lateral permanente sustituye al botón |
 
 **Mapa de navegación única**:
 
-| Pantalla | Único control que la abre | Roles con acceso |
-|---|---|---|
-| Panel de inicio del rol | Inicio de sesión correcto | Administrador financiero, Contador, Tesorero, Auditor |
-| Cuentas contables | "Cuentas contables" en el menú | Administrador financiero, Contador |
-| Asientos contables | "Asientos contables" en el menú | Administrador financiero, Contador |
-| Pagos y cobros | "Pagos y cobros" en el menú | Administrador financiero, Tesorero |
-| Periodos contables | "Periodos contables" en el menú | Administrador financiero |
-| Reportes financieros | "Reportes financieros" en el menú | Administrador financiero, Contador, Auditor |
-| Entidades | Sin control de navegación | Ninguno |
-| Documentos | Sin control de navegación | Ninguno |
-| Búsqueda | Sin control de navegación | Ninguno |
+| Pantalla | Único control que la abre | Visible en menú de escritorio | Roles con acceso al contenido |
+|---|---|---|---|
+| Panel | "Panel" en el menú; el inicio de sesión abre el mismo panel | Sí | Administrador financiero, Contador, Tesorero, Auditor |
+| Resumen financiero | "Resumen financiero" en el menú | Sí | Administrador financiero, Contador |
+| Cuentas contables | "Cuentas contables" en el menú | Sí | Administrador financiero, Contador |
+| Asientos contables | "Asientos contables" en el menú | Sí | Administrador financiero, Contador |
+| Pagos y cobros | "Pagos y cobros" en el menú | Sí | Administrador financiero, Tesorero |
+| Periodos contables | "Periodos contables" en el menú | Sí | Administrador financiero |
+| Reportes financieros | "Reportes financieros" en el menú | Sí | Administrador financiero, Contador, Auditor |
+| Entidades | Sin control de navegación | No | Ninguno |
+| Documentos | Sin control de navegación | No | Ninguno |
+| Búsqueda | Sin control de navegación | No | Ninguno |
+
+- Las siete primeras filas son la lista completa y ordenada del menú lateral en escritorio para cualquier sesión válida.
+- Una opción visible cuyo rol no tenga acceso muestra "Acceso no disponible" y no revela información de esa sección.
 
 ### Resumen de Pagos (HU12)
 
@@ -618,8 +603,31 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 
 - El resumen y el filtro viven dentro de "Pagos y cobros"; no crean menú ni botón de navegación adicional.
 - Solo Administrador financiero y Tesorero ven el resumen y el filtro, porque son los roles con acceso a pagos.
-- Las cantidades y totales del resumen deben coincidir exactamente con el listado filtrado.
+- Las cantidades y totales del resumen deben coincidir exactamente con el listado filtrado y con TDE-002 cuando la semilla esté cargada.
 - Los importes se suman en centavos y se formatean en CLP con la utilidad compartida.
+
+### Selector de Periodo del Resumen Financiero (HU1)
+
+| Vista derivada | Origen | Regla de presentación |
+|---|---|---|
+| `SelectorPeriodoResumen` | `PeriodoContable` con `status = abierto`, ordenados por `startDate` | La selección inicial DEBE ser el periodo abierto más reciente; con TDE-002 es `per-2026-11` |
+| `IndicadoresPeriodoSeleccionado` | `SelectorPeriodoResumen` y movimientos aprobados | Los indicadores y la tabla "Gastos por cuenta" se calculan para el periodo inicial y se recalculan al cambiar de selección |
+
+- Si no existen periodos abiertos, el selector queda vacío y se muestra el mensaje de estado vacío definido, sin seleccionar un periodo cerrado automáticamente.
+- El valor inicial es estado de vista: no se persiste ni altera los datos financieros.
+
+### Acciones de Tabla por Estado (HU3, HU4, HU5, HU14 y HU21)
+
+| Vista derivada | Origen | Regla de presentación |
+|---|---|---|
+| `AccionesAsiento` | `AsientoContable.status` | `borrador`: Editar, Aprobar, Eliminar, Historial; `aprobado`: Ver detalle, Anular, Historial; `cancelado`: Ver detalle, Historial |
+| `AccionesPago` | `EstadoPago` | `pendiente` o `vencido`: Editar, Marcar pagado, Anular, Historial; `pagado` o `anulado`: Ver detalle, Historial |
+| `AccionesPeriodo` | `PeriodoContable.status` | `cerrado`: solo el estado, sin "Editar" ni "Cerrar"; `abierto`: Editar y Cerrar según permiso |
+| `BotonAccionTabla` | `contracts/acciones-tabla-estado.md` | Toda acción de tabla usa los mismos tokens visuales de la aplicación, nunca un botón sin estilo del navegador |
+
+- La matriz anterior es exhaustiva: no se muestran acciones adicionales para el estado vigente.
+- Los permisos pueden quitar acciones, pero nunca añadir una acción prohibida por el estado.
+- La matriz exacta y su verificación se definen en `contracts/acciones-tabla-estado.md`.
 
 ### Estados Financieros (HU13)
 
@@ -694,7 +702,7 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 | `OrdenTabla` | Columna seleccionada y sentido | Comparadores por fecha ISO, centavos y estado; no muta entidades |
 | `PaletaColores` e `IconoSeccion` | `src/contabilidad/interfaz-config.js` | Mismos tokens e íconos en menú, encabezados, mensajes y tablas |
 | `MensajeConfirmacion` | Guardado o eliminación permitida | Confirmación antes de borrar, mensaje de éxito después de guardar/borrar y ningún mensaje de éxito en fallos |
-| `MenuAdaptable` | `OpcionMenu` y CSS responsive | Mismas secciones por rol en escritorio y celular; se cierra al navegar |
+| `MenuAdaptable` | Catálogo fijo de `OpcionMenu` y CSS responsive | Mismas siete secciones en escritorio y celular; en escritorio es permanente y en celular se abre con "Menú" y se cierra al navegar |
 
 - Los filtros y la ordenación son estado de vista; no se persisten y no sustituyen los permisos.
 - La interfaz no crea nuevas opciones de menú, no modifica reglas financieras y mantiene el texto visible junto al ícono.
@@ -705,7 +713,7 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 |---|---|---|
 | `PantallaAcceso` | `src/components/acceso.js` y estilos de `index.html` | Formulario y tabla de usuarios visibles en el flujo normal; "Ingresar" inmediatamente después del último campo, sin espacio vacío superior ni desplazamiento horizontal |
 | `IdentificacionUsuario` | `Sesion.usuarioNombre`, `Sesion.rolId` y acciones de `src/contabilidad/permisos.js` | Nombre, rol y "Cerrar sesión" agrupados en el encabezado de todas las pantallas con sesión válida |
-| `MenuLateral` | `OpcionMenu` y CSS del drawer | Alineado al borde izquierdo del área de trabajo; mismas etiquetas, orden y secciones permitidas en escritorio y celular |
+| `MenuLateral` | `OpcionMenu` y CSS del drawer | Siempre visible en escritorio y alineado al borde izquierdo; ícono y nombre en texto blanco sobre fondo oscuro; sección activa resaltada; en celular se despliega desde "Menú" con las mismas siete etiquetas y orden |
 | `ImporteFormateado` | Enteros en centavos y `src/contabilidad/dinero.js` | "$" antes del valor, puntos de separación de miles y sin decimales; "$5.000" para cinco mil en listados, formularios, resúmenes, reportes y mensajes |
 | `FormularioVisible` | Formularios de creación en `index.html` | Aparece antes del listado y permanece visible sin acciones adicionales ni ventana modal |
 | `ListadoPrincipal` | Colecciones persistidas filtradas por `FiltroMovimientos` | Permanece visible junto al formulario con sus filtros intactos |

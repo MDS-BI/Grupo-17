@@ -15,16 +15,18 @@ Definir la interfaz entre `Pago`, la pantalla "Pagos y cobros" y el resumen por 
 
 // ResumenPagos
 {
-  pendiente: { cantidad: 2, totalCentavos: 150000 },
-  pagado: { cantidad: 1, totalCentavos: 89000 },
-  vencido: { cantidad: 1, totalCentavos: 42000 }
+  pendiente: { cantidad: number, totalCentavos: number },
+  pagado: { cantidad: number, totalCentavos: number },
+  vencido: { cantidad: number, totalCentavos: number }
 }
+
+// Con la semilla cargada, los valores se derivan de TDE-002 en data-model.md.
 
 // FiltroEstadoPago
 "todos" | "pendiente" | "pagado" | "vencido" | "anulado"
 ```
 
-`Pago.status` se persiste como `pendiente`, `pagado` o `anulado` en un único campo de estado. El estado `vencido` se asigna automáticamente en lectura cuando `status = pendiente` y `fechaVencimiento` es anterior a la fecha actual del sistema inyectada como `fechaActual = fechaHoyISO()`. No existen `Pago.anulado` ni `Pago.anuladoEn`. `fechaVencimiento` debe ser igual o posterior a `date`; de lo contrario se rechaza con "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro."
+`Pago.status` se persiste como `pendiente`, `pagado` o `anulado` en un único campo de estado. El estado `vencido` se asigna automáticamente en lectura cuando `status = pendiente` y `fechaVencimiento` es anterior a la fecha actual del sistema inyectada como `fechaActual = fechaHoyISO()`. No existen `Pago.anulado` ni `Pago.anuladoEn`. `fechaVencimiento` debe ser igual o posterior a `date`; de lo contrario se rechaza con "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro." Los importes exactos de la semilla, incluidos `COB-1002`, `PAG-1003` y `COB-1003`, se toman solo de `TDE-002` en `data-model.md`; este contrato no fija cantidades ni totales propios.
 
 ## API
 
@@ -47,12 +49,16 @@ Definir la interfaz entre `Pago`, la pantalla "Pagos y cobros" y el resumen por 
 
 Cada tarjeta incluye `data-estado` y `data-total-centavos`. Cada fila incluye `data-pago-id` y `data-estado-pago`.
 
+| Elemento | Selector | Contenido |
+|---|---|---|
+| Acciones por fila | `[data-acciones-tabla]` | Botones definidos en `contracts/acciones-tabla-estado.md`: `pendiente`/`vencido` muestran Editar, Marcar pagado, Anular e Historial; `pagado`/`anulado` muestran Ver detalle e Historial |
+
 ## Comportamiento
 
 - La selección inicial del filtro es `todos`.
 - Al aplicar un filtro, el listado se actualiza de inmediato y el estado elegido queda destacado.
 - Los tres totales del resumen permanecen visibles al filtrar.
-- Las cantidades y totales del resumen deben coincidir exactamente con el listado filtrado.
+- Las cantidades y totales del resumen deben coincidir exactamente con el listado filtrado y, con la semilla cargada, con los registros derivados de `TDE-002`.
 - Un pago que pasa a `pagado` se mueve del estado anterior al de pagado de forma inmediata.
 - Si no hay pagos, el resumen muestra ceros y un mensaje de estado vacío.
 - Si un filtro no tiene resultados, se muestra un mensaje específico sin ocultar el resumen.

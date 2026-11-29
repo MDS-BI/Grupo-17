@@ -44,7 +44,7 @@ SemanaReferencia = { inicioLunes, finDomingo }
 - Las categorías son mutuamente excluyentes.
 - Hasta tres detalles y contador `+N más` cuando existan más pagos.
 - Se recalculan al iniciar sesión, al volver al panel y al actualizar pagos.
-- La semilla incluye el cobro pendiente `COB-1003` con vencimiento `2026-12-04` para demostrar "vence esta semana" durante la semana de presentación.
+- `TDE-002` en `data-model.md` incluye el cobro pendiente `COB-1003` con vencimiento `2026-12-04` para demostrar "vence esta semana" durante la semana de presentación; su importe exacto se toma solo de esa tabla.
 - Sin enlaces ni `data-action` que abran "Pagos y cobros".
 
 ## Restricciones

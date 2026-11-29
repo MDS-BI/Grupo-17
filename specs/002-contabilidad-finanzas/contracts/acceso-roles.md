@@ -34,6 +34,8 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
   visibleEnMenu: true
 }
 
+// visibleEnMenu pertenece al catálogo fijo de siete secciones y no oculta opciones del menú por rol.
+
 // Sesion
 {
   id: "ses-1",
@@ -54,19 +56,21 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
 - `cerrarSesion()`: elimina la sesión activa y bloquea el acceso a cualquier panel.
 - `obtenerSesionActiva()`: devuelve la sesión vigente o `null`.
 - `obtenerPermisos(seccion)`: devuelve el `PermisoRol` de la sección para la sesión activa.
-- `puedeAcceder(seccion)`: devuelve `true` solo si `visibleEnMenu` es `true` y `acceso !== "noDisponible"`.
-- `puedeEjecutar(accion)`: comprueba `accionesPanel` o las acciones del permiso de sección.
+- `puedeAcceder(seccion)`: devuelve `true` solo si `visibleEnMenu` es `true` y `acceso !== "noDisponible"`; no determina la visibilidad de la opción en el menú.
+- `puedeEjecutar(accion)`: comprueba `accionesPanel` o las acciones del permiso de sección y además la matriz por estado de `contracts/acciones-tabla-estado.md`.
 - `obtenerPanelInicio()`: devuelve la clave `panelInicio` de la sesión activa.
 
 ## Reglas de Acceso
 
 | Rol | Panel | Secciones permitidas | Acciones globales |
 |---|---|---|---|
-| Administrador financiero | `integral` | Panel, Cuentas, Asientos, Pagos, Periodos, Reportes | Cargar datos, Restablecer datos, Cerrar sesión |
-| Contador | `contable` | Panel, Cuentas, Asientos, Reportes | Cerrar sesión |
+| Administrador financiero | `integral` | Panel, Resumen financiero, Cuentas, Asientos, Pagos, Periodos, Reportes | Cargar datos, Restablecer datos, Cerrar sesión |
+| Contador | `contable` | Panel, Resumen financiero, Cuentas, Asientos, Reportes | Cerrar sesión |
 | Tesorero | `tesoreria` | Panel, Pagos | Cerrar sesión |
 | Auditor | `auditoria` | Panel, Reportes (solo consulta) | Cerrar sesión |
 
+- Toda sesión válida ve en el menú lateral de escritorio las siete secciones: Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros.
+- Una sección visible sin acceso muestra "Acceso no disponible" y no revela información.
 - Entidades, Documentos y Búsqueda siempre son `noDisponible` y no generan `OpcionMenu`.
 - El error para RUT inexistente y contraseña incorrecta es exactamente "RUT o contraseña incorrectos".
 - Si el usuario existe pero `activo === false`, el error es exactamente "Usuario inactivo. Contacta al administrador." y no se crea sesión.
