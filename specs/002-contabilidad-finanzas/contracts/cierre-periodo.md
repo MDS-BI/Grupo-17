@@ -27,9 +27,10 @@ MensajePeriodoCerrado = "El periodo está cerrado y no permite registrar ni modi
 
 | Elemento | Selector | Contenido |
 |---|---|---|
-| Acción de cierre | `[data-cerrar-periodo]` | Visible solo para Administrador financiero en periodos abiertos |
+| Acción de cierre | `[data-cerrar-periodo]` | Visible solo para Administrador financiero en periodos abiertos; ausente en periodos cerrados |
+| Acción de edición | `[data-accion-tabla="editar"]` | Visible solo en periodos abiertos según permiso; ausente en periodos cerrados |
 | Confirmación | `[data-confirmar-cierre]` | Mensaje claro; cancelar no modifica datos |
-| Estado del periodo | `[data-estado-periodo]` | `abierto` o `cerrado` |
+| Estado del periodo | `[data-estado-periodo]` | `abierto` o `cerrado`; en `cerrado` es el único contenido de la columna de acciones |
 | Mensaje de bloqueo | `[data-periodo-cerrado]` | Texto en español al intentar escribir |
 
 ## Comportamiento
@@ -39,12 +40,13 @@ MensajePeriodoCerrado = "El periodo está cerrado y no permite registrar ni modi
 - La validación se ejecuta en la capa de escritura, no solo deshabilitando controles.
 - Un formulario abierto antes del cierre vuelve a validar al guardar.
 - Los listados y reportes históricos permanecen disponibles sin acciones de modificación.
+- En la tabla de periodos, una fila `cerrada` no contiene "Editar" ni "Cerrar"; solo muestra el estado cerrado, según `contracts/acciones-tabla-estado.md`.
 - El estado cerrado es definitivo y solo se consulta; no existe reapertura en este alcance. Cerrar dos veces o sin periodo seleccionado muestra un mensaje claro.
 - Los periodos deben cerrarse en orden cronológico: no se puede cerrar un periodo si existe un periodo anterior abierto.
 
 ## Restricciones
 
 - El cierre no altera registros financieros ni totales.
-- La semilla incluye movimientos históricos en 2026-07, 2026-08 y 2026-09 y mantiene abiertos con movimientos los periodos 2026-10 y 2026-11.
+- La semilla se rige por `TDE-002` en `data-model.md`: incluye movimientos históricos en 2026-07, 2026-08 y 2026-09 y mantiene abiertos con movimientos los periodos 2026-10 y 2026-11.
 - La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; "Cargar datos de ejemplo" y "Restablecer datos" reemplazan todo el conjunto de demostración, incluidos los periodos cerrados y sus movimientos históricos.
 - Sin nueva opción de menú derivada del cierre.

@@ -13,6 +13,7 @@ El panel debe renderizar, cuando exista información, los siguientes contenedore
 | Ingresos y gastos por periodo | `[data-grafica="ingresos-gastos"]` | Barras agrupadas por periodo |
 | Evolución del resultado | `[data-grafica="resultado"]` | Línea con un punto por periodo |
 | Distribución de gastos por cuenta | `[data-grafica="gastos-cuenta"]` | Dona del periodo seleccionado |
+| Selector de periodo | `[data-selector-periodo]` | Lista de periodos; al abrir "Resumen financiero" queda seleccionado el periodo abierto más reciente |
 | Panel por rol | `[data-panel="inicio"]` | Indicadores contextuales según `sesion.panelInicio` |
 | Acciones del Administrador | `[data-acciones-panel]` | `Cargar datos de ejemplo`, `Restablecer datos` y `Cerrar sesión` |
 
@@ -20,7 +21,8 @@ Cuando no haya datos, cada contenedor muestra un mensaje en español con `role="
 
 ## API del Componente
 
-- `renderDashboard(contexto)`: recibe `{ periodos, cuentas, asientos, pagos, periodoSeleccionado, sesion, permisos }` y actualiza indicadores, gráficas, panel por rol y acciones permitidas.
+- `renderDashboard(contexto)`: recibe `{ periodos, cuentas, asientos, pagos, periodoSeleccionado, sesion, permisos }` y actualiza indicadores, gráficas, panel por rol y acciones permitidas. Si `periodoSeleccionado` no viene definido, usa `obtenerPeriodoInicialResumen(periodos)`.
+- `obtenerPeriodoInicialResumen(periodos)`: devuelve el periodo `abierto` con `startDate` más reciente; con `TDE-002` devuelve `per-2026-11`. Si no hay periodos abiertos, devuelve `null` y se muestra el estado vacío definido.
 - `crearGraficaBarras(serie)`: devuelve un elemento SVG para `SerieIngresosGastos`.
 - `crearGraficaLinea(serie)`: devuelve un elemento SVG para `SerieResultado`.
 - `crearGraficaDona(serie)`: devuelve un elemento SVG para `DistribucionGastos`.
@@ -38,7 +40,7 @@ Las funciones de gráfica son puras respecto a los datos de entrada: no mutan el
 [{ cuentaId, codigo, nombre, gastoCentavos, porcentaje }]
 ```
 
-Los importes llegan en centavos; la conversión a CLP con dos decimales ocurre al construir etiquetas y tooltips mediante `formatearCLP`.
+Los importes llegan en centavos; la conversión a CLP con formato chileno sin decimales ocurre al construir etiquetas y tooltips mediante `formatearCLP`.
 
 ## Atributos de Datos y Accesibilidad
 
@@ -60,6 +62,7 @@ Los importes llegan en centavos; la conversión a CLP con dos decimales ocurre a
 | Tesorero | `tesoreria` | Pagos/cobros recientes y flujo de efectivo |
 | Auditor | `auditoria` | Trazabilidad, reportes e historial en solo lectura |
 
+- El selector de periodo del "Resumen financiero" se inicializa con el periodo abierto más reciente por fecha de inicio; con `TDE-002` el valor inicial es `per-2026-11`.
 - El panel no incluye accesos a Entidades, Documentos ni Búsqueda.
 - Los controles de cargar datos, restablecer datos y cerrar sesión no cuentan como navegación duplicada.
 - Al cerrar sesión, `renderDashboard` deja de montar el panel y la aplicación vuelve al formulario de acceso.

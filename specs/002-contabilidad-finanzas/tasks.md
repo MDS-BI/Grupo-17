@@ -78,16 +78,16 @@ description: "Task list for feature implementation"
 
 ## Fase 3: Historia de Usuario 1 - Consultar el resumen financiero (Prioridad: P1) - MVP
 
-**Objetivo**: Mostrar ingresos, gastos y resultado filtrables por periodo, con tabla de gastos por cuenta y estado vacío (FR-001–FR-002, FR-038, FR-044).
+**Objetivo**: Mostrar ingresos, gastos y resultado filtrables por periodo, con selección inicial del periodo abierto más reciente, tabla de gastos por cuenta y estado vacío (FR-001–FR-002, FR-038, FR-044, FR-400).
 
-**Prueba independiente**: Abrir "Resumen financiero" con semilla cargada, ver indicadores y la tabla "Gastos por cuenta" debajo de las tarjetas, cambiar el periodo y comprobar el mensaje de estado vacío sin movimientos.
+**Prueba independiente**: Abrir "Resumen financiero" con `TDE-002` cargada, comprobar que el selector parte en `2026-11`, ver indicadores y la tabla "Gastos por cuenta" debajo de las tarjetas, cambiar el periodo y comprobar el mensaje de estado vacío sin movimientos.
 
 ### Pruebas para US1
 
 - [X] T027 [P] [US1] Crear `tests/unit/contabilidad/gastos-por-cuenta.test.js` con casos de jerarquía, acumulación, ceros y importes en centavos per `specs/002-contabilidad-finanzas/data-model.md`, `spec.md` FR-002
 - [X] T028 [P] [US1] Extender `tests/integration/contabilidad/resumen.test.js` para exigir la tabla "Gastos por cuenta" con columnas Cuenta, Monto y Porcentaje, solo cuentas de gasto con movimientos aprobados del periodo y estado vacío per `spec.md` HU1, FR-002, SC-004
 - [X] T029 [P] [US1] Agregar pruebas unitarias del resumen financiero en `tests/unit/contabilidad/reportes-resumen.test.js`
-- [X] T030 [P] [US1] Agregar pruebas de integración del panel, filtro por periodo y estado vacío en `tests/integration/contabilidad/resumen.test.js`
+- [X] T030 [P] [US1] Agregar pruebas de integración del panel, selección inicial del periodo abierto más reciente con `TDE-002`, filtro por periodo y estado vacío en `tests/integration/contabilidad/resumen.test.js` per `spec.md` HU1, FR-400, SC-184
 
 ### Implementación para US1
 
@@ -96,7 +96,7 @@ description: "Task list for feature implementation"
 - [X] T033 [US1] Ubicar la tabla "Gastos por cuenta" inmediatamente debajo de las tarjetas de indicadores en `src/components/contabilidad/resumen.js` e `index.html`, conservando el selector de periodo per `spec.md` HU1
 - [X] T034 [US1] Conectar la tabla con el evento de periodo y el cálculo de reportes en `src/app.js` y `src/components/contabilidad/resumen.js`, aplicando `formatearCLP` de `src/contabilidad/dinero.js`
 - [X] T035 [US1] Agregar estilos de tabla, alineación monetaria y estado vacío en `src/styles.css` per `spec.md` HU1, FR-002, FR-044
-- [X] T036 [P] [US1] Crear el componente de resumen con indicadores y selector de periodo en `src/components/contabilidad/resumen.js`
+- [X] T036 [P] [US1] Crear el componente de resumen con indicadores y selector de periodo inicializado con el periodo abierto más reciente en `src/components/contabilidad/resumen.js` per `contracts/dashboard-charts.md`, `spec.md` FR-400
 - [X] T037 [US1] Conectar el resumen con `src/contabilidad/reportes.js` y el evento de periodo en `src/app.js`
 - [X] T038 [US1] Agregar estilos de tarjetas e indicadores en `src/styles.css`
 - [X] T039 [US1] Agregar mensajes de estado vacío accesibles en `src/components/contabilidad/resumen.js`
@@ -138,12 +138,12 @@ description: "Task list for feature implementation"
 ### Pruebas para US3
 
 - [X] T048 [P] [US3] Agregar pruebas unitarias de partida doble, líneas mínimas y estados de asiento en `tests/unit/contabilidad/validaciones-asientos.test.js`
-- [X] T049 [P] [US3] Agregar pruebas de integración de alta, desbalance, aprobación, cancelación y conservación en `tests/integration/contabilidad/asientos.test.js`
+- [X] T049 [P] [US3] Agregar pruebas de integración de alta, desbalance, aprobación, cancelación, conservación y matrices exactas de acciones por estado en `tests/integration/contabilidad/asientos.test.js` per `contracts/acciones-tabla-estado.md`
 
 ### Implementación para US3
 
 - [X] T050 [P] [US3] Crear el formulario de asiento con líneas dinámicas en `src/components/contabilidad/asiento-form.js`
-- [X] T051 [P] [US3] Crear el listado y detalle de asientos en `src/components/contabilidad/asiento-list.js`
+- [X] T051 [P] [US3] Crear el listado y detalle de asientos en `src/components/contabilidad/asiento-list.js`, derivando las acciones por estado desde `contracts/acciones-tabla-estado.md`
 - [X] T052 [US3] Implementar CRUD de asientos, recálculo de totales y ciclo de estados en `src/contabilidad/asientos.js`
 - [X] T053 [US3] Implementar validaciones de asiento y línea en `src/contabilidad/validaciones-asientos.js`
 - [X] T054 [US3] Conectar formulario, listado y acciones en `src/app.js`
@@ -162,12 +162,12 @@ description: "Task list for feature implementation"
 ### Pruebas para US4
 
 - [X] T056 [P] [US4] Agregar pruebas unitarias de pagos, fecha de vencimiento y relaciones en `tests/unit/contabilidad/validaciones-pagos.test.js`
-- [X] T057 [P] [US4] Agregar pruebas de integración de alta, listado y detalle de pagos en `tests/integration/contabilidad/pagos.test.js`
+- [X] T057 [P] [US4] Agregar pruebas de integración de alta, listado, detalle y matrices exactas de acciones por estado en `tests/integration/contabilidad/pagos.test.js` per `contracts/acciones-tabla-estado.md`
 
 ### Implementación para US4
 
 - [X] T058 [P] [US4] Crear el formulario de pagos con selección contextual de entidad y vínculo opcional al asiento generado, sin selector de documentos, en `src/components/contabilidad/pago-form.js`
-- [X] T059 [P] [US4] Crear el listado y detalle de pagos en `src/components/contabilidad/pago-list.js`
+- [X] T059 [P] [US4] Crear el listado y detalle de pagos en `src/components/contabilidad/pago-list.js`, derivando las acciones por estado desde `contracts/acciones-tabla-estado.md`
 - [X] T060 [US4] Implementar CRUD de pagos y vínculo opcional con asiento en `src/contabilidad/pagos.js`
 - [X] T061 [US4] Implementar validaciones de pago, serie/folio y vencimiento en `src/contabilidad/validaciones-pagos.js`
 - [X] T062 [US4] Conectar vistas, validaciones y almacenamiento en `src/app.js`
@@ -186,12 +186,12 @@ description: "Task list for feature implementation"
 ### Pruebas para US5
 
 - [X] T064 [P] [US5] Agregar pruebas unitarias de fechas, solapamiento y cierre en `tests/unit/contabilidad/validaciones-periodos.test.js`
-- [X] T065 [P] [US5] Agregar pruebas de integración de alta, listado y cambio de estado en `tests/integration/contabilidad/periodos.test.js`
+- [X] T065 [P] [US5] Agregar pruebas de integración de alta, listado, cambio de estado y ausencia de "Editar" y "Cerrar" en periodos cerrados en `tests/integration/contabilidad/periodos.test.js` per `contracts/acciones-tabla-estado.md`
 
 ### Implementación para US5
 
 - [X] T066 [P] [US5] Crear el formulario de periodos en `src/components/contabilidad/periodo-form.js`
-- [X] T067 [P] [US5] Crear el listado de periodos con estado visible en `src/components/contabilidad/periodo-list.js`
+- [X] T067 [P] [US5] Crear el listado de periodos con estado visible y sin acciones de edición ni cierre en filas cerradas en `src/components/contabilidad/periodo-list.js`, per `contracts/acciones-tabla-estado.md`
 - [X] T068 [US5] Implementar CRUD, consulta de estado y cierre básico de periodos en `src/contabilidad/periodos.js`
 - [X] T069 [US5] Implementar validaciones de rango y solapamiento en `src/contabilidad/validaciones-periodos.js`
 - [X] T070 [US5] Conectar vistas y validaciones en `src/app.js`
@@ -222,7 +222,7 @@ description: "Task list for feature implementation"
 - [X] T079 [US8] Agregar estilos de acceso y paneles por rol en `src/styles.css`
 - [X] T351 [US8] Agregar pruebas unitarias de formateo y validación de RUT que cubran FR-314–FR-321 y SC-136–SC-139 en `tests/unit/contabilidad/acceso-roles.test.js`
 - [X] T352 [US8] Agregar pruebas de integración de mensajes de RUT inválido y credenciales para FR-317–FR-318 y SC-138–SC-139 en `tests/integration/contabilidad/acceso-roles.test.js`
-- [X] T353 [US8] Implementar y verificar el botón "Menú", su estado visual y la apertura o cierre por rol para FR-322–FR-328 y SC-140–SC-142 en `src/components/shell.js`, `src/app.js` y `src/styles.css`
+- [X] T353 [US8] Implementar y verificar el botón "Menú" solo en pantallas pequeñas, su estado visual y la apertura o cierre del menú de siete secciones para FR-322–FR-328, FR-393 y SC-140–SC-142 en `src/components/shell.js`, `src/app.js` y `src/styles.css`
 - [X] T354 [US8] Registrar la medición de usabilidad del botón "Menú" para SC-143 en `tests/integration/contabilidad/acceso-roles.test.js` y en la validación manual de `quickstart.md`
 
 **Punto de control**: US8 es funcional y verificable de forma independiente.
@@ -231,23 +231,23 @@ description: "Task list for feature implementation"
 
 ## Fase 9: Historia de Usuario 9 - Aplicar permisos por rol en el menú (Prioridad: P1)
 
-**Objetivo**: Mostrar solo secciones permitidas y bloquear intentos de acceso ajenos al rol (FR-053–FR-065).
+**Objetivo**: Mostrar las siete secciones fijas del menú lateral y restringir el contenido y las acciones por rol (FR-053–FR-065, FR-087, FR-393).
 
-**Prueba independiente**: Cada rol ve exactamente su menú; un intento directo a otra sección muestra acceso no disponible sin revelar información.
+**Prueba independiente**: Cada rol ve exactamente las siete secciones del menú; un intento directo a una sección ajena muestra acceso no disponible sin revelar información.
 
 ### Pruebas para US9
 
 - [X] T080 [P] [US9] Agregar pruebas unitarias de matriz por rol en `tests/unit/contabilidad/permisos.test.js`
-- [X] T081 [P] [US9] Agregar pruebas de integración de menú filtrado y bloqueo en `tests/integration/contabilidad/permisos.test.js`
+- [X] T081 [P] [US9] Agregar pruebas de integración de menú con siete secciones fijas y bloqueo de contenido por rol en `tests/integration/contabilidad/permisos.test.js`
 
 ### Implementación para US9
 
 - [X] T082 [US9] Ajustar matriz y acciones por rol en `src/contabilidad/permisos.js`
-- [X] T083 [P] [US9] Crear el menú filtrado por permisos en `src/components/menu.js`
+- [X] T083 [P] [US9] Crear el menú con catálogo fijo de siete secciones y acceso condicionado por permisos en `src/components/menu.js`
 - [X] T084 [US9] Aplicar permisos y acciones al panel por rol en `src/components/panel-por-rol.js`
 - [X] T085 [US9] Implementar guarda de rutas internas en `src/app.js`
-- [X] T086 [US9] Ocultar opciones no permitidas en `src/components/shell.js`
-- [X] T087 [US9] Agregar estilos de menú filtrado y mensajes de bloqueo en `src/styles.css`
+- [X] T086 [US9] Mostrar las siete opciones fijas en `src/components/shell.js`, bloqueando el contenido no permitido
+- [X] T087 [US9] Agregar estilos de menú fijo, texto blanco sobre fondo oscuro, sección activa resaltada y mensajes de bloqueo en `src/styles.css`
 
 **Punto de control**: US9 es funcional y verificable de forma independiente.
 
@@ -261,12 +261,12 @@ description: "Task list for feature implementation"
 
 ### Pruebas para US10
 
-- [X] T088 [P] [US10] Agregar pruebas unitarias de requisitos mínimos, ocho asientos aprobados y determinismo en `tests/unit/contabilidad/semilla-datos-ejemplo.test.js`
+- [X] T088 [P] [US10] Agregar pruebas unitarias que comparen la semilla con `TDE-002` de `specs/002-contabilidad-finanzas/data-model.md`, incluidos importes exactos, periodos, asientos aprobados y determinismo, en `tests/unit/contabilidad/semilla-datos-ejemplo.test.js`
 - [X] T089 [P] [US10] Agregar pruebas de integración de carga, reemplazo, restablecimiento y visibilidad por rol en `tests/integration/contabilidad/semilla-datos-ejemplo.test.js`
 
 ### Implementación para US10
 
-- [X] T090 [US10] Ampliar la semilla con los periodos 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos y 2026-10 y 2026-11 abiertos con movimientos, ocho cuentas, ocho asientos aprobados contablemente correctos, pagos en tres estados con vencimiento no anterior a la fecha del movimiento y eventos de auditoría en `src/contabilidad/semilla.js`, sin añadir movimientos nuevos a periodos cerrados al cargar
+- [X] T090 [US10] Implementar en `src/contabilidad/semilla.js` la semilla exacta `TDE-002` de `specs/002-contabilidad-finanzas/data-model.md`, con periodos cerrados y abiertos, cuentas, asientos aprobados, pagos y eventos de auditoría derivados, sin añadir movimientos nuevos a periodos cerrados al cargar
 - [X] T091 [US10] Implementar reemplazo atómico y restablecimiento que conserva usuarios/roles en `src/contabilidad/almacenamiento.js`
 - [X] T092 [P] [US10] Agregar botones "Cargar datos de ejemplo" y "Restablecer datos" al panel del Administrador en `src/components/panel-por-rol.js`
 - [X] T093 [P] [US10] Agregar confirmaciones y mensajes de resultado en `src/components/contabilidad/comun.js`
@@ -286,7 +286,7 @@ description: "Task list for feature implementation"
 ### Pruebas para US11
 
 - [X] T096 [P] [US11] Agregar pruebas unitarias del mapa navegación-control en `tests/unit/contabilidad/navegacion.test.js`
-- [X] T097 [P] [US11] Agregar pruebas de integración de menú sin secciones eliminadas y sin duplicados en `tests/integration/contabilidad/navegacion.test.js`
+- [X] T097 [P] [US11] Agregar pruebas de integración de menú con las siete secciones definidas, sin Entidades, Documentos ni Búsqueda y sin duplicados, en `tests/integration/contabilidad/navegacion.test.js`
 
 ### Implementación para US11
 
@@ -309,7 +309,7 @@ description: "Task list for feature implementation"
 
 ### Pruebas para US12
 
-- [X] T104 [P] [US12] Agregar pruebas unitarias de EstadoPago y ResumenPagos en `tests/unit/contabilidad/resumen-pagos.test.js`
+- [X] T104 [P] [US12] Agregar pruebas unitarias de EstadoPago y ResumenPagos, con totales derivados de `TDE-002` en `specs/002-contabilidad-finanzas/data-model.md` y sin importes fijos duplicados, en `tests/unit/contabilidad/resumen-pagos.test.js`
 - [X] T105 [P] [US12] Agregar pruebas de integración de resumen, filtros y marcar pagado en `tests/integration/contabilidad/resumen-pagos.test.js`
 
 ### Implementación para US12
@@ -568,15 +568,15 @@ description: "Task list for feature implementation"
 
 ## Fase 22: Historia de Usuario 24 - Alinear el menú lateral a la izquierda (Prioridad: P1)
 
-**Propósito**: Alinear el menú lateral al borde izquierdo del área de trabajo sin modificar secciones ni permisos.
+**Propósito**: Mantener el menú lateral siempre visible en escritorio, alineado al borde izquierdo, con siete secciones legibles y resaltado de la activa, sin modificar reglas financieras ni permisos de contenido.
 
 ### Pruebas para US24
 
-- [X] T217 [P] [US24] Agregar pruebas de alineación izquierda del menú en escritorio y celular y de igualdad de secciones con la matriz vigente en `tests/integration/contabilidad/menu-usabilidad.test.js` per `spec.md` HU24, FR-333–FR-334, SC-146
+- [X] T217 [P] [US24] Agregar pruebas de alineación izquierda, visibilidad permanente en escritorio, texto blanco sobre fondo oscuro, ícono por sección, resaltado de la activa, ausencia del botón "Menú" en escritorio e igualdad de las siete secciones en celular en `tests/integration/contabilidad/menu-usabilidad.test.js` per `spec.md` HU24, FR-333–FR-334, FR-393, SC-146, SC-177
 
 ### Implementación para US24
 
-- [X] T218 [US24] Ajustar la posición del drawer y del menú en `src/styles.css` y `src/components/shell.js`, conservando las etiquetas, el orden y `OpcionMenu` per `spec.md` HU24, FR-333–FR-334
+- [X] T218 [US24] Ajustar el drawer y el menú en `src/styles.css` y `src/components/shell.js`, conservando las siete etiquetas, el orden y `OpcionMenu`, con botón "Menú" solo en pantallas pequeñas, per `spec.md` HU24, FR-333–FR-334, FR-393
 
 ---
 
@@ -877,7 +877,7 @@ description: "Task list for feature implementation"
 - [X] T343 Mostrar mensajes de estado vacío en las gráficas de `src/components/analisis-financiero.js:84-89,301-317` cuando existan periodos pero no movimientos aprobados o no haya gastos, ocultando las series vacías, per `spec.md:942`, `contracts/dashboard-charts.md:71-72` (implementación parcial MEDIUM)
 - [X] T344 Sustituir las conversiones monetarias duplicadas de `src/contabilidad/filtros-movimientos.js:27,30` y `src/contabilidad/alertas-vencimientos.js:74` por `aCentavos()` de `src/contabilidad/dinero.js`, con casos límite per `.specify/memory/constitution.md:24-25,54-55`, `contracts/filtros-movimientos.md:22` (contradicción MEDIUM)
 - [X] T345 Permitir corregir y borrar el dígito verificador del RUT sin impedir la edición en `src/contabilidad/validaciones-acceso.js:9-14` y `src/app.js:1159-1172`, añadiendo una prueba de teclado per `spec.md:1224` (incumplimiento MEDIUM)
-- [X] T346 Verificar con `npm test -- --run` y `npm run build` que la tabla de `src/components/contabilidad/resumen.js` y la sección de `src/components/panel-por-rol.js` cumplen `spec.md` HU1 y HU7, sin peticiones de red ni regresiones de permisos per `.specify/memory/constitution.md`
+- [X] T346 Verificar con `npx vitest run` y `npm run build` que la tabla de `src/components/contabilidad/resumen.js` y la sección de `src/components/panel-por-rol.js` cumplen `spec.md` HU1 y HU7, sin peticiones de red ni regresiones de permisos per `.specify/memory/constitution.md`
 
 ---
 
@@ -892,6 +892,34 @@ description: "Task list for feature implementation"
 
 ---
 
+## Fase 40: Alineación de requisitos precisados de interfaz y semilla
+
+**Propósito**: Cumplir los requisitos precisados por el usuario sobre menú lateral, acciones por estado, tabla única de datos de ejemplo, selector del resumen y estilo de botones (FR-392–FR-401, SC-176–SC-187).
+
+**Prueba independiente**: En escritorio las siete secciones del menú están siempre visibles con texto blanco sobre fondo oscuro y resaltado de la activa; cada tabla muestra solo las acciones permitidas por estado; la semilla coincide con `TDE-002`; el resumen abre en `2026-11`; y todos los botones de tabla usan el estilo de la aplicación.
+
+### Pruebas para la alineación
+
+- [ ] T356 [P] [US24] Agregar pruebas de integración del menú lateral permanente en escritorio, siete secciones en orden, ícono y texto blanco sobre fondo oscuro, sección activa resaltada y botón "Menú" solo en pantalla pequeña en `tests/integration/contabilidad/menu-usabilidad.test.js` per `spec.md` HU24, FR-393, SC-177
+- [ ] T357 [P] [US3] Agregar pruebas unitarias y de integración de las matrices exactas de asientos por estado en `tests/unit/contabilidad/acciones-tabla.test.js` y `tests/integration/contabilidad/asientos.test.js` per `contracts/acciones-tabla-estado.md`, FR-394–FR-396, SC-178–SC-180
+- [ ] T358 [P] [US4] Agregar pruebas unitarias y de integración de las matrices exactas de pagos y cobros por estado en `tests/unit/contabilidad/acciones-tabla.test.js` y `tests/integration/contabilidad/resumen-pagos.test.js` per `contracts/acciones-tabla-estado.md`, FR-397–FR-398, SC-181–SC-182
+- [ ] T359 [P] [US5] Agregar pruebas de integración que prohíban "Editar" y "Cerrar" en periodos cerrados en `tests/integration/contabilidad/periodos.test.js` per `contracts/acciones-tabla-estado.md`, FR-399, SC-183
+- [ ] T360 [P] [US10] Agregar pruebas de igualdad exacta entre la semilla cargada y `TDE-002` de `specs/002-contabilidad-finanzas/data-model.md`, sin importes duplicados, en `tests/unit/contabilidad/semilla-datos-ejemplo.test.js` per FR-392, SC-176, SC-186–SC-187
+- [ ] T361 [P] [US1] Agregar pruebas de integración del selector inicial del resumen con `per-2026-11` y del estado vacío sin periodos abiertos en `tests/integration/contabilidad/resumen.test.js` per `contracts/dashboard-charts.md`, FR-400, SC-184
+
+### Implementación para la alineación
+
+- [ ] T362 [US21] Crear `src/contabilidad/acciones-tabla.js` con `obtenerAccionesTabla`, `puedeMostrarAccion`, `claseAccion` y `obtenerEtiquetasVisibles` desde `contracts/acciones-tabla-estado.md`
+- [ ] T363 [US3] Ajustar `src/components/contabilidad/asiento-list.js` para usar la matriz de acciones por estado y eliminar "Editar" y "Eliminar" de filas aprobadas
+- [ ] T364 [US4] Ajustar `src/components/contabilidad/pago-list.js` para usar la matriz de acciones por estado en pagos pendientes, vencidos, pagados y anulados
+- [ ] T365 [US5] Ajustar `src/components/contabilidad/periodo-list.js` para mostrar solo el estado en filas cerradas
+- [ ] T366 [US10] Ajustar `src/contabilidad/semilla.js` para que la única fuente de importes y registros sea `TDE-002` de `specs/002-contabilidad-finanzas/data-model.md`
+- [ ] T367 [US1] Ajustar `src/components/contabilidad/resumen.js` y `src/app.js` para inicializar el selector con el periodo abierto más reciente mediante `obtenerPeriodoInicialResumen(periodos)`
+- [ ] T368 [US21] Ajustar `src/styles.css` y los componentes de tabla para aplicar `btn-accion` con modificadores `neutro`, `primario` o `peligro`, sin botones con apariencia predeterminada
+- [ ] T369 Verificar con `npx vitest run` y `npm run build` que la alineación no altera cálculos financieros ni permisos de contenido, y revisar manualmente el menú, las tablas y el resumen en `npm run dev`
+
+---
+
 ## Dependencias y Orden de Ejecución
 
 - La Fase 1 (Configuración) y la Fase 2 (Fundacional) bloquean todas las historias de usuario.
@@ -899,7 +927,7 @@ description: "Task list for feature implementation"
 - US1 debe completarse antes que US7 porque `calcularGastosPorCuenta()` se reutiliza en las series de la sección "Análisis financiero".
 - US8, US9 y US10 son prerrequisitos para la verificación final de vistas por sesión, permisos y semilla de US1 y US7, pero no bloquean la implementación de US1.
 - US11 y US24–US26 cierran la navegación y el formato antes de las mejoras visuales P2.
-- Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias; la Fase 40 cierra la trazabilidad documental del comportamiento vigente.
+- Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias; la Fase 39 cierra la trazabilidad documental del comportamiento vigente y la Fase 40 implementa y verifica los requisitos precisados de interfaz y semilla.
 - Los archivos compartidos `src/contabilidad/reportes.js`, `src/contabilidad/dinero.js`, `src/app.js` y `src/styles.css` son puntos de serialización: no marcar tareas que los modifiquen como `[P]`.
 
 ## Ejemplos Paralelos por Historia de Usuario
@@ -936,6 +964,7 @@ description: "Task list for feature implementation"
 | US18 | T255 y T256 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
 | US27 | T264 es independiente; continuar con el resto de la fase. |
 | US28 | T266 es independiente; continuar con el resto de la fase. |
+| Alineación | T356–T361 son pruebas independientes; T362–T368 comparten archivos de interfaz y se ejecutan de forma secuencial. |
 
 ## Estrategia de Implementación
 
@@ -943,7 +972,7 @@ description: "Task list for feature implementation"
 2. Construir el MVP con US1–US5 y US8–US10, incluyendo la tabla "Gastos por cuenta" de US1.
 3. Continuar con el resto de historias P1 en orden, reutilizando reportes, permisos y sesión.
 4. Ejecutar las historias P2, con US7 después de US1 para compartir cálculos de gastos por cuenta y mover las gráficas al Panel del Administrador.
-5. Cerrar con pulido, verificación transversal y convergencia, ejecutando `npm test -- --run` y `npm run build` al final.
+5. Cerrar con pulido, verificación transversal, convergencia y Fase 40, ejecutando `npx vitest run` y `npm run build` al final.
 
 ## Notas
 

@@ -22,6 +22,7 @@
 **Entrada adicional**: Descripción del usuario: "Mejora la usabilidad sin cambiar funciones: mantener el formulario arriba y la lista abajo, ambos siempre visibles y sin botón 'Nuevo'; 'Cerrar sesión' en el encabezado junto al usuario y su rol; montos en formato chileno ($5.000, sin decimales); la '×' de los filtros sin encimarse con la flecha; alinear la fila de totales del Libro Mayor; y mensajes claros cuando una lista está vacía."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar una nueva historia de usuario: como Auditor, quiero ver la unidad CLP en los encabezados monetarios y consultar el detalle detrás de cada total de los reportes financieros, para rastrear cada cifra hasta sus movimientos de origen sin modificar los datos."
 **Entrada adicional**: Descripción del usuario: "La empresa es chilena: usa CLP como única moneda en todo el módulo, con formato $5.000 sin decimales; renombra las cuentas de IVA a 'IVA Débito Fiscal' e 'IVA Crédito Fiscal'; actualiza los datos de ejemplo y la especificación."
+**Entrada adicional**: Descripción del usuario: "Precisa la interfaz y los datos: en escritorio el menú lateral muestra siempre Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros, con ícono y texto blanco sobre fondo oscuro y resaltado de la sección activa; el botón 'Menú' solo se usa en pantallas pequeñas. Las acciones de asientos, pagos y periodos dependen del estado; los datos de ejemplo usan la tabla única TDE-002 con importes realistas en pesos chilenos; el resumen financiero parte del periodo abierto más reciente; y los botones de acción de las tablas usan el estilo de la aplicación."
 
 ## Propósito
 
@@ -59,6 +60,8 @@ Como gerente o encargado de finanzas, quiero consultar un resumen de los ingreso
 3. **Dado** que existen movimientos contables registrados, **cuando** el usuario consulta el resumen financiero, **entonces** los valores mostrados se calculan a partir de dichos movimientos.
 4. **Dado** que no existen movimientos registrados, **cuando** el usuario ingresa al panel, **entonces** se muestra un mensaje indicando que no hay información financiera disponible.
 5. **Dado** que el usuario está en "Resumen financiero" con un periodo seleccionado, **cuando** revisa la información debajo de las tarjetas, **entonces** se muestra una tabla con los gastos por cuenta de ese periodo, con los importes en CLP y un estado vacío claro cuando no haya gastos.
+6. **Dado** que se abre "Resumen financiero" con los datos de ejemplo TDE-002 cargados, **cuando** se inicializa el selector de periodo, **entonces** queda seleccionado el periodo abierto más reciente `2026-11` y los indicadores y la tabla "Gastos por cuenta" muestran ese periodo.
+7. **Dado** que no existe ningún periodo abierto, **cuando** se inicializa el selector de periodo, **entonces** no se selecciona automáticamente un periodo cerrado y se muestra el mensaje de estado vacío definido.
 
 ---
 
@@ -93,6 +96,10 @@ Como contador, quiero registrar asientos contables indicando las cuentas involuc
 3. **Dado** que el usuario ha ingresado todas las líneas del asiento, **cuando** la suma de los débitos coincide con la suma de los créditos, **entonces** el sistema permite guardar el asiento.
 4. **Dado** que el usuario intenta guardar un asiento, **cuando** los débitos y créditos no coinciden, **entonces** el sistema impide guardar y muestra un mensaje indicando que el asiento debe estar cuadrado.
 5. **Dado** que el usuario intenta guardar un asiento sin líneas contables suficientes, **cuando** confirma el registro, **entonces** el sistema informa que debe ingresar al menos dos líneas contables.
+6. **Dado** que un asiento está en `borrador`, **cuando** se revisan las acciones de su fila, **entonces** se muestran exactamente "Editar", "Aprobar", "Eliminar" e "Historial".
+7. **Dado** que un asiento está en `aprobado`, **cuando** se revisan las acciones de su fila, **entonces** se muestran exactamente "Ver detalle", "Anular" e "Historial", y NO se muestran "Editar" ni "Eliminar".
+8. **Dado** que un asiento está en `cancelado` o `anulado`, **cuando** se revisan las acciones de su fila, **entonces** se muestran exactamente "Ver detalle" e "Historial".
+9. **Dado** que un usuario con permisos de gestión intenta editar o eliminar un asiento aprobado por cualquier otra vía, **cuando** ejecuta la acción, **entonces** el sistema la bloquea y no guarda cambios.
 
 ---
 
@@ -111,6 +118,9 @@ Como encargado de tesorería, quiero registrar y consultar los pagos y cobros re
 3. **Dado** que existe un pago con asiento contable generado, **cuando** el usuario consulta su detalle, **entonces** puede ver el asiento vinculado y no se ofrece ningún documento asociado al pago.
 4. **Dada** una lista de pagos registrados, **cuando** el usuario selecciona uno de ellos, **entonces** puede consultar sus detalles
 5. **Dado** que el usuario intenta registrar un pago sin completar los campos obligatorios, **cuando** confirma el registro, **entonces** el sistema impide guardar y muestra un mensaje indicando la información faltante.
+6. **Dado** que un pago o cobro está en `pendiente` o `vencido`, **cuando** se revisan las acciones de su fila, **entonces** se muestran exactamente "Editar", "Marcar pagado", "Anular" e "Historial".
+7. **Dado** que un pago o cobro está en `pagado` o `anulado`, **cuando** se revisan las acciones de su fila, **entonces** se muestran exactamente "Ver detalle" e "Historial", y NO se muestran "Editar", "Marcar pagado" ni "Anular".
+8. **Dado** que un pago pasa de `pendiente` a `pagado` o `anulado`, **cuando** se actualiza el listado, **entonces** sus acciones cambian de inmediato a las del nuevo estado.
 
 ---
 
@@ -129,6 +139,8 @@ Como administrador contable, quiero crear, consultar y gestionar los periodos co
 3. **Dado** que existe un periodo contable abierto, **cuando** el administrador cambia su estado a cerrado, **entonces** el sistema actualiza su estado y lo identifica como cerrado.
 4. **Dado** que un periodo contable se encuentra cerrado, **cuando** un usuario intenta registrar un nuevo asiento contable dentro de ese periodo, **entonces** el sistema impide el registro y muestra un mensaje indicando que el periodo está cerrado.
 5. **Dado** que existen varios periodos contables, **cuando** el usuario consulta el listado, **entonces** puede identificar cuáles se encuentran abiertos y cuáles cerrados.
+6. **Dado** que un periodo contable está `cerrado`, **cuando** se revisan las acciones de su fila, **entonces** NO se muestran "Editar" ni "Cerrar" y solo se presenta su estado "cerrado".
+7. **Dado** que un periodo contable está `abierto`, **cuando** un Administrador financiero revisa sus acciones, **entonces** puede ver "Editar" y "Cerrar" según la matriz de permisos.
 
 ---
 
@@ -172,11 +184,11 @@ Como gerente o analista financiero, quiero que el Panel del Administrador financ
 
 ### Historia de Usuario 8 - Iniciar sesión con RUT y contraseña (Prioridad: P1)
 
-Como administrador financiero, contador, tesorero o auditor, quiero acceder al módulo identificándome con mi RUT y mi contraseña, para ingresar a un panel de inicio acorde a mi responsabilidad y evitar que otras personas utilicen mi acceso. El RUT debe formatearse automáticamente mientras escribo, validar su dígito verificador y avisarme si no es válido; además, el botón "Menú" del encabezado debe permitirme abrir y cerrar el menú lateral.
+Como administrador financiero, contador, tesorero o auditor, quiero acceder al módulo identificándome con mi RUT y mi contraseña, para ingresar a un panel de inicio acorde a mi responsabilidad y evitar que otras personas utilicen mi acceso. El RUT debe formatearse automáticamente mientras escribo, validar su dígito verificador y avisarme si no es válido; además, el botón "Menú" del encabezado debe permitirme abrir y cerrar el menú lateral solo en pantallas pequeñas, mientras que en escritorio el menú lateral permanece visible.
 
-**Por qué esta prioridad**: El acceso identificado permite que cada usuario del área financiera vea el punto de partida relevante para su rol y establece la base para cualquier operación posterior dentro del módulo. El formateo y la validación del RUT reducen errores de captura, y el control del menú desde el encabezado mantiene la navegación accesible sin cambiar de pantalla.
+**Por qué esta prioridad**: El acceso identificado permite que cada usuario del área financiera vea el punto de partida relevante para su rol y establece la base para cualquier operación posterior dentro del módulo. El formateo y la validación del RUT reducen errores de captura, y el control del menú desde el encabezado mantiene la navegación accesible en pantallas pequeñas sin duplicar controles en escritorio.
 
-**Prueba Independiente**: Un usuario de prueba de cada rol puede escribir su RUT con o sin puntos ni guion y con el dígito verificador en mayúscula o minúscula cuando corresponda, comprobar que se formatea y valida, iniciar sesión con su contraseña, verificar el panel según su rol, abrir y cerrar el menú lateral desde el encabezado, cerrar sesión y comprobar que se solicitan nuevamente las credenciales. También se comprueban los mensajes para un usuario inactivo y para credenciales válidas sin un rol asignado.
+**Prueba Independiente**: Un usuario de prueba de cada rol puede escribir su RUT con o sin puntos ni guion y con el dígito verificador en mayúscula o minúscula cuando corresponda, comprobar que se formatea y valida, iniciar sesión con su contraseña, verificar el panel según su rol, comprobar que en escritorio el menú lateral esté siempre visible y que el botón "Menú" no aparezca, abrir y cerrar el menú lateral desde el encabezado solo en pantalla pequeña, cerrar sesión y comprobar que se solicitan nuevamente las credenciales. También se comprueban los mensajes para un usuario inactivo y para credenciales válidas sin un rol asignado.
 
 **Escenarios de Aceptación**:
 
@@ -197,11 +209,12 @@ Como administrador financiero, contador, tesorero o auditor, quiero acceder al m
 15. **Dado** que el usuario completa un RUT con un dígito verificador que no coincide con la validación chilena, **cuando** confirma el acceso, **entonces** el sistema muestra el mensaje "El RUT ingresado no es válido" y no abre ningún panel.
 16. **Dado** que el usuario completa un RUT válido que no corresponde a ningún usuario de prueba, **cuando** confirma el acceso con cualquier contraseña, **entonces** el sistema muestra el mensaje "RUT o contraseña incorrectos" y no abre ningún panel.
 17. **Dado** que el usuario ingresa un RUT de prueba con formato sin puntos ni guion, **cuando** confirma el acceso con su contraseña correcta, **entonces** el sistema lo autentica igual que con el RUT puntuado.
-18. **Dado** que un usuario autenticado ve el encabezado, **cuando** selecciona el botón "Menú" con el menú lateral cerrado, **entonces** el menú lateral se abre y muestra únicamente las secciones permitidas para su rol.
-19. **Dado** que el menú lateral está abierto, **cuando** el usuario selecciona nuevamente el botón "Menú", **entonces** el menú se cierra sin cambiar de pantalla, sin cerrar sesión y sin modificar datos.
+18. **Dado** que un usuario autenticado usa una pantalla pequeña y ve el encabezado, **cuando** selecciona el botón "Menú" con el menú lateral cerrado, **entonces** el menú lateral se abre y muestra las siete secciones definidas, con acceso restringido por rol al contenido.
+19. **Dado** que el menú lateral está abierto en una pantalla pequeña, **cuando** el usuario selecciona nuevamente el botón "Menú", **entonces** el menú se cierra sin cambiar de pantalla, sin cerrar sesión y sin modificar datos.
 20. **Dado** que un usuario cerró sesión, **cuando** revisa el encabezado de la pantalla de acceso, **entonces** no puede abrir el menú lateral sin autenticarse de nuevo.
 21. **Dado** que un usuario de prueba está inactivo, **cuando** confirma el acceso con su RUT y contraseña, **entonces** el sistema muestra exactamente el mensaje "Usuario inactivo. Contacta al administrador.", no crea la sesión y no abre ningún panel.
 22. **Dado** que un usuario tiene credenciales válidas pero su rol no existe o no es válido, **cuando** confirma el acceso, **entonces** el sistema muestra exactamente el mensaje "El usuario no tiene un rol válido asignado.", no crea la sesión y no abre ningún panel.
+23. **Dado** que un usuario autenticado usa una pantalla amplia, **cuando** revisa el encabezado y el menú lateral, **entonces** el menú lateral está siempre visible y el botón "Menú" NO aparece.
 
 **Usuarios de prueba ficticios**:
 
@@ -216,18 +229,18 @@ Como administrador financiero, contador, tesorero o auditor, quiero acceder al m
 
 ### Historia de Usuario 9 - Aplicar permisos por rol en el menú (Prioridad: P1)
 
-Como usuario autenticado del módulo, quiero que el menú muestre únicamente las funciones que mi rol puede usar, para evitar intentos de operaciones no autorizadas y trabajar con una interfaz clara acorde a mi responsabilidad.
+Como usuario autenticado del módulo, quiero que el menú lateral muestre siempre las siete secciones principales y que el contenido y las acciones estén restringidos según mi rol, para orientarme en una interfaz estable sin intentar operaciones no autorizadas.
 
-**Por qué esta prioridad**: Los roles financieros tienen responsabilidades distintas. Mostrar solo las acciones permitidas reduce errores, protege la información sensible y hace evidente quién puede afectar cuentas, asientos, movimientos de dinero o periodos contables.
+**Por qué esta prioridad**: Los roles financieros tienen responsabilidades distintas. Mantener visibles las mismas secciones en el menú facilita la orientación, mientras que restringir el contenido y las acciones protege la información sensible y hace evidente quién puede afectar cuentas, asientos, movimientos de dinero o periodos contables.
 
-**Prueba Independiente**: Se inicia sesión con cada usuario de prueba y se verifica que el menú contenga únicamente sus opciones permitidas y que cualquier intento de abrir una sección ajena sea bloqueado con un mensaje claro.
+**Prueba Independiente**: Se inicia sesión con cada usuario de prueba y se verifica que el menú contenga las siete secciones definidas, que las secciones no permitidas muestren "Acceso no disponible" sin revelar información y que cualquier intento de operación ajena sea bloqueado con un mensaje claro.
 
 **Escenarios de Aceptación**:
 
-1. **Dado** que inicia sesión el Administrador financiero, **cuando** se carga el menú, **entonces** ve todas las secciones del módulo, incluida la gestión de periodos con consulta de estados y cierre de periodos abiertos.
-2. **Dado** que inicia sesión el Contador, **cuando** se carga el menú, **entonces** ve Cuentas contables, Asientos contables y Reportes, y no ve Pagos y cobros ni Gestión de periodos.
-3. **Dado** que inicia sesión el Tesorero, **cuando** se carga el menú, **entonces** ve Pagos y cobros, y no ve Cuentas contables, Asientos contables, Gestión de periodos ni Reportes.
-4. **Dado** que inicia sesión el Auditor, **cuando** se carga el menú, **entonces** ve únicamente Reportes en modo de consulta y no ve opciones para crear, editar, eliminar ni cambiar estados.
+1. **Dado** que inicia sesión el Administrador financiero, **cuando** se carga el menú, **entonces** ve las siete secciones definidas y puede acceder a todas, incluida la consulta, el cierre de periodos abiertos y la edición de periodos permitidos.
+2. **Dado** que inicia sesión el Contador, **cuando** se carga el menú, **entonces** ve las siete secciones definidas y solo puede acceder al contenido de Cuentas contables, Asientos contables y Reportes financieros.
+3. **Dado** que inicia sesión el Tesorero, **cuando** se carga el menú, **entonces** ve las siete secciones definidas y solo puede acceder al contenido de Pagos y cobros.
+4. **Dado** que inicia sesión el Auditor, **cuando** se carga el menú, **entonces** ve las siete secciones definidas y solo puede acceder a Reportes financieros en modo de consulta, sin opciones para crear, editar, eliminar ni cambiar estados.
 5. **Dado** que un usuario intenta abrir una sección que su rol no puede usar, **cuando** realiza la acción, **entonces** el sistema muestra un mensaje de acceso no disponible y no presenta la información de esa sección.
 6. **Dado** que el Contador registra un asiento, **cuando** necesita seleccionar el periodo, **entonces** puede elegir un periodo abierto sin que se muestre la opción de cambiar su estado.
 7. **Dado** que el Tesorero consulta un pago, **cuando** revisa sus relaciones, **entonces** puede ver la entidad asociada y, cuando existe, el asiento vinculado, sin acceder a la gestión de esas estructuras; los pagos no se asocian a documentos.
@@ -235,17 +248,18 @@ Como usuario autenticado del módulo, quiero que el menú muestre únicamente la
 
 **Matriz de acceso por rol**:
 
-| Sección del menú | Administrador financiero | Contador | Tesorero | Auditor |
-|------------------|--------------------------|----------|----------|---------|
-| Panel de inicio del rol | Ver | Ver | Ver | Ver |
-| Cuentas contables | Gestionar | Gestionar | No disponible | No disponible |
-| Asientos contables | Gestionar | Gestionar | No disponible | No disponible |
-| Pagos y cobros | Gestionar | No disponible | Registrar y consultar | No disponible |
-| Periodos contables | Gestionar, consultar y cerrar | No disponible | No disponible | No disponible |
-| Reportes financieros | Consultar | Consultar | No disponible | Consultar |
-| Entidades | No disponible | No disponible | No disponible | No disponible |
-| Documentos | No disponible | No disponible | No disponible | No disponible |
-| Búsqueda | No disponible | No disponible | No disponible | No disponible |
+| Sección del menú | Visible en escritorio | Administrador financiero | Contador | Tesorero | Auditor |
+|------------------|-----------------------|--------------------------|----------|----------|---------|
+| Panel | Sí | Ver | Ver | Ver | Ver |
+| Resumen financiero | Sí | Ver | Ver | Acceso no disponible | Acceso no disponible |
+| Cuentas contables | Sí | Gestionar | Gestionar | Acceso no disponible | Acceso no disponible |
+| Asientos contables | Sí | Gestionar | Gestionar | Acceso no disponible | Acceso no disponible |
+| Pagos y cobros | Sí | Gestionar | Acceso no disponible | Registrar y consultar | Acceso no disponible |
+| Periodos contables | Sí | Gestionar, consultar y cerrar | Acceso no disponible | Acceso no disponible | Acceso no disponible |
+| Reportes financieros | Sí | Consultar | Consultar | Acceso no disponible | Consultar |
+| Entidades | No | No disponible | No disponible | No disponible | No disponible |
+| Documentos | No | No disponible | No disponible | No disponible | No disponible |
+| Búsqueda | No | No disponible | No disponible | No disponible | No disponible |
 
 ---
 
@@ -260,7 +274,7 @@ Como Administrador financiero, quiero tener en mi panel un botón para cargar da
 **Escenarios de Aceptación**:
 
 1. **Dado** que el Administrador financiero abre su panel, **cuando** revisa las acciones disponibles, **entonces** ve de forma visible los botones "Cargar datos de ejemplo" y "Restablecer datos".
-2. **Dado** que no existen datos financieros cargados, **cuando** el Administrador selecciona "Cargar datos de ejemplo", **entonces** el sistema reemplaza el conjunto de demostración con una semilla determinista que incluye los periodos 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos y los periodos 2026-10 y 2026-11 abiertos con movimientos, sin solapamientos, al menos ocho cuentas contables, al menos ocho asientos contables aprobados contablemente correctos y al menos cinco pagos o cobros, al menos uno por periodo, con vencimiento no anterior a su fecha. La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; cargar o restablecer datos de demostración reemplaza el conjunto completo, incluidos los periodos cerrados.
+2. **Dado** que no existen datos financieros cargados, **cuando** el Administrador selecciona "Cargar datos de ejemplo", **entonces** el sistema reemplaza el conjunto de demostración con la semilla determinista `TDE-002` definida en `data-model.md`, con los periodos, cuentas, asientos y pagos exactamente allí listados y con importes CLP sin decimales. La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; cargar o restablecer datos de demostración reemplaza el conjunto completo, incluidos los periodos cerrados.
 3. **Dado** que ya existen datos de ejemplo o registros creados, **cuando** el Administrador selecciona "Cargar datos de ejemplo" y confirma la acción, **entonces** el sistema reemplaza el conjunto anterior por la semilla sin duplicar periodos, cuentas, asientos ni pagos.
 4. **Dado** que la semilla fue cargada, **cuando** el Administrador consulta periodos, cuentas, asientos, pagos, reportes y gráficas, **entonces** todos muestran información coherente con los datos cargados.
 5. **Dado** que se carga la semilla en dos ocasiones distintas, **cuando** se comparan los resultados, **entonces** periodos, importes, fechas y cantidades son idénticos.
@@ -268,6 +282,7 @@ Como Administrador financiero, quiero tener en mi panel un botón para cargar da
 7. **Dado** que se restablecen los datos mientras existen asientos, pagos y documentos relacionados, **cuando** se revisa el estado resultante, **entonces** no quedan referencias rotas ni totales incoherentes.
 8. **Dado** que un usuario con rol Contador, Tesorero o Auditor abre su panel, **cuando** revisa las acciones disponibles, **entonces** no ve los botones de carga ni de restablecimiento.
 9. **Dado** que el Administrador cancela la confirmación de alguna de estas acciones, **cuando** se cierra el mensaje, **entonces** los datos permanecen sin cambios.
+10. **Dado** que se carga la semilla, **cuando** se comparan periodos, cuentas, asientos y pagos con `TDE-002`, **entonces** todos los identificadores, estados y montos exactos coinciden con esa tabla única y no aparece otra tabla con importes divergentes.
 
 ---
 
@@ -291,13 +306,15 @@ Como usuario del módulo, quiero que el menú no muestre Entidades, Documentos n
 8. **Dado** que un usuario abre el panel del Administrador financiero, **cuando** identifica los botones "Cargar datos de ejemplo", "Restablecer datos" y "Cerrar sesión", **entonces** los reconoce como acciones y no como accesos duplicados a pantallas del menú.
 9. **Dado** que una persona abre el módulo sin iniciar sesión, **cuando** se muestra la pantalla de acceso, **entonces** no se muestra el menú lateral con secciones del módulo.
 10. **Dado** que un usuario autenticado selecciona "Cerrar sesión", **cuando** finaliza el cierre, **entonces** el menú lateral desaparece y no reaparece al volver a una pantalla anterior sin autenticarse de nuevo.
-11. **Dado** que un usuario inicia sesión con un rol válido, **cuando** se carga el menú lateral, **entonces** el menú contiene únicamente las secciones que ese rol puede usar según la matriz de acceso.
+11. **Dado** que un usuario inicia sesión con un rol válido, **cuando** se carga el menú lateral, **entonces** el menú contiene exactamente las siete secciones definidas —Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros— en ese orden.
+12. **Dado** que una sección del menú no es accesible para el rol autenticado, **cuando** el usuario la selecciona, **entonces** ve "Acceso no disponible" y no se abre ninguna pantalla del módulo.
 
 **Mapa de navegación única**:
 
 | Pantalla | Único control que la abre | Roles con acceso |
 |----------|---------------------------|------------------|
-| Panel de inicio del rol | Inicio de sesión correcto | Administrador financiero, Contador, Tesorero, Auditor |
+| Panel | "Panel" en el menú; el inicio de sesión abre el mismo panel | Administrador financiero, Contador, Tesorero, Auditor |
+| Resumen financiero | "Resumen financiero" en el menú | Administrador financiero, Contador |
 | Cuentas contables | "Cuentas contables" en el menú | Administrador financiero, Contador |
 | Asientos contables | "Asientos contables" en el menú | Administrador financiero, Contador |
 | Pagos y cobros | "Pagos y cobros" en el menú | Administrador financiero, Tesorero |
@@ -390,6 +407,7 @@ Como Administrador financiero, quiero cerrar un periodo contable para que nadie 
 16. **Dado** que se cierra un periodo, **cuando** se revisan otros periodos, **entonces** sus estados y operaciones permanecen sin cambios.
 17. **Dado** que no existe un periodo seleccionado para cerrar, **cuando** se intenta aplicar el cierre, **entonces** el sistema no realiza cambios y muestra un mensaje claro.
 18. **Dado** que existe un periodo anterior abierto, **cuando** el Administrador financiero intenta cerrar un periodo posterior, **entonces** el sistema bloquea el cierre y muestra un mensaje claro.
+19. **Dado** que un periodo está cerrado, **cuando** se revisa la fila correspondiente en "Periodos contables", **entonces** NO se muestran los botones "Editar" ni "Cerrar" y solo se presenta su estado cerrado.
 
 ---
 
@@ -551,10 +569,13 @@ Como usuario, quiero una interfaz profesional con colores coherentes, íconos po
 9. **Dado** que se intenta eliminar un registro permitido, **cuando** se inicia la acción, **entonces** se muestra un mensaje de confirmación antes de eliminar.
 10. **Dado** que el usuario cancela la confirmación de eliminación, **cuando** se cierra el mensaje, **entonces** el registro permanece sin cambios.
 11. **Dado** que el usuario confirma la eliminación permitida, **cuando** finaliza la acción, **entonces** se elimina el registro y se muestra un mensaje de confirmación.
-12. **Dado** que el módulo se visualiza en una pantalla de celular, **cuando** se abre el menú, **entonces** las secciones permitidas están disponibles para el rol autenticado.
+12. **Dado** que el módulo se visualiza en una pantalla de celular, **cuando** se abre el menú con el botón "Menú", **entonces** las siete secciones definidas están visibles y el contenido se restringe según el rol autenticado.
 13. **Dado** que se selecciona una sección desde el menú en celular, **cuando** se navega, **entonces** el menú deja de ocupar la pantalla.
-14. **Dado** que se comparan menú amplio y menú de celular, **cuando** se revisan sus opciones, **entonces** ambos muestran las mismas secciones permitidas para el rol.
+14. **Dado** que se comparan menú amplio y menú de celular, **cuando** se revisan sus opciones, **entonces** ambos muestran las mismas siete secciones en el mismo orden.
 15. **Dado** que se aplican mejoras de interfaz, **cuando** se revisan reglas de negocio, permisos y datos, **entonces** permanecen sin cambios.
+16. **Dado** que una tabla del módulo muestra botones de acción, **cuando** se comparan con los botones del resto de la aplicación, **entonces** usan la misma paleta, tipografía, borde, radio y espaciado definidos en `contracts/acciones-tabla-estado.md`.
+17. **Dado** que se inspecciona el DOM de una tabla con acciones, **cuando** se revisan sus botones, **entonces** todos tienen la clase de estilo compartida y ninguno queda con la apariencia predeterminada del navegador.
+18. **Dado** que el menú lateral está visible en escritorio, **cuando** se revisa su contraste, **entonces** el texto de las siete secciones es blanco sobre fondo oscuro y la sección activa se distingue con un resaltado del mismo estilo de la aplicación.
 
 ---
 
@@ -596,19 +617,20 @@ Como usuario autenticado, quiero ver mi nombre, mi rol y la acción "Cerrar sesi
 
 ### Historia de Usuario 24 - Alinear el menú lateral a la izquierda (Prioridad: P1)
 
-Como usuario autenticado, quiero que el menú lateral esté alineado al borde izquierdo del área de trabajo, para tener una referencia de navegación estable y predecible.
+Como usuario autenticado, quiero que el menú lateral esté siempre visible y alineado al borde izquierdo del área de trabajo en escritorio, con las siete secciones principales en texto blanco sobre fondo oscuro y la sección activa resaltada, para tener una referencia de navegación estable, legible y predecible; en pantallas pequeñas quiero abrirlo con el botón "Menú".
 
-**Por qué esta prioridad**: Una navegación ubicada de forma consistente permite orientarse rápidamente y evita confusión al cambiar de pantalla.
+**Por qué esta prioridad**: Una navegación ubicada de forma consistente permite orientarse rápidamente y evita confusión al cambiar de pantalla. Mantener visibles las mismas siete secciones y resaltar la activa hace evidente dónde está el usuario sin depender de permisos para ubicarse.
 
-**Prueba Independiente**: Se abre el menú lateral en distintas pantallas y tamaños de pantalla, y se verifica que quede alineado al borde izquierdo con las mismas secciones permitidas para el rol.
+**Prueba Independiente**: Se abre el módulo en pantalla amplia y en pantalla pequeña con cada rol, y se verifica que en escritorio el menú lateral esté siempre visible, alineado a la izquierda, con las siete secciones, ícono y texto blanco sobre fondo oscuro y resaltado de la sección activa; en pantalla pequeña se comprueba que el botón "Menú" abre y cierra el mismo menú.
 
 **Escenarios de Aceptación**:
 
-1. **Dado** que existe una sesión válida, **cuando** se muestra el menú lateral, **entonces** aparece alineado al borde izquierdo del área de trabajo.
-2. **Dado** que se navega entre secciones, **cuando** se revisa el menú lateral, **entonces** conserva su alineación a la izquierda.
-3. **Dado** que el menú se abre desde el encabezado, **cuando** se revisa su posición, **entonces** continúa alineado a la izquierda.
-4. **Dado** que se usa una pantalla estrecha, **cuando** se abre el menú, **entonces** el menú se despliega desde el borde izquierdo y muestra solo las secciones permitidas.
-5. **Dado** que se revisan las opciones del menú, **cuando** se comparan con la matriz de acceso vigente, **entonces** no aparecen secciones nuevas ni se pierden las permitidas.
+1. **Dado** que existe una sesión válida en pantalla amplia, **cuando** se muestra el menú lateral, **entonces** aparece siempre visible y alineado al borde izquierdo del área de trabajo.
+2. **Dado** que se navega entre secciones, **cuando** se revisa el menú lateral, **entonces** conserva su alineación a la izquierda y resalta la sección activa.
+3. **Dado** que se revisa el menú lateral en escritorio, **cuando** se comparan sus entradas con la lista definida, **entonces** aparecen exactamente Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros, en ese orden y sin el botón "Menú".
+4. **Dado** que se revisa una opción del menú lateral, **cuando** se inspeccionan sus estilos, **entonces** el ícono y el nombre son visibles, el texto es blanco y el fondo es oscuro.
+5. **Dado** que se usa una pantalla estrecha, **cuando** se selecciona el botón "Menú", **entonces** el menú se despliega desde el borde izquierdo con las mismas siete secciones y el acceso al contenido se limita según el rol.
+6. **Dado** que se revisan las opciones del menú, **cuando** se comparan con la lista definida, **entonces** no aparecen Entidades, Documentos ni Búsqueda, y no se pierde ninguna de las siete secciones.
 
 ---
 
@@ -951,24 +973,24 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-050**: El sistema DEBE ofrecer una acción de cierre de sesión desde cada panel de inicio.
 - **FR-051**: Después del cierre de sesión, el sistema NO DEBE permitir el acceso a un panel sin una nueva autenticación válida.
 - **FR-052**: El sistema DEBE aceptar el RUT de prueba con el formato puntuado mostrado en la tabla de usuarios y también sin puntos ni guion, aplicando el formateo automático y la validación del dígito verificador definidos en los requisitos FR-314 a FR-316.
-- **FR-053**: El sistema DEBE mostrar en el menú únicamente las secciones que el rol autenticado puede usar.
-- **FR-054**: El sistema DEBE ocultar las secciones no permitidas en lugar de mostrarlas deshabilitadas.
-- **FR-055**: El Administrador financiero DEBE poder acceder a todas las secciones del módulo, incluida la apertura y el cierre de periodos contables.
+- **FR-053**: El sistema DEBE mostrar en el menú lateral de escritorio, para toda sesión válida, exactamente las secciones Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros, en ese orden.
+- **FR-054**: El sistema NO DEBE ocultar esas siete secciones del menú por rol; el rol DEBE restringir el contenido al que se accede y las acciones disponibles dentro de cada sección. Las entidades, documentos y búsqueda global siguen sin aparecer en el menú.
+- **FR-055**: El Administrador financiero DEBE poder acceder a todas las secciones del módulo, incluida la consulta y el cierre de periodos contables abiertos.
 - **FR-056**: El Contador DEBE poder gestionar cuentas contables y asientos contables.
 - **FR-057**: El Contador DEBE poder consultar reportes financieros como apoyo a su gestión contable.
 - **FR-058**: El Tesorero DEBE poder registrar y consultar pagos y cobros.
-- **FR-059**: El Auditor DEBE poder consultar reportes financieros y NO DEBE tener acceso a ninguna otra sección del módulo.
+- **FR-059**: El Auditor DEBE ver las siete secciones del menú, DEBE poder consultar reportes financieros y NO DEBE tener acceso al contenido de ninguna otra sección del módulo.
 - **FR-060**: El Auditor NO DEBE ver acciones para crear, editar, eliminar ni cambiar el estado de la información.
 - **FR-061**: El sistema DEBE bloquear el acceso a una sección no permitida y mostrar un mensaje de acceso no disponible.
 - **FR-062**: El Contador DEBE poder seleccionar un periodo contable abierto al registrar un asiento sin acceder a la gestión de periodos.
 - **FR-063**: El Tesorero DEBE poder consultar la entidad asociada a un pago o cobro y el asiento vinculado cuando exista, sin acceder a la gestión de esas estructuras; los pagos no ofrecen documentos asociados.
 - **FR-064**: Los permisos DEBEN aplicarse de inmediato después de la autenticación y dejar de aplicarse al cerrar sesión.
-- **FR-065**: El menú presentado a cada rol DEBE ser coherente con el panel de inicio definido en la Historia de Usuario 8.
+- **FR-065**: El menú lateral presentado a cada rol DEBE ser coherente con la lista fija de siete secciones definida en HU9, HU11 y HU24, y el contenido de cada sección DEBE ser coherente con el panel de inicio definido en la Historia de Usuario 8.
 - **FR-066**: El panel del Administrador financiero DEBE mostrar de forma visible el botón "Cargar datos de ejemplo".
 - **FR-067**: El panel del Administrador financiero DEBE mostrar de forma visible el botón "Restablecer datos".
 - **FR-068**: Los roles Contador, Tesorero y Auditor NO DEBEN ver los botones de carga ni de restablecimiento.
-- **FR-069**: El sistema DEBE cargar una semilla determinista que cumpla las reglas vigentes del módulo cuando el Administrador seleccione "Cargar datos de ejemplo".
-- **FR-070**: La semilla DEBE incluir los periodos 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos y los periodos 2026-10 y 2026-11 abiertos con movimientos, sin solapamientos, al menos ocho cuentas contables, al menos ocho asientos contables aprobados contablemente correctos y al menos cinco pagos o cobros, al menos uno por periodo, con vencimiento no anterior a su fecha, con estados persistidos `pendiente`, `pagado` o `anulado`, un pago en cada estado visible `pendiente`, `pagado` y `vencido`, y un pago pendiente con vencimiento `2026-12-04` para la alerta semanal. Cargar o restablecer datos de demostración DEBE reemplazar el conjunto completo, incluidos los periodos cerrados; la regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario.
+- **FR-069**: El sistema DEBE cargar la semilla determinista `TDE-002` definida en `data-model.md` cuando el Administrador seleccione "Cargar datos de ejemplo", sin introducir otra tabla de datos de ejemplo con montos distintos.
+- **FR-070**: La semilla DEBE corresponder exactamente a `TDE-002`: periodos `2026-07`, `2026-08` y `2026-09` cerrados y periodos `2026-10` y `2026-11` abiertos, con al menos un asiento aprobado en cada periodo, importes CLP realistas en miles o decenas de miles presentados sin decimales, estados de pago `pendiente`, `pagado` y `anulado`, un registro visible como `vencido` y `COB-1003` con vencimiento `2026-12-04`. Cargar o restablecer datos de demostración DEBE reemplazar el conjunto completo, incluidos los periodos cerrados; la regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario.
 - **FR-071**: Los asientos de la semilla DEBEN cumplir la igualdad entre débitos y créditos.
 - **FR-072**: La carga de datos DEBE reemplazar cualquier conjunto previo para evitar duplicados de periodos, cuentas, asientos o pagos.
 - **FR-073**: Después de cargar la semilla, los paneles, listados, reportes y gráficas DEBEN reflejar de inmediato la información cargada.
@@ -985,7 +1007,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-084**: Las acciones de cargar datos, restablecer datos y cerrar sesión NO DEBEN considerarse accesos a pantallas ni duplicar entradas del menú.
 - **FR-085**: El sistema DEBE mostrar el mensaje "Sección no disponible" y no presentar contenido cuando se intente abrir una pantalla eliminada del menú.
 - **FR-086**: La localización de registros DEBE realizarse mediante filtros propios de cada sección permitida, sin una pantalla global de búsqueda.
-- **FR-087**: El menú final DEBE cumplir simultáneamente la matriz de permisos de la Historia de Usuario 9 y las exclusiones de la Historia de Usuario 11.
+- **FR-087**: El menú final DEBE cumplir simultáneamente la lista fija de siete secciones de la Historia de Usuario 9, las exclusiones de la Historia de Usuario 11 y la presentación visible de la Historia de Usuario 24.
 - **FR-088**: La pantalla "Pagos y cobros" DEBE mostrar un resumen con la cantidad y el total en CLP de los estados pendiente, pagado y vencido.
 - **FR-089**: El sistema DEBE ofrecer un filtro por estado con las opciones "Todos", "Pendiente", "Pagado" y "Vencido".
 - **FR-090**: El filtro por estado DEBE actualizar el listado de pagos y cobros de forma inmediata.
@@ -1001,7 +1023,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-100**: Cuando no existan pagos o cobros, el resumen DEBE mostrar cero en cada estado y un mensaje de estado vacío.
 - **FR-101**: Cuando un filtro no produzca resultados, el sistema DEBE mostrar un mensaje que indique que no hay pagos con ese estado.
 - **FR-102**: El menú lateral NO DEBE mostrarse antes de que una persona inicie sesión correctamente.
-- **FR-103**: El menú lateral DEBE mostrarse después de una autenticación válida únicamente con las secciones que el rol autenticado puede usar según la matriz de acceso.
+- **FR-103**: El menú lateral DEBE mostrarse después de una autenticación válida con las siete secciones definidas, y el contenido de cada sección DEBE respetar la matriz de acceso por rol.
 - **FR-104**: El menú lateral DEBE ocultarse al cerrar sesión y NO DEBE recuperarse navegando hacia atrás sin una nueva autenticación.
 - **FR-105**: El sistema DEBE permitir al Contador seleccionar un periodo contable para generar reportes financieros.
 - **FR-106**: El sistema DEBE permitir generar el Libro Mayor, el Balance de Comprobación, el Estado de Resultados y el Balance General para el periodo seleccionado.
@@ -1186,10 +1208,10 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-301**: Cuando un guardado falle por validación, el sistema NO DEBE mostrar un mensaje de éxito.
 - **FR-302**: Cuando un registro no sea eliminable según las reglas vigentes, el sistema NO DEBE ofrecer la confirmación de eliminación.
 - **FR-303**: Los mensajes de confirmación DEBEN usar un lenguaje claro y consistente en todo el módulo.
-- **FR-304**: El menú DEBE adaptarse a pantallas de celular sin ocultar secciones permitidas para el rol.
-- **FR-305**: El menú en celular NO DEBE mostrar secciones no permitidas para el rol autenticado.
+- **FR-304**: El menú DEBE adaptarse a pantallas de celular manteniendo las siete secciones definidas, con el acceso a su contenido restringido por rol.
+- **FR-305**: El menú en celular NO DEBE mostrar Entidades, Documentos ni Búsqueda, y NO DEBE añadir secciones fuera de las siete definidas.
 - **FR-306**: Al seleccionar una sección desde el menú en celular, el menú DEBE dejar de ocupar la pantalla.
-- **FR-307**: Las opciones del menú en celular DEBEN ser las mismas que las del menú en pantalla amplia, respetando permisos.
+- **FR-307**: Las opciones del menú en celular DEBEN ser las mismas siete secciones que las del menú en pantalla amplia, en el mismo orden.
 - **FR-308**: La interfaz NO DEBE requerir desplazamiento horizontal de toda la página para usar el menú en celular.
 - **FR-309**: Las mejoras de interfaz NO DEBEN modificar reglas de negocio, permisos ni datos financieros.
 - **FR-310**: La interfaz NO DEBE crear una nueva opción de menú derivada de estos cambios.
@@ -1204,8 +1226,8 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-319**: El formateo automático DEBE conservar la equivalencia entre un RUT escrito con puntos y guion y el mismo RUT escrito sin ellos, de modo que ambos autentiquen de igual forma con la misma contraseña.
 - **FR-320**: El formateo automático NO DEBE impedir corregir, borrar ni reemplazar caracteres del RUT mientras se edita el campo.
 - **FR-321**: Cuando el valor pegado en el campo RUT no tenga puntos ni guion, el sistema DEBE aplicar el mismo formateo automático que aplica a la escritura manual.
-- **FR-322**: El encabezado DEBE mostrar un botón identificado como "Menú" cuando exista una sesión válida.
-- **FR-323**: Al seleccionar el botón "Menú" con el menú lateral cerrado, el sistema DEBE abrirlo y mostrar únicamente las secciones permitidas para el rol autenticado.
+- **FR-322**: El encabezado DEBE mostrar un botón identificado como "Menú" únicamente en pantallas pequeñas cuando exista una sesión válida; en pantallas amplias el menú lateral DEBE estar siempre visible y el botón NO DEBE mostrarse.
+- **FR-323**: Al seleccionar el botón "Menú" con el menú lateral cerrado en pantalla pequeña, el sistema DEBE abrirlo y mostrar las siete secciones definidas, con el acceso a su contenido restringido por rol.
 - **FR-324**: Al seleccionar el botón "Menú" con el menú lateral abierto, el sistema DEBE cerrarlo sin cambiar de pantalla, sin cerrar sesión y sin modificar datos.
 - **FR-325**: El botón "Menú" DEBE reflejar visualmente si el menú lateral está abierto o cerrado.
 - **FR-326**: El botón "Menú" NO DEBE crear una entrada adicional en el menú lateral ni duplicar el acceso a una pantalla existente.
@@ -1216,7 +1238,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-331**: El botón "Ingresar" DEBE aparecer inmediatamente después del último campo obligatorio, sin un espacio vacío superior que lo separe de dicho campo.
 - **FR-332**: La pantalla de acceso NO DEBE mostrar información financiera antes de una autenticación válida, además de la ocultación del menú lateral definida en FR-102.
 - **FR-333**: El menú lateral DEBE estar alineado al borde izquierdo del área de trabajo cuando esté visible.
-- **FR-334**: El menú lateral DEBE conservar las etiquetas, el orden y los permisos vigentes de las secciones.
+- **FR-334**: El menú lateral DEBE conservar las siete etiquetas y el orden definidos, con ícono y texto blanco sobre fondo oscuro, resaltando la sección activa; los permisos DEBEN restringir el contenido y las acciones de cada sección.
 - **FR-335**: El encabezado DEBE mostrar el nombre del usuario autenticado y su rol cuando exista una sesión válida.
 - **FR-336**: La acción "Cerrar sesión" DEBE mostrarse en el encabezado junto al nombre del usuario y su rol.
 - **FR-337**: La acción "Cerrar sesión" del encabezado DEBE conservar el comportamiento definido en FR-050 y FR-051.
@@ -1274,6 +1296,16 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-389**: Cuando las credenciales sean válidas pero el usuario no tenga un rol válido asignado, el sistema DEBE mostrar exactamente "El usuario no tiene un rol válido asignado." y NO DEBE crear la sesión.
 - **FR-390**: Los mensajes de usuario inactivo y rol inválido NO DEBEN sustituir el mensaje genérico "RUT o contraseña incorrectos" para RUT inexistente o contraseña incorrecta.
 - **FR-391**: Toda vista que lea datos DEBE mostrar el texto "Cargando…" mientras se leen los registros, un mensaje claro cuando no existan registros y un mensaje de error cuando falle la lectura; el estado vacío NO DEBE sustituir al error ni al estado de carga.
+- **FR-392**: La semilla de datos de ejemplo DEBE definirse una sola vez como `TDE-002` en `data-model.md`, con los identificadores, estados e importes CLP exactos allí listados; `spec.md`, `contracts/` y `tasks.md` DEBEN remitir a esa tabla sin reproducir montos divergentes.
+- **FR-393**: En pantallas de escritorio, el menú lateral DEBE estar siempre visible con exactamente Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros, cada uno con ícono y nombre en texto blanco sobre fondo oscuro y con la sección activa resaltada; el botón "Menú" solo DEBE aparecer en pantallas pequeñas.
+- **FR-394**: Los asientos en `borrador` DEBEN ofrecer exactamente las acciones "Editar", "Aprobar", "Eliminar" e "Historial" en la tabla.
+- **FR-395**: Los asientos en `aprobado` DEBEN ofrecer exactamente las acciones "Ver detalle", "Anular" e "Historial", y NO DEBEN ofrecer "Editar" ni "Eliminar".
+- **FR-396**: Los asientos en `cancelado` o `anulado` DEBEN ofrecer exactamente "Ver detalle" e "Historial".
+- **FR-397**: Los pagos y cobros en `pendiente` o `vencido` DEBEN ofrecer exactamente "Editar", "Marcar pagado", "Anular" e "Historial".
+- **FR-398**: Los pagos y cobros en `pagado` o `anulado` DEBEN ofrecer exactamente "Ver detalle" e "Historial".
+- **FR-399**: Los periodos en `cerrado` NO DEBEN ofrecer "Editar" ni "Cerrar" y solo DEBEN mostrar su estado cerrado en la fila de la tabla.
+- **FR-400**: Al abrir "Resumen financiero" con periodos abiertos, el selector de periodo DEBE inicializarse con el periodo abierto más reciente por fecha de inicio; con `TDE-002` ese periodo es `2026-11`.
+- **FR-401**: Todos los botones de acción en tablas DEBEN usar la clase y los tokens visuales compartidos por la aplicación, y NO DEBEN quedarse con la apariencia predeterminada del navegador.
 
 ### Requisitos de Extensibilidad 
 
@@ -1299,8 +1331,10 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **Rol**: Categoría de acceso que determina el panel de inicio presentado: Administrador financiero, Contador, Tesorero o Auditor.
 - **PanelInicio**: Vista inicial asociada a un rol, que resume la información relevante para ese usuario y ofrece la acción de cerrar sesión.
 - **PermisoRol**: Conjunto de acciones permitidas por cada rol sobre las secciones del módulo, según la matriz de acceso.
-- **OpcionMenu**: Entrada visible del menú que se muestra solo cuando el rol autenticado tiene permiso para usar la sección correspondiente.
+- **OpcionMenu**: Entrada visible del catálogo fijo de siete secciones del menú; aparece para toda sesión válida y su contenido o acciones se restringen según el rol autenticado.
 - **DatosEjemplo**: Conjunto determinista de periodos, cuentas, asientos y pagos o cobros que puede cargarse desde el panel del Administrador financiero.
+- **TDE-002**: Tabla única de datos de ejemplo definida en `data-model.md`; contiene los identificadores, estados e importes CLP exactos que deben usar todas las historias, contratos y tareas de la característica.
+- **AccionTablaEstado**: Botón cuyas etiquetas visibles se derivan del tipo de registro y de su estado según `contracts/acciones-tabla-estado.md`.
 - **EstadoInicial**: Situación válida sin registros financieros a la que vuelve el módulo al restablecer datos, conservando los usuarios de prueba.
 - **DestinoNavegacion**: Pantalla del módulo que debe tener un único acceso visible y estar disponible solo para los roles autorizados.
 - **ControlAccion**: Botón del panel que ejecuta una acción inmediata, como cargar datos, restablecer datos o cerrar sesión, sin abrir una pantalla de navegación.
@@ -1336,16 +1370,16 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **IconoSeccion**: Elemento visual asociado a una sección del menú y a su encabezado.
 - **TablaOrdenable**: Tabla cuyas columnas permiten ordenar registros en sentido ascendente o descendente.
 - **MensajeConfirmacion**: Aviso claro que informa el resultado de guardar o confirma una eliminación.
-- **MenuAdaptable**: Presentación del menú que se ajusta a celular conservando secciones y permisos.
+- **MenuAdaptable**: Presentación del menú que es permanente en escritorio y se abre con el botón "Menú" en celular, conservando las siete secciones y restringiendo contenido y acciones según el rol.
 - **EstadoInterfaz**: Estado visual coherente para éxito, error, advertencia, información y ausencia de datos.
 - **RutFormateado**: Valor del RUT presentado con puntos y guion mientras se escribe, equivalente al valor introducido sin esos signos y con k en mayúscula o minúscula.
 - **DigitoVerificador**: Carácter final del RUT validado con la regla chilena estándar para determinar si el RUT es válido antes de autenticar.
 - **MensajeRutInvalido**: Aviso específico que informa que el RUT no es válido por su dígito verificador y bloquea el acceso.
-- **BotonMenu**: Control del encabezado que abre y cierra el menú lateral sin cambiar de pantalla ni modificar la sesión.
+- **BotonMenu**: Control del encabezado, visible solo en pantallas pequeñas, que abre y cierra el menú lateral sin cambiar de pantalla ni modificar la sesión.
 - **EstadoMenuLateral**: Condición del menú lateral como abierto o cerrado, reflejada en el botón "Menú".
 - **PantallaAcceso**: Vista inicial que concentra el formulario de credenciales y el botón "Ingresar" sin espacio vacío superior innecesario.
 - **FormularioAcceso**: Conjunto de campos de autenticación conservados sin cambios funcionales respecto al comportamiento vigente.
-- **MenuLateral**: Navegación principal alineada al borde izquierdo del área de trabajo, con las secciones permitidas por el rol.
+- **MenuLateral**: Navegación principal siempre visible en escritorio y alineada al borde izquierdo, con las siete secciones, ícono y texto blanco sobre fondo oscuro y sección activa resaltada; en celular se despliega desde el botón "Menú".
 - **IdentificacionUsuario**: Nombre y rol del usuario con sesión válida, mostrados juntos en el encabezado.
 - **ImporteFormateado**: Presentación de un valor monetario con símbolo "$", separador de miles y sin decimales, equivalente al valor numérico usado en cálculos.
 - **FormularioVisible**: Formulario de captura ubicado antes del listado y visible sin acciones adicionales.
@@ -1373,12 +1407,12 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-013**: Cada rol identifica al menos un indicador o sección exclusiva de su panel de inicio en la primera visualización.
 - **SC-014**: El 100% de los intentos con credenciales incorrectas muestra el mensaje de error y no otorga acceso a ningún panel.
 - **SC-015**: Un usuario autenticado puede cerrar sesión en un solo paso y, al intentar volver a su panel, debe autenticarse nuevamente en el 100% de las pruebas.
-- **SC-016**: El 100% de los usuarios de prueba ve exactamente las opciones de menú definidas para su rol, sin secciones adicionales ni ausentes.
+- **SC-016**: El 100% de los usuarios de prueba ve exactamente las siete secciones definidas en el menú lateral de escritorio, sin secciones adicionales ni ausentes, con independencia de su rol.
 - **SC-017**: El 100% de los intentos de acceso a secciones no permitidas muestra un mensaje de acceso no disponible y no revela información de esas secciones.
 - **SC-018**: El Administrador financiero puede consultar y cerrar un periodo contable abierto sin intervención de otro rol durante una misma sesión de trabajo.
 - **SC-019**: Al menos el 95% de los usuarios de prueba identifica la acción principal de su rol en el menú en menos de 10 segundos durante pruebas de usabilidad.
-- **SC-020**: El 100% de las cargas de datos de ejemplo finaliza en menos de 10 segundos y produce los periodos 2026-07 a 2026-11 con cuentas, asientos y pagos o cobros, incluidos movimientos históricos en los periodos cerrados; la regla de no modificar periodos cerrados se aplica solo a operaciones normales del usuario.
-- **SC-021**: El 100% de las cargas repetidas genera idénticos periodos, importes, fechas y cantidades.
+- **SC-020**: El 100% de las cargas de datos de ejemplo finaliza en menos de 10 segundos y produce exactamente `TDE-002`, con periodos 2026-07 a 2026-11, cuentas, asientos y pagos o cobros, incluidos movimientos históricos en los periodos cerrados; la regla de no modificar periodos cerrados se aplica solo a operaciones normales del usuario.
+- **SC-021**: El 100% de las cargas repetidas genera idénticos periodos, importes, fechas y cantidades, y todos coinciden con `TDE-002`.
 - **SC-022**: El 100% de los restablecimientos deja el módulo en un estado inicial válido, sin referencias rotas y con los usuarios de prueba disponibles.
 - **SC-023**: Al menos el 95% de los administradores financieros encuentra los botones de carga y restablecimiento en su panel sin ayuda en menos de 5 segundos.
 - **SC-024**: El 100% de los roles no ve Entidades, Documentos ni Búsqueda en el menú ni en el panel de inicio.
@@ -1389,7 +1423,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-029**: En el 100% de las verificaciones, las cantidades y los totales del resumen coinciden con el listado resultante de cada filtro.
 - **SC-030**: Un usuario con acceso a pagos aplica cualquier filtro de estado y visualiza el resultado actualizado en menos de 3 segundos.
 - **SC-031**: Al menos el 95% de los usuarios con acceso a pagos identifica el estado de un movimiento sin ayuda después de usar el resumen.
-- **SC-032**: El 100% de las pruebas sin autenticación no muestra menú lateral y el 100% de las autenticaciones válidas muestra únicamente las secciones permitidas para el rol.
+- **SC-032**: El 100% de las pruebas sin autenticación no muestra menú lateral y el 100% de las autenticaciones válidas muestra las siete secciones definidas, con el contenido y las acciones restringidos por rol.
 - **SC-033**: El 100% de los cierres de sesión oculta el menú lateral y evita recuperarlo navegando hacia atrás sin autenticarse de nuevo.
 - **SC-034**: El 100% de los cuatro reportes financieros puede generarse para cualquier periodo que tenga al menos un asiento contable aprobado.
 - **SC-035**: El 100% de los importes mostrados en los reportes financieros coincide con los movimientos aprobados de origen correspondientes al periodo seleccionado.
@@ -1479,8 +1513,8 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-129**: El 100% de los guardados válidos muestra un mensaje de confirmación de éxito.
 - **SC-130**: El 100% de las eliminaciones permitidas solicita confirmación antes de realizarse.
 - **SC-131**: El 100% de las cancelaciones de eliminación conserva el registro sin cambios.
-- **SC-132**: El 100% de las secciones permitidas sigue accesible desde el menú en celular.
-- **SC-133**: El 100% de los roles ve el mismo conjunto de secciones en menú amplio y menú de celular, según sus permisos.
+- **SC-132**: El 100% de las siete secciones definidas sigue accesible desde el menú en celular, con contenido restringido según el rol.
+- **SC-133**: El 100% de los roles ve el mismo conjunto de siete secciones en menú amplio y menú de celular, en el mismo orden.
 - **SC-134**: El 95% de los usuarios encuentra una sección o dato ordenado en menos de 10 segundos.
 - **SC-135**: Al menos el 90% de los usuarios encuestados percibe la interfaz como profesional y coherente.
 - **SC-136**: El 100% de los RUT introducidos sin puntos ni guion se presenta con formato chileno antes de confirmar el acceso, sin perder ni duplicar caracteres.
@@ -1488,12 +1522,12 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-138**: El 100% de los RUT con dígito verificador inválido muestra el mensaje "El RUT ingresado no es válido" y no otorga acceso.
 - **SC-139**: El 100% de los intentos con un RUT válido no registrado o una contraseña incorrecta muestra el mensaje "RUT o contraseña incorrectos" y no abre ningún panel.
 - **SC-140**: El 100% de las selecciones del botón "Menú" cambia el estado del menú lateral en menos de 1 segundo.
-- **SC-141**: El 100% de los roles ve exactamente las mismas secciones al abrir el menú desde el botón del encabezado que las definidas en su matriz de acceso.
+- **SC-141**: El 100% de los roles ve exactamente las mismas siete secciones al abrir el menú desde el botón del encabezado en pantalla pequeña que las definidas para el menú de escritorio.
 - **SC-142**: El 100% de los cierres del menú conserva la pantalla activa, la sesión y los datos del módulo sin cambios.
 - **SC-143**: Al menos el 95% de los usuarios identifica cómo abrir y cerrar el menú lateral sin ayuda en menos de 5 segundos.
 - **SC-144**: El 100% de las revisiones de la pantalla de acceso confirma que el formulario y la tabla de usuarios de prueba están visibles sin centrado ni limitación exclusiva de ancho en pantallas amplias.
 - **SC-145**: El 100% de los usuarios de prueba localiza el botón "Ingresar" sin desplazamiento adicional en menos de 5 segundos.
-- **SC-146**: El 100% de las pantallas posteriores al acceso muestra el menú lateral alineado al borde izquierdo.
+- **SC-146**: El 100% de las pantallas posteriores al acceso muestra el menú lateral alineado al borde izquierdo, siempre visible en escritorio, con ícono y texto blanco sobre fondo oscuro y la sección activa resaltada; el botón "Menú" aparece solo en pantallas pequeñas.
 - **SC-147**: El 100% de las sesiones válidas muestra en el encabezado el nombre del usuario, su rol y "Cerrar sesión" de forma agrupada.
 - **SC-148**: El 100% de los importes visibles usa el formato chileno con "$", puntos de miles y sin decimales.
 - **SC-149**: El 100% de los cálculos financieros conserva idénticos resultados después del cambio de formato de los importes.
@@ -1504,8 +1538,8 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-154**: El 100% de las filas de totales del Libro Mayor está alineada con sus columnas correspondientes.
 - **SC-155**: El 100% de los listados vacíos muestra un mensaje claro en español dentro del área del listado.
 - **SC-156**: Al menos el 95% de los usuarios encuestados encuentra una acción principal sin ayuda en menos de 10 segundos después de los cambios.
-- **SC-157**: Se detectan 0 cambios funcionales en reglas, permisos, datos y operaciones respecto al comportamiento vigente.
-- **SC-158**: El 100% de los roles conserva el mismo conjunto de pantallas y acciones permitidas que antes de la mejora.
+- **SC-157**: Se detectan 0 cambios en reglas de negocio, cálculos financieros e igualdad contable respecto al comportamiento vigente; los cambios se limitan a presentación y acciones por estado definidas explícitamente.
+- **SC-158**: El 100% de los roles conserva el acceso al contenido permitido y al conjunto de acciones autorizadas por estado, mientras el menú lateral mantiene estable las siete secciones.
 - **SC-159**: El 100% de los encabezados monetarios de tablas y reportes financieros indica la unidad CLP.
 - **SC-160**: El 100% de los totales monetarios abre un desglose cuya suma coincide con el importe total mostrado.
 - **SC-161**: Se detectan 0 cambios en importes, reglas contables, permisos o igualdad financiera al usar el desglose o el orden por tipo.
@@ -1523,6 +1557,18 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-173**: El 100% de los intentos de acceso con credenciales válidas y rol inválido muestra "El usuario no tiene un rol válido asignado." y no crea sesión.
 - **SC-174**: El 100% de los intentos con RUT inexistente o contraseña incorrecta conserva el mensaje "RUT o contraseña incorrectos".
 - **SC-175**: El 100% de las vistas con lectura de datos muestra "Cargando…" durante la carga, un mensaje de lista vacía cuando no hay registros y un mensaje de error cuando la lectura falla, sin confundir estos tres estados.
+- **SC-176**: El 100% de las cargas de datos de ejemplo produce exactamente los identificadores, estados e importes de `TDE-002`, sin registros sobrantes ni montos divergentes.
+- **SC-177**: El 100% de las revisiones de escritorio confirma que el menú lateral está siempre visible con las siete secciones, ícono y texto blanco sobre fondo oscuro, sección activa resaltada y ausencia del botón "Menú".
+- **SC-178**: El 100% de los asientos en `borrador` muestra exactamente "Editar", "Aprobar", "Eliminar" e "Historial".
+- **SC-179**: El 100% de los asientos en `aprobado` muestra exactamente "Ver detalle", "Anular" e "Historial", y 0 botones "Editar" o "Eliminar".
+- **SC-180**: El 100% de los asientos en `cancelado` o `anulado` muestra exactamente "Ver detalle" e "Historial".
+- **SC-181**: El 100% de los pagos y cobros en `pendiente` o `vencido` muestra exactamente "Editar", "Marcar pagado", "Anular" e "Historial".
+- **SC-182**: El 100% de los pagos y cobros en `pagado` o `anulado` muestra exactamente "Ver detalle" e "Historial".
+- **SC-183**: El 100% de los periodos `cerrados` muestra solo su estado y 0 botones "Editar" o "Cerrar".
+- **SC-184**: El 100% de las aperturas de "Resumen financiero" con datos de `TDE-002` selecciona inicialmente `2026-11` y muestra sus indicadores y tabla de gastos por cuenta.
+- **SC-185**: El 100% de los botones de acción en tablas conserva la clase y los tokens visuales de la aplicación y 0 botones presentan la apariencia predeterminada del navegador.
+- **SC-186**: Se detectan 0 tablas de datos de ejemplo con importes exactos fuera de `TDE-002` en `spec.md`, `data-model.md`, `contracts/` y `tasks.md`; esos documentos solo remiten a la tabla única.
+- **SC-187**: El 100% de los periodos de `TDE-002` tiene al menos un asiento aprobado y todos los importes se presentan en CLP sin decimales, en miles o decenas de miles.
 
 ## Suposiciones
 
@@ -1549,7 +1595,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - Los cuatro RUT de prueba cumplen la validación del dígito verificador; la aceptación de `k`/`K` se comprueba con un RUT válido terminado en K, como `1.111.119-K`.
 - Las contraseñas de prueba distinguen mayúsculas y minúsculas y son de uso exclusivo para demostración.
 - Los paneles de inicio son vistas de acceso y resumen; las reglas de permisos se detallan en la Historia de Usuario 9.
-- La Historia de Usuario 9 define el menú y los permisos vigentes y prevalece sobre menciones genéricas de roles en historias anteriores; una acción descrita para un rol solo se considera habilitada si su menú la incluye.
+- La Historia de Usuario 9 define el menú, la visibilidad fija de sus siete secciones y los permisos vigentes, y prevalece sobre menciones genéricas de roles en historias anteriores; una acción descrita para un rol solo se considera habilitada si su matriz y el estado del registro la permiten.
 - El Contador puede consultar reportes financieros como apoyo a la elaboración de informes contables, aunque no puede registrar pagos o cobros ni cambiar el estado de los periodos.
 - El Tesorero puede consultar el detalle de pagos y cobros y seleccionar entidades existentes, pero no administrar cuentas, asientos ni periodos; cuando existe, puede consultar el asiento vinculado.
 - El Auditor tiene acceso de solo lectura a reportes; no puede crear, editar, eliminar ni cambiar estados en ninguna sección.
@@ -1558,12 +1604,13 @@ El módulo de Contabilidad y Finanzas DEBE:
 - El mensaje de error ante credenciales inválidas es deliberadamente genérico para no revelar si un RUT está registrado; el mensaje específico de RUT no válido se reserva para fallas del dígito verificador.
 - El formateo automático no cambia la identidad del RUT: un mismo RUT con o sin puntos, guion y con k minúscula se considera equivalente para autenticar.
 - Un RUT con dígito verificador inválido se bloquea con un mensaje específico antes de evaluar la contraseña; un RUT válido pero no registrado usa el mensaje genérico de credenciales incorrectas.
-- El botón "Menú" se ofrece únicamente cuando existe una sesión válida; antes del inicio de sesión no hay menú lateral que abrir.
-- El menú lateral puede estar abierto o cerrado; el botón "Menú" invierte el estado visible cada vez que se selecciona.
+- El botón "Menú" se ofrece únicamente en pantallas pequeñas y cuando existe una sesión válida; antes del inicio de sesión no hay menú lateral que abrir y en escritorio el menú lateral es permanente.
+- En pantallas pequeñas el menú lateral puede estar abierto o cerrado; el botón "Menú" invierte el estado visible cada vez que se selecciona.
 - Los botones de carga y restablecimiento se muestran en el panel del Administrador financiero, único rol con permiso para modificar el estado general del módulo según la Historia de Usuario 9; los demás roles no los ven.
 - "Cargar datos de ejemplo" reemplaza cualquier conjunto previo por la semilla, mientras que "Restablecer datos" limpia los registros financieros y devuelve el módulo al estado inicial sin eliminar usuarios de prueba.
-- Los periodos de la semilla son consecutivos, no se superponen, se cierran en orden cronológico y al menos uno permanece abierto para permitir registrar nuevos asientos.
-- La semilla utiliza CLP y respeta todas las reglas contables definidas, incluida la partida doble, el estado válido de los periodos y la corrección contable de cada asiento de ejemplo. La cuenta 5020 de la semilla se denomina "Arriendo" y los conceptos relacionados usan "arriendo".
+- Los periodos de `TDE-002` son consecutivos, no se superponen, se cierran en orden cronológico y dos permanecen abiertos para permitir registrar nuevos asientos.
+- `TDE-002` utiliza CLP y respeta todas las reglas contables definidas, incluida la partida doble, el estado válido de los periodos y la corrección contable de cada asiento de ejemplo. La cuenta 5020 de la semilla se denomina "Arriendo" y los conceptos relacionados usan "arriendo".
+- Los importes de `TDE-002` son la única referencia exacta de la semilla; los documentos de la característica deben remitir a esa tabla en lugar de repetir importes concretos.
 - Ambas acciones requieren confirmación porque afectan a todo el contenido de demostración de la sesión.
 - Los datos de la semilla son ficticios y no representan operaciones financieras reales.
 - Entidades, Documentos y Búsqueda se eliminan de la navegación visible; las estructuras Entity y Document siguen existiendo para mantener las relaciones financieras.
@@ -1578,8 +1625,9 @@ El módulo de Contabilidad y Finanzas DEBE:
 - El estado pagado se obtiene de la confirmación del movimiento y no elimina el registro del listado ni del resumen; el estado anulado se persiste en el mismo campo `status` y excluye el pago de totales vigentes, resumen y alertas.
 - "Todos" es la selección inicial del filtro y representa la ausencia de filtro, no un estado adicional.
 - Los importes del resumen se expresan en CLP y utilizan las utilidades de formato compartidas del módulo.
-- El menú lateral es la navegación principal del módulo después del inicio de sesión; por eso solo se muestra cuando existe una sesión válida.
-- Las secciones visibles del menú lateral se derivan de la matriz de acceso por rol y excluyen Entidades, Documentos y Búsqueda para todos los roles.
+- El menú lateral es la navegación principal del módulo después del inicio de sesión; en escritorio es permanente y en pantallas pequeñas se despliega con el botón "Menú".
+- Las siete secciones visibles del menú lateral son fijas para toda sesión válida y excluyen Entidades, Documentos y Búsqueda; la matriz de acceso por rol restringe el contenido al que se accede y las acciones disponibles.
+- Los botones de acción de tablas usan el mismo sistema visual que el resto de la aplicación; la matriz por estado define qué etiquetas aparecen y los permisos solo pueden quitar acciones.
 - Los reportes financieros se incorporan dentro de la sección existente "Reportes financieros", sin crear una nueva opción de menú ni una pantalla duplicada.
 - El Contador es el actor principal que solicita los reportes financieros; el Administrador financiero y el Auditor pueden consultarlos porque ya tienen acceso a "Reportes financieros", pero sin acciones de modificación.
 - Solo los asientos contables aprobados se consideran válidos para generar reportes; los asientos en borrador o cancelado se excluyen.

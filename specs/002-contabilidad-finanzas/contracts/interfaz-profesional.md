@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Definir paleta, íconos, tablas ordenables, confirmaciones, estados mínimos de vista y menú adaptable para la Historia de Usuario 21 (FR-284 a FR-313, FR-391, SC-122 a SC-135, SC-175).
+Definir paleta, íconos, tablas ordenables, confirmaciones, estados mínimos de vista, menú adaptable y estilo de botones de acción para las Historias de Usuario 21 y 24 (FR-284 a FR-313, FR-391, FR-393, FR-401, SC-122 a SC-135, SC-146, SC-175, SC-177, SC-185).
 
 ## Forma de los Datos
 
@@ -24,7 +24,7 @@ Todas las funciones viven en `src/contabilidad/interfaz-config.js`.
 - `confirmarEliminacion(mensaje)`: muestra `window.confirm`; `false` cancela sin cambios.
 - `mostrarMensaje(tipo, texto)`: escribe en `[data-mensaje="global"]`, aplica `dataset.tipo` y oculta el contenedor con texto vacío.
 - `estadoVista(vista, estado, mensaje)`: aplica en `[data-estado-vista]` los estados mínimos `cargando` (texto exacto "Cargando…"), `vacio` (sin registros) y `error` (falló la lectura), sin sustituir unos por otros.
-- `obtenerOpcionesMenu(sesion, ancho)`: deriva las mismas opciones para menú amplio y drawer móvil desde los permisos efectivos.
+- `obtenerOpcionesMenu(sesion, ancho)`: devuelve siempre las siete secciones fijas en el mismo orden para menú amplio y drawer móvil; los permisos efectivos solo determinan `puedeAcceder` y las acciones dentro de cada sección. En escritorio el menú es permanente y en pantallas pequeñas se controla con "Menú".
 - `IDENTIDAD_EMPRESA` y `NOMBRE_EMPRESA`: identidad corporativa fija, sin override persistente ni formulario de configuración.
 - `PALETA_ESTADOS` y `paleta`: fuente única para insignias de estado y tokens semánticos `--exito`, `--advertencia`, `--informacion`, `--error`.
 
@@ -37,7 +37,9 @@ Todas las funciones viven en `src/contabilidad/interfaz-config.js`.
 | Encabezado de sección | `[data-icono-seccion]` | SVG Lucide consistente con el menú |
 | Columnas ordenables | `[data-ordenar]` | Encabezado clicable con `aria-sort` e indicador visual |
 | Confirmación de eliminación | `[data-confirmar-eliminacion]` | Cancelar y confirmar antes de eliminar, inactivar o anular |
-| Menú móvil | `[data-menu-movil]` | Mismas secciones permitidas por rol |
+| Menú lateral | `[data-menu-lateral]` | Siempre visible en escritorio, con siete opciones, ícono y texto blanco sobre fondo oscuro y opción activa resaltada |
+| Menú móvil | `[data-menu-movil]` | Mismas siete secciones del menú amplio, abiertas con `[data-accion="menu"]` en pantallas pequeñas |
+| Acciones de tabla | `[data-acciones-tabla]` | Botones con `btn-accion` y modificador definido en `contracts/acciones-tabla-estado.md` |
 
 ## Comportamiento
 
@@ -49,7 +51,9 @@ Todas las funciones viven en `src/contabilidad/interfaz-config.js`.
 - Ordenar no muta registros ni permisos.
 - Guardar válido muestra éxito; guardar inválido nunca muestra éxito.
 - Eliminar permitido requiere confirmación previa y muestra confirmación posterior; cancelar no elimina.
-- El menú móvil conserva las secciones del menú amplio y se cierra al navegar.
+- El menú móvil conserva las siete secciones del menú amplio y se cierra al navegar.
+- En escritorio el menú lateral no depende del botón "Menú"; ese botón solo aparece en pantallas pequeñas.
+- Las acciones de tabla comparten clase, tipografía, borde, radio, padding y tokens de color con los botones del resto de la aplicación; ningún botón usa la apariencia predeterminada del navegador.
 
 ## Restricciones
 
