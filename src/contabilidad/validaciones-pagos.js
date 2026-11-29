@@ -1,100 +1,112 @@
-import { normalizarImporte } from './dinero.js';
-import { esFechaValida } from './fechas.js';
+import { compararFechas, fechaHoyISO, periodoContieneFecha, validarFechaISO } from './fechas.js';
 
-export const TIPOS_PAGO = Object.freeze(['cobro', 'pago']);
-export const METODOS_PAGO = Object.freeze(['efectivo', 'transferencia', 'cheque', 'tarjeta']);
-export const ESTADOS_PAGO = Object.freeze(['pendiente', 'pagado', 'cancelado']);
-export const ESTADOS_PAGO_LEGADOS = Object.freeze({ aplicado: 'pagado' });
+export const mensajesPagos = Object.freeze({
+  vencimientoAnterior: 'La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro.',
+  periodoCerrado: 'El periodo está cerrado y no permite registrar ni modificar movimientos.',
+  tipoInvalido: 'El tipo de movimiento debe ser pago o cobro.',
+  fechaInvalida: 'La fecha del pago o cobro no es válida.',
+  vencimientoInvalido: 'La fecha de vencimiento no es válida.',
+  montoInvalido: 'El monto debe ser un entero positivo en centavos.',
+  cuentaRequerida: 'Selecciona una cuenta contable.',
+  cuentaInvalida: 'La cuenta contable seleccionada no existe o está inactiva.',
+  terceroRequerido: 'Selecciona el tercero del pago o cobro.',
+  entidadTipoInvalida: 'El tipo de tercero no es válido.',
+  metodoInvalido: 'El método de pago o cobro no es válido.',
+  periodoInexistente: 'No existe un periodo que contenga la fecha del pago o cobro.',
+  numeroDuplicado: 'El número de pago o cobro ya está registrado.',
+  pagoInexistente: 'No se encontró el pago o cobro indicado.'
+});
+
+const TIPOS = Object.freeze(['pago', 'cobro']);
+const METODOS = Object.freeze(['efectivo', 'cheque', 'transferencia', 'otro']);
+const ENTIDADES_TIPO = Object.freeze(['cliente', 'proveedor', 'otro']);
 
 function texto(valor) {
-  return typeof valor === 'string' ? valor.trim() : '';
+  return String(valor ?? '').trim();
 }
 
-function folioPositivo(valor) {
-  const numero = Number(valor);
-  return Number.isInteger(numero) && numero > 0 ? numero : null;
+function leerCentavos(datos) {
+  const valor = datos.montoCentavos ?? datos.monto ?? datos.amount ?? datos.importeCentavos;
+  if (typeof valor === 'string' && /^-?\d+$/.test(valor.trim())) return Number(valor.trim());
+  return valor;
 }
 
-export function validarPago(payload = {}, {
-  pagos = [],
-  entidades = [],
-  asientos = [],
-  id = null
-} = {}) {
+export function montoCentavosDe(pago) {
+  const datos = pago && typeof pago === 'object' ? pago : {};
+  const centavos = leerCentavos(datos);
+  return Number.isSafeInteger(centavos) ? centavos : 0;
+}
+
+export function fechaPagoDe(pago) {
+  const datos = pago && typeof pago === 'object' ? pago : {};
+  return texto(datos.fecha ?? datos.date);
+}
+
+export function fechaVencimientoDe(pago) {
+  const datos = pago && typeof pago === 'object' ? pago : {};
+  return texto(datos.vencimiento ?? datos.fechaVencimiento);
+}
+
+export function estadoPersistidoDe(pago) {
+  const datos = pago && typeof pago === 'object' ? pago : {};
+  const estado = texto(datos.estado ?? datos.status).toLowerCase();
+  if (estado === 'cancelado' || estado === 'anulado' || datos.anulado === true) return 'anulado';
+  if (estado === 'aplicado' || estado === 'pagado') return 'pagado';
+  return 'pendiente';
+}
+
+export function validarPeriodoEditable(pago, periodos = []) {
+  if (!Array.isArray(periodos) || periodos.length === 0) return '';
+  const fecha = fechaPagoDe(pago);
+  if (!validarFechaISO(fecha)) return '';
+  const periodo = periodos.find((item) => periodoContieneFecha(item, fecha));
+  if (periodo && texto(periodo.estado).toLowerCase() === 'cerrado') return mensajesPagos.periodoCerrado;
+  return '';
+}
+
+function cuentaValida(cuentaId, cuentas) {
+  if (!Array.isArray(cuentas)) return false;
+  return cuentas.some((cuenta) => texto(cuenta?.id) === cuentaId && cuenta?.activa !== false);
+}
+
+function periodosDeFechas(fechas, periodos, errores) {
+  if (!Array.isArray(periodos) || periodos.length === 0) return;
+  const referencias = [...new Set(fechas.filter(validarFechaISO))];
+  for (const fecha of referencias) {
+    const periodo = periodos.find((item) => periodoContieneFecha(item, fecha));
+    if (!periodo) errores.periodo = mensajesPagos.periodoInexistente;
+    else if (texto(periodo.estado).toLowerCase() === 'cerrado') errores.periodo = mensajesPagos.periodoCerrado;
+  }
+}
+
+export function validarPago(pago, cuentas = [], periodos = [], fechaActual = fechaHoyISO()) {
+  const datos = pago && typeof pago === 'object' ? pago : {};
   const errores = {};
-  const date = texto(payload.date);
-  const tipo = texto(payload.tipo);
-  const entityId = texto(payload.entity_id);
-  const asientoId = texto(payload.asiento_id);
-  const method = texto(payload.method);
-  const estadoEntrada = texto(payload.status) || 'pendiente';
-  const status = ESTADOS_PAGO_LEGADOS[estadoEntrada] || estadoEntrada;
-  const vencimiento = texto(payload.fechaVencimiento);
-  const series = texto(payload.series);
-  const folio = payload.folio === undefined || payload.folio === null || payload.folio === ''
-    ? null
-    : folioPositivo(payload.folio);
+  const tipo = texto(datos.tipo);
+  const fecha = fechaPagoDe(datos);
+  const vencimiento = fechaVencimientoDe(datos);
+  const centavos = leerCentavos(datos);
+  const cuentaId = texto(datos.cuentaId ?? datos.cuenta_id ?? datos.accountId);
+  const entidadId = texto(datos.entidadId ?? datos.entidad_id ?? datos.entityId);
+  const entidadTipo = texto(datos.entidadTipo ?? datos.tipoEntidad);
+  const metodo = texto(datos.metodo ?? datos.method);
 
-  if (!date) errores.date = 'La fecha es obligatoria';
-  else if (!esFechaValida(date)) errores.date = 'La fecha debe ser una fecha válida (YYYY-MM-DD)';
-
-  if (!vencimiento) errores.fechaVencimiento = 'La fecha de vencimiento es obligatoria';
-  else if (!esFechaValida(vencimiento)) errores.fechaVencimiento = 'La fecha de vencimiento debe ser válida (YYYY-MM-DD)';
-
-  if (!TIPOS_PAGO.includes(tipo)) {
-    errores.tipo = `El tipo de operación debe ser uno de: ${TIPOS_PAGO.join(', ')}`;
+  if (!TIPOS.includes(tipo)) errores.tipo = mensajesPagos.tipoInvalido;
+  if (!validarFechaISO(fecha)) errores.fecha = mensajesPagos.fechaInvalida;
+  if (!validarFechaISO(vencimiento)) errores.vencimiento = mensajesPagos.vencimientoInvalido;
+  else if (validarFechaISO(fecha) && compararFechas(vencimiento, fecha) < 0) {
+    errores.vencimiento = mensajesPagos.vencimientoAnterior;
   }
-
-  const importe = normalizarImporte(payload.amount);
-  if (payload.amount === undefined || payload.amount === null || payload.amount === '') {
-    errores.amount = 'El monto es obligatorio';
-  } else if (!importe.valido) {
-    errores.amount = importe.error;
-  } else if (importe.centavos <= 0) {
-    errores.amount = 'El monto debe ser mayor que cero';
+  if (!Number.isSafeInteger(centavos) || centavos <= 0) errores.montoCentavos = mensajesPagos.montoInvalido;
+  if (cuentaId === '') errores.cuentaId = mensajesPagos.cuentaRequerida;
+  else if (!cuentaValida(cuentaId, cuentas)) errores.cuentaId = mensajesPagos.cuentaInvalida;
+  if (entidadId === '') errores.entidadId = mensajesPagos.terceroRequerido;
+  if (entidadTipo !== '' && !ENTIDADES_TIPO.includes(entidadTipo)) {
+    errores.entidadTipo = mensajesPagos.entidadTipoInvalida;
   }
+  if (metodo !== '' && !METODOS.includes(metodo)) errores.metodo = mensajesPagos.metodoInvalido;
 
-  if (!entityId) errores.entity_id = 'El cliente o proveedor es obligatorio';
-  else if (!entidades.some((e) => e.entity_id === entityId)) {
-    errores.entity_id = 'El cliente o proveedor seleccionado no existe';
-  }
+  periodosDeFechas([fecha, fechaHoyISO(fechaActual)], periodos, errores);
 
-  if (asientoId) {
-    if (!asientos.some((a) => a.id === asientoId)) {
-      errores.asiento_id = 'El asiento seleccionado no existe';
-    } else if (pagos.some((p) => p.id !== id && texto(p.asiento_id) === asientoId)) {
-      errores.asiento_id = 'El asiento ya está vinculado a otro pago';
-    }
-  }
-
-  if (method && !METODOS_PAGO.includes(method)) {
-    errores.method = `El método debe ser uno de: ${METODOS_PAGO.join(', ')}`;
-  }
-
-  if (!ESTADOS_PAGO.includes(status)) {
-    errores.status = `El estado debe ser uno de: ${ESTADOS_PAGO.join(', ')}`;
-  }
-
-  if (payload.folio !== undefined && payload.folio !== null && payload.folio !== '' && !folio) {
-    errores.folio = 'El folio debe ser un entero positivo';
-  }
-
-  const numero = texto(payload.numero) || (folio ? `${series || (tipo === 'cobro' ? 'COB' : 'PAG')}-${folio}` : '');
-  if (!numero) {
-    errores.numero = 'El número del pago es obligatorio';
-  } else if (pagos.some((p) => p.id !== id && texto(p.numero) === numero)) {
-    errores.numero = 'Ya existe un pago con ese número';
-  }
-
-  if (folio && pagos.some((p) => p.id !== id && texto(p.series) === series && Number(p.folio) === folio)) {
-    errores.folio = 'Ya existe un pago con esa serie y folio';
-  }
-
-  return {
-    valido: Object.keys(errores).length === 0,
-    errores,
-    centavos: importe.valido ? importe.centavos : 0,
-    numero,
-    status
-  };
+  return { valido: Object.keys(errores).length === 0, errores };
 }

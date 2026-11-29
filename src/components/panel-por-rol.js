@@ -1,245 +1,292 @@
-﻿import { obtenerPermiso, permisosEfectivos, puedeVerAlertas } from '../contabilidad/permisos.js';
+import { PANEL_POR_ROL } from '../contabilidad/roles.js';
+import { puedeEjecutar, puedeVerAlertas } from '../contabilidad/permisos.js';
 import { formatearCLP } from '../contabilidad/dinero.js';
-import { resumirPagos } from '../contabilidad/resumen-pagos.js';
-import { FECHA_REFERENCIA_SEMILLA } from '../contabilidad/semilla.js';
-import { plantillaAnalisisFinanciero } from './analisis-financiero.js';
+import { formatearFecha } from '../contabilidad/fechas.js';
+import { ordenarRegistros } from '../contabilidad/interfaz-config.js';
+import { formatearAlerta, resumirAlertas } from '../contabilidad/alertas-vencimientos.js';
+import { renderizarAnalisisFinanciero } from './analisis-financiero.js';
 
-function alertasTesorero(sesion) {
-  if (!puedeVerAlertas(sesion)) return '';
-  return `
-    <div id="panel-alertas" class="alertas-dashboard" data-alertas-tesorero>
-      <section class="alerta-bloque alerta-vencidos" data-alerta-vencidos aria-live="polite"></section>
-      <section class="alerta-bloque alerta-semana" data-alerta-semanal aria-live="polite"></section>
-      <p id="panel-sin-alertas" class="empty alerta-sin" data-sin-alertas hidden>No hay pagos vencidos ni pagos que venzan esta semana.</p>
-    </div>`;
-}
-
-
-export function renderizarPanelPorRol({ sesion, contenedor, onNavegar }) {
-  if (!contenedor) return;
-  const permisos = permisosEfectivos(sesion);
-  const visibles = permisos.filter((permiso) => permiso.visibleEnMenu && permiso.acceso !== 'noDisponible');
-  contenedor.innerHTML = `
-    <section class="panel-rol" aria-label="Panel por rol">
-      <header class="panel-rol-header">
-        <div>
-          <p class="muted panel-rol-eyebrow">Sesión activa</p>
-          <h2 class="panel-rol-titulo">Bienvenido, ${escapeHtml(sesion?.nombreUsuario || 'usuario')}</h2>
-          <p class="muted">Rol: ${escapeHtml(sesion?.nombreRol || sesion?.rolId || '')}</p>
-        </div>
-      </header>
-      <div class="panel-rol-grid">
-        ${visibles.map((permiso) => {
-          const soloLectura = permiso.acceso === 'soloLectura';
-          return `
-            <article class="panel-rol-card" data-seccion="${escapeHtml(permiso.seccion)}">
-              <div class="panel-rol-card-top">
-                <h3>${escapeHtml(permiso.etiquetaMenu || permiso.seccion)}</h3>
-                ${soloLectura ? '<span class="badge-lectura" aria-label="Solo lectura">Solo lectura</span>' : ''}
-              </div>
-              <p class="muted">${escapeHtml(descripcionSeccion(permiso.seccion))}</p>
-              <button type="button" class="secondary panel-rol-ir" data-ir-seccion="${escapeHtml(permiso.seccion)}">
-                Ir a ${escapeHtml(permiso.etiquetaMenu || permiso.seccion)}
-              </button>
-            </article>`;
-        }).join('')}
-      </div>
-    </section>`;
-
-  contenedor.querySelectorAll('[data-ir-seccion]').forEach((boton) => {
-    boton.addEventListener('click', () => {
-      const seccion = boton.dataset.irSeccion;
-      const permiso = obtenerPermiso(sesion, seccion) || permisos.find((item) => item.seccion === seccion);
-      if (!permiso || permiso.acceso === 'noDisponible') return;
-      if (typeof onNavegar === 'function') onNavegar(seccion, permiso);
-    });
-  });
-}
-
-function lista(valor) {
-  return Array.isArray(valor) ? valor : [];
+function documentoActivo() {
+  return typeof document === 'undefined' ? null : document;
 }
 
 function texto(valor) {
-  return String(valor ?? '').trim().toLowerCase();
+  return valor === null || valor === undefined ? '' : String(valor);
 }
 
-function resumenDatos(datos) {
-  return datos?.resumen || { ingresos: 0, gastos: 0, resultado: 0, movimientos: 0 };
+function arreglo(valor) {
+  return Array.isArray(valor) ? valor : [];
 }
 
-function tarjeta(titulo, valor, variante = '') {
-  const clase = variante ? ` stat-card-${escapeHtml(variante)}` : '';
-  return `<article class="stat-card${clase}"><h3>${escapeHtml(titulo)}</h3><p class="stat-value">${escapeHtml(valor)}</p></article>`;
+function centavos(valor) {
+  const numero = Number(valor);
+  return Number.isFinite(numero) ? Math.trunc(numero) : 0;
 }
 
-function seccion(clave, titulo, contenido, clase = '') {
-  const claseExtra = clase ? ` ${clase}` : '';
-  return `<section class="panel-rol-seccion${claseExtra}" data-panel-seccion="${escapeHtml(clave)}"><h3>${escapeHtml(titulo)}</h3>${contenido}</section>`;
+function crearElemento(etiqueta, atributos = {}, contenido = '') {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const nodo = doc.createElement(etiqueta);
+  for (const [clave, valor] of Object.entries(atributos)) {
+    if (valor !== null && valor !== undefined && valor !== false) nodo.setAttribute(clave, String(valor));
+  }
+  if (contenido !== '') nodo.textContent = texto(contenido);
+  return nodo;
 }
 
-function panelAdministrador(datos) {
-  const cifras = resumenDatos(datos);
-  const periodos = lista(datos.periodos);
-  const asientos = lista(datos.asientos);
-  const abiertos = periodos.filter((periodo) => texto(periodo.status) === 'abierto');
-  const cerrados = periodos.filter((periodo) => texto(periodo.status) === 'cerrado');
-  const borradores = asientos.filter((asiento) => ['borrador', 'pendiente'].includes(texto(asiento.status)));
-  const resultado = Number(cifras.resultado) || 0;
-  const varianteResultado = resultado > 0 ? 'positivo' : resultado < 0 ? 'negativo' : 'neutro';
-  const detallePeriodos = periodos.length
-    ? `<div class="tabla-wrap"><table class="panel-tabla-periodos">
-        <thead><tr><th scope="col">Periodo</th><th scope="col">Estado</th></tr></thead>
-        <tbody>${periodos.map((periodo) => `<tr><td>${escapeHtml(periodo.name || periodo.id)}</td><td>${escapeHtml(periodo.status || 'sin estado')}</td></tr>`).join('')}</tbody>
-      </table></div>`
-    : '<p class="muted">No hay periodos registrados.</p>';
-  return `
-    ${seccion('resumen-integral', 'Resumen integral', `
-      <div class="stats-grid">
-        ${tarjeta('Ingresos del periodo', formatearCLP(cifras.ingresos || 0), 'ingresos')}
-        ${tarjeta('Gastos del periodo', formatearCLP(cifras.gastos || 0), 'gastos')}
-        ${tarjeta('Resultado del periodo', formatearCLP(resultado), varianteResultado)}
-        ${tarjeta('Asientos contables', String(Number(cifras.movimientos) || 0), 'neutro')}
-      </div>`)}
-    <div class="panel-secciones-duo">
-      ${seccion('estado-periodos', 'Estado de periodos', `
-        <p class="muted">Abiertos: ${abiertos.length} · Cerrados: ${cerrados.length}</p>
-        ${detallePeriodos}`, 'panel-seccion-periodos')}
-      ${seccion('asuntos-prioritarios', 'Asuntos prioritarios', `
-        <ul class="panel-rol-lista">
-          <li>Periodos abiertos: ${abiertos.length}</li>
-          <li>Asientos en borrador: ${borradores.length}</li>
-          <li>Cuentas contables: ${lista(datos.cuentas).length}</li>
-        </ul>`, 'panel-seccion-prioritarios')}
-    </div>
-    ${seccion('analisis-financiero', 'Análisis financiero', plantillaAnalisisFinanciero(), 'panel-seccion-analisis')}
-  `;
+function valorDe(origen, claves) {
+  for (const clave of claves) {
+    if (origen && origen[clave] !== undefined && origen[clave] !== null) return origen[clave];
+  }
+  return '';
 }
 
-function panelContador(datos) {
-  const cuentas = lista(datos.cuentas);
-  const asientos = lista(datos.asientos);
-  const aprobados = asientos.filter((asiento) => texto(asiento.status) === 'aprobado');
-  const borradores = asientos.filter((asiento) => ['borrador', 'pendiente'].includes(texto(asiento.status)));
-  return `
-    ${seccion('plan-cuentas', 'Plan de cuentas', `
-      <p class="muted">Cuentas registradas: ${cuentas.length}</p>
-      <p class="muted">Cuentas de detalle: ${cuentas.filter((cuenta) => cuenta.isLeaf).length}</p>`)}
-    ${seccion('control-asientos', 'Control de asientos', `
-      <p class="muted">Asientos registrados: ${asientos.length}</p>
-      <p class="muted">Aprobados: ${aprobados.length}</p>
-      <p class="muted">En borrador: ${borradores.length}</p>`)}
-    ${seccion('reportes-disponibles', 'Reportes disponibles', `
-      <p class="muted">Libro Mayor, Balance de Comprobación, Estado de Resultados y Balance General.</p>
-      <p class="muted">Consulta de reportes financieros sin modificar registros.</p>`)}
-  `;
+function fechaDe(registro) {
+  const fecha = valorDe(registro, ['fecha', 'fechaInicio', 'vencimiento', 'creadoEn', 'creadoEnISO']);
+  return formatearFecha(fecha) || texto(fecha);
 }
 
-function panelTesorero(datos) {
-  const pagos = lista(datos.pagos);
-  const resumenPagos = resumirPagos(pagos, FECHA_REFERENCIA_SEMILLA);
-  const cobros = pagos.filter((pago) => texto(pago.tipo) === 'cobro');
-  const egresos = pagos.filter((pago) => texto(pago.tipo) === 'pago');
-  const entidades = new Set(pagos.map((pago) => pago.entity_id).filter(Boolean));
-  return `
-    ${seccion('pagos-cobros', 'Pagos y cobros', `
-      <p class="muted">Cobros registrados: ${cobros.length}</p>
-      <p class="muted">Pagos registrados: ${egresos.length}</p>
-      <p class="muted">Clientes o proveedores vinculados: ${entidades.size}</p>`)}
-    ${seccion('flujo-efectivo', 'Flujo de efectivo', `
-      <p class="muted">Pendiente: ${resumenPagos.pendiente.cantidad} · ${formatearCLP(resumenPagos.pendiente.totalCentavos)}</p>
-      <p class="muted">Pagado: ${resumenPagos.pagado.cantidad} · ${formatearCLP(resumenPagos.pagado.totalCentavos)}</p>
-      <p class="muted">Vencido: ${resumenPagos.vencido.cantidad} · ${formatearCLP(resumenPagos.vencido.totalCentavos)}</p>`)}
-    ${seccion('vencimientos-proximos', 'Vencimientos próximos', `
-      <p class="muted">Las alertas de vencidos y de la semana se muestran en esta vista.</p>`)}
-  `;
+function estadoDe(registro) {
+  return texto(valorDe(registro, ['estado', 'situacion']));
 }
 
-function panelAuditor(datos) {
-  const asientos = lista(datos.asientos);
-  const pagos = lista(datos.pagos);
-  return `
-    ${seccion('trazabilidad-movimientos', 'Trazabilidad de movimientos', `
-      <p class="muted">Asientos con trazabilidad: ${asientos.length}</p>
-      <p class="muted">Pagos y cobros con trazabilidad: ${pagos.length}</p>
-      <p class="muted">Consulta de solo lectura.</p>`)}
-    ${seccion('reportes-financieros', 'Reportes financieros', `
-      <p class="muted">Libro Mayor, Balance de Comprobación, Estado de Resultados y Balance General disponibles para consulta.</p>`)}
-    ${seccion('historial-consulta', 'Historial para consulta', `
-      <p class="muted">El registro de actividad se consulta desde Reportes financieros.</p>
-      <p class="muted">Sin acciones de creación, edición ni anulación.</p>`)}
-  `;
+function listaDe(titulo, elementos, mensajeVacio) {
+  const seccion = crearElemento('section', { class: 'tarjeta', 'data-seccion-panel': titulo });
+  if (!seccion) return null;
+  seccion.appendChild(crearElemento('h3', {}, titulo));
+  if (elementos.length === 0) {
+    seccion.appendChild(crearElemento('p', { class: 'estado-vista', role: 'status' }, mensajeVacio));
+    return seccion;
+  }
+  const lista = crearElemento('ul', { class: 'lista-panel' });
+  for (const elemento of elementos) {
+    lista?.appendChild(crearElemento('li', {}, elemento));
+  }
+  seccion.appendChild(lista);
+  return seccion;
 }
 
-function panelGenerico() {
-  return seccion('resumen-general', 'Resumen general', '<p class="muted">Información disponible según su rol.</p>');
+function definicion(etiqueta, valor) {
+  const grupo = crearElemento('div', { class: 'dato-panel' });
+  if (!grupo) return null;
+  grupo.append(
+    crearElemento('dt', {}, etiqueta),
+    crearElemento('dd', {}, valor)
+  );
+  return grupo;
 }
 
-function descripcionRol(rolId) {
-  const mapa = {
-    administrador: 'Supervisión integral, estado de periodos y asuntos prioritarios.',
-    contador: 'Cuentas contables, asientos y reportes disponibles.',
-    tesorero: 'Pagos, cobros, flujo de efectivo y vencimientos.',
-    auditor: 'Trazabilidad, reportes e historial para consulta.'
+function seccionResumenIntegral(datos) {
+  const resumen = datos.resumen && typeof datos.resumen === 'object' ? datos.resumen : {};
+  const seccion = crearElemento('section', { class: 'tarjeta', 'data-seccion-panel': 'Resumen integral' });
+  if (!seccion) return null;
+  seccion.appendChild(crearElemento('h3', {}, 'Resumen integral'));
+  const lista = crearElemento('dl', { class: 'datos-panel' });
+  const ingresos = centavos(valorDe(resumen, ['ingresosCentavos', 'ingresos', 'totalIngresosCentavos']));
+  const gastos = centavos(valorDe(resumen, ['gastosCentavos', 'gastos', 'totalGastosCentavos']));
+  const resultado = centavos(valorDe(resumen, ['resultadoCentavos', 'resultado']));
+  for (const [etiqueta, valor] of [
+    ['Ingresos', formatearCLP(ingresos)],
+    ['Gastos', formatearCLP(gastos)],
+    ['Resultado', formatearCLP(resultado)],
+    ['Cuentas contables', String(arreglo(datos.cuentas).length)],
+    ['Asientos contables', String(arreglo(datos.asientos).length)],
+    ['Pagos y cobros', String(arreglo(datos.pagos).length)]
+  ]) {
+    lista?.appendChild(definicion(etiqueta, valor));
+  }
+  seccion.appendChild(lista);
+  return seccion;
+}
+
+function seccionEstadoPeriodos(datos) {
+  const periodos = arreglo(datos.periodos);
+  const elementos = periodos.map((periodo) => {
+    const nombre = texto(valorDe(periodo, ['nombre', 'id'])) || 'Periodo sin nombre';
+    const estado = estadoDe(periodo) || 'sin estado';
+    const inicio = fechaDe({ fecha:valorDe(periodo, ['fechaInicio', 'inicio']) });
+    const fin = fechaDe({ fecha:valorDe(periodo, ['fechaFin', 'fin']) });
+    return inicio === '' && fin === '' ? `${nombre} · ${estado}` : `${nombre} · ${estado} · ${inicio} a ${fin}`;
+  });
+  const seccion = listaDe('Estado de periodos', elementos, 'No hay periodos registrados.');
+  if (seccion) {
+    seccion.dataset.estadoPeriodos = '';
+    seccion.insertBefore(crearElemento('p', { class: 'texto-ayuda' }, 'Consulta y cierre de periodos.'), seccion.querySelector('ul, p[role="status"]'));
+  }
+  return seccion;
+}
+
+function seccionAsuntosPrioritarios(datos) {
+  const personalizados = arreglo(datos.asuntosPrioritarios).map((asunto) => (
+    typeof asunto === 'string' ? asunto : texto(valorDe(asunto, ['texto', 'mensaje', 'detalle', 'etiqueta']))
+  )).filter((asunto) => asunto !== '');
+  const abiertos = arreglo(datos.periodos).filter((periodo) => estadoDe(periodo) === 'abierto').length;
+  const pendientes = arreglo(datos.pagos).filter((pago) => estadoDe(pago) === 'pendiente').length;
+  if (personalizados.length === 0 && abiertos > 0) personalizados.push(`Hay ${abiertos} periodo(s) abierto(s) para revisar.`);
+  if (personalizados.length === 0 && pendientes > 0) personalizados.push(`Hay ${pendientes} pago(s) o cobro(s) pendiente(s).`);
+  if (personalizados.length === 0) personalizados.push('No hay asuntos prioritarios en este momento.');
+  return listaDe('Asuntos prioritarios', personalizados, 'No hay asuntos prioritarios en este momento.');
+}
+
+function seccionCuentasContador(datos) {
+  const cuentas = arreglo(datos.cuentas);
+  const activas = cuentas.filter((cuenta) => cuenta?.activa !== false).length;
+  const elementos = [
+    `Cuentas registradas: ${cuentas.length}`,
+    `Cuentas activas: ${activas}`,
+    `Cuentas inactivas: ${cuentas.length - activas}`
+  ];
+  return listaDe('Cuentas contables', elementos, 'No hay cuentas contables registradas.');
+}
+
+function seccionAsientosContador(datos) {
+  const asientos = arreglo(datos.asientos);
+  const pendientes = asientos.filter((asiento) => ['borrador', 'pendiente'].includes(estadoDe(asiento)));
+  const elementos = pendientes.slice(0, 6).map((asiento) => {
+    const concepto = texto(valorDe(asiento, ['concepto', 'numero', 'id'])) || 'Asiento';
+    return `${concepto} · ${estadoDe(asiento) || 'borrador'} · ${fechaDe(asiento)}`;
+  });
+  if (elementos.length > 0) elementos.push(`Total de asientos pendientes: ${pendientes.length}`);
+  return listaDe('Asientos pendientes', elementos, 'No hay asientos pendientes de revisión.');
+}
+
+function seccionReportes(disponibles, titulo = 'Reportes disponibles') {
+  const elementos = disponibles.length > 0 ? disponibles : ['Los reportes financieros están disponibles para consulta.'];
+  return listaDe(titulo, elementos, 'No hay reportes disponibles.');
+}
+
+function seccionPagosRecientes(datos) {
+  const pagos = ordenarRegistros(arreglo(datos.pagos), 'fecha', 'desc').slice(0, 6);
+  const elementos = pagos.map((pago) => {
+    const numero = texto(valorDe(pago, ['numero', 'id'])) || 'Pago o cobro';
+    const entidad = texto(valorDe(pago, ['entidadNombre', 'entidad', 'nombre'])) || 'sin tercero';
+    const monto = formatearCLP(centavos(valorDe(pago, ['montoCentavos', 'monto'])));
+    return `${numero} · ${entidad} · ${monto} · ${fechaDe(pago)}`;
+  });
+  return listaDe('Pagos y cobros recientes', elementos, 'No hay pagos ni cobros registrados.');
+}
+
+function seccionFlujoEfectivo(datos) {
+  const resumen = datos.resumen && typeof datos.resumen === 'object' ? datos.resumen : {};
+  const pendientes = centavos(valorDe(resumen, ['pagosPendientes', 'pendientesCentavos']));
+  const pagados = centavos(valorDe(resumen, ['pagosPagados', 'pagadosCentavos']));
+  const seccion = crearElemento('section', { class: 'tarjeta', 'data-seccion-panel': 'Flujo de efectivo' });
+  if (!seccion) return null;
+  seccion.appendChild(crearElemento('h3', {}, 'Flujo de efectivo'));
+  const lista = crearElemento('dl', { class: 'datos-panel' });
+  lista?.append(
+    definicion('Pagos pendientes', formatearCLP(pendientes)),
+    definicion('Pagos realizados', formatearCLP(pagados))
+  );
+  seccion.appendChild(lista);
+  return seccion;
+}
+
+function seccionAlertasTesorero(datos, sesion) {
+  if (!puedeVerAlertas(sesion)) return null;
+  const grupos = resumirAlertas(arreglo(datos.alertas));
+  const seccion = crearElemento('section', {
+    class: 'tarjeta alertas-tesorero',
+    'data-alertas-tesorero': '',
+    'aria-label': 'Alertas de tesorería'
+  });
+  if (!seccion) return null;
+  seccion.appendChild(crearElemento('h3', {}, 'Alertas de vencimientos'));
+  const vencidos = crearElemento('p', { class: 'alerta alerta-error', 'data-alerta-vencidos': '' }, formatearAlerta(grupos.vencidos));
+  const semanales = crearElemento('p', { class: 'alerta alerta-aviso', 'data-alerta-semanal': '' }, formatearAlerta(grupos.venceEstaSemana));
+  const sinAlertas = crearElemento('p', { class: 'alerta alerta-ok', 'data-sin-alertas': '', role: 'status' }, 'No hay vencimientos próximos.');
+  if (vencidos) vencidos.hidden = grupos.vencidos.cantidad === 0;
+  if (semanales) semanales.hidden = grupos.venceEstaSemana.cantidad === 0;
+  if (sinAlertas) sinAlertas.hidden = grupos.vencidos.cantidad > 0 || grupos.venceEstaSemana.cantidad > 0;
+  seccion.append(vencidos, semanales, sinAlertas);
+  return seccion;
+}
+
+function seccionTrazabilidad(datos) {
+  const eventos = arreglo(datos.auditoria).slice(0, 6);
+  const elementos = eventos.map((evento) => {
+    const accion = texto(valorDe(evento, ['accion', 'tipo'])) || 'Acción registrada';
+    const entidad = texto(valorDe(evento, ['entidad', 'detalle'])) || 'sin detalle';
+    return `${accion} · ${entidad} · ${fechaDe(evento)}`;
+  });
+  return listaDe('Trazabilidad de movimientos', elementos, 'No hay movimientos trazables registrados.');
+}
+
+function seccionHistorial(datos) {
+  const historial = arreglo(datos.historial ?? datos.auditoria).slice(0, 6);
+  const elementos = historial.map((entrada) => {
+    const detalle = texto(valorDe(entrada, ['detalle', 'accion', 'entidad'])) || 'Historial';
+    return `${detalle} · ${fechaDe(entrada)}`;
+  });
+  return listaDe('Historial de auditoría', elementos, 'No hay historial disponible.');
+}
+
+export function contenidoPanel(sesion, datos = {}) {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const tipo = texto(sesion?.panelInicio) || PANEL_POR_ROL[texto(sesion?.rolId)] || '';
+  const contenedor = crearElemento('div', { class: 'contenido-panel', 'data-panel-tipo': tipo });
+  if (!contenedor) return null;
+  const agregar = (nodo) => {
+    if (nodo) contenedor.appendChild(nodo);
   };
-  return mapa[rolId] || 'Información disponible según su rol.';
+  if (tipo === 'integral') {
+    agregar(seccionResumenIntegral(datos));
+    agregar(seccionEstadoPeriodos(datos));
+    agregar(renderizarAnalisisFinanciero({ ...datos, sesion }));
+    agregar(seccionAsuntosPrioritarios(datos));
+  } else if (tipo === 'contable') {
+    agregar(seccionCuentasContador(datos));
+    agregar(seccionAsientosContador(datos));
+    agregar(seccionReportes(arreglo(datos.reportes)));
+  } else if (tipo === 'tesoreria') {
+    agregar(seccionPagosRecientes(datos));
+    agregar(seccionFlujoEfectivo(datos));
+    agregar(seccionAlertasTesorero(datos, sesion));
+  } else if (tipo === 'auditoria') {
+    agregar(seccionTrazabilidad(datos));
+    agregar(seccionReportes(arreglo(datos.reportes)));
+    agregar(seccionHistorial(datos));
+  } else {
+    agregar(listaDe('Panel principal', ['No hay información disponible para este perfil.'], 'No hay información disponible para este perfil.'));
+  }
+  return contenedor;
 }
 
-export function renderizarPanelInicio(sesion = {}, datos = {}) {
-  const vista = document.getElementById('view-panel-inicio');
-  const contenedor = document.getElementById('panel-inicio-contenido');
-  if (!vista) return;
-  const rolId = sesion?.rolId || '';
-  if (rolId) vista.dataset.panelRol = rolId;
-  if (!contenedor) return;
-  const paneles = {
-    administrador: panelAdministrador,
-    contador: panelContador,
-    tesorero: panelTesorero,
-    auditor: panelAuditor
-  };
-  const construirPanel = paneles[rolId] || panelGenerico;
-  const esAdministrador = rolId === 'administrador';
-  const botones = [
-    `<button type="button" class="secondary" data-accion="cerrar-sesion">Cerrar sesión</button>`,
-    esAdministrador ? `<button type="button" class="secondary boton-destacado" data-accion="cargar-datos">Cargar datos de ejemplo</button>` : '',
-    esAdministrador ? `<button type="button" class="secondary" data-accion="restablecer-datos">Restablecer datos</button>` : ''
-  ].filter(Boolean).join('');
-  contenedor.innerHTML = `
-    <section class="card panel-inicio" aria-label="Panel de inicio por rol" data-panel-rol="${escapeHtml(rolId)}">
-      <header class="panel-rol-header">
-        <div>
-          <p class="muted panel-rol-eyebrow">Sesión activa</p>
-          <h2>Panel de ${escapeHtml(sesion?.nombreRol || rolId || 'inicio')}</h2>
-          <p class="muted">${escapeHtml(descripcionRol(rolId))}</p>
-        </div>
-      </header>
-      ${construirPanel(datos)}
-      ${alertasTesorero(sesion)}
-      <div class="panel-inicio-acciones form-actions">${botones}</div>
-    </section>`;
+export function renderizarAccionesPanel(sesion) {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const fragmento = doc.createDocumentFragment();
+  const acciones = [
+    { accion: 'cargarDatos', permitida: puedeEjecutar('cargarDatos', sesion), etiqueta: 'Cargar datos de ejemplo', clase: 'boton boton-primario' },
+    { accion: 'restablecerDatos', permitida: puedeEjecutar('restablecerDatos', sesion), etiqueta: 'Restablecer datos', clase: 'boton boton-secundario' },
+    { accion: 'cerrar-sesion', permitida: puedeEjecutar('cerrarSesion', sesion), etiqueta: 'Cerrar sesión', clase: 'boton boton-secundario' }
+  ];
+  for (const entrada of acciones) {
+    if (!entrada.permitida) continue;
+    const boton = crearElemento('button', {
+      type: 'button',
+      class: entrada.clase,
+      'data-accion': entrada.accion
+    }, entrada.etiqueta);
+    fragmento.appendChild(boton);
+  }
+  return fragmento;
 }
 
-function descripcionSeccion(seccion) {
-  const mapa = {
-    panel: 'Resumen operativo y alertas relevantes para su rol.',
-    resumen: 'Indicadores financieros y visión general del periodo.',
-    cuentas: 'Catálogo y administración de cuentas contables.',
-    asientos: 'Registro y control de asientos contables.',
-    pagos: 'Gestión de pagos, cobros y vencimientos.',
-    periodos: 'Consulta y cierre de periodos.',
-    reportes: 'Reportes financieros y exportación de información.',
-    auditoria: 'Consulta de eventos y trazabilidad del sistema.',
-    alertas: 'Seguimiento de pagos vencidos y próximos a vencer.',
-    configInterfaz: 'Configuración de identidad visual y preferencias.'
-  };
-  return mapa[seccion] || 'Acceso disponible según su rol.';
-}
-
-function escapeHtml(valor) {
-  return String(valor ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+export function renderizarPanelInicio(sesion, datos = {}) {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const panel = doc.querySelector('[data-panel="inicio"]');
+  if (!panel) return null;
+  const tipo = texto(sesion?.panelInicio) || PANEL_POR_ROL[texto(sesion?.rolId)] || '';
+  panel.dataset.panelRol = tipo;
+  const contenido = contenidoPanel(sesion, datos);
+  panel.replaceChildren(...(contenido ? [contenido] : []));
+  const acciones = doc.querySelector('[data-acciones-panel]');
+  if (acciones) {
+    const fragmento = renderizarAccionesPanel(sesion);
+    acciones.replaceChildren(...(fragmento ? [fragmento] : []));
+  }
+  return panel;
 }

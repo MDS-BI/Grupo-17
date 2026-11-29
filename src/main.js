@@ -1,4 +1,11 @@
-import './styles.css';
-import { boot } from './app.js';
+import { initApp } from './app.js';
 
-boot(undefined, { requireAccess: true });
+function iniciarAplicacion() {
+  initApp();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', iniciarAplicacion, { once: true });
+} else {
+  iniciarAplicacion();
+}

@@ -1,115 +1,88 @@
 import { describe, it, expect } from 'vitest';
-import { normalizarImporte, aCentavos, formatearCLP, formatearCLPCompacto, sumarCentavos } from '../../../src/contabilidad/dinero.js';
+import {
+  aCentavos,
+  aCentavosSeguro,
+  centavosAUnidades,
+  redondearCentavos,
+  sumarCentavos,
+  formatearCLP,
+  formatearCLPDecimales,
+  numeroCompacto
+} from '../../../src/contabilidad/dinero.js';
 
-describe('normalizarImporte', () => {
-  it('normaliza importes válidos a centavos', () => {
-    expect(normalizarImporte('0')).toEqual({ valido: true, centavos: 0 });
-    expect(normalizarImporte('0.1')).toEqual({ valido: true, centavos: 10 });
-    expect(normalizarImporte('0.01')).toEqual({ valido: true, centavos: 1 });
-    expect(normalizarImporte('-1.50')).toEqual({ valido: true, centavos: -150 });
-  });
-
-  it('acepta una sola coma decimal y espacios circundantes', () => {
-    expect(normalizarImporte(' 1,50 ')).toEqual({ valido: true, centavos: 150 });
-    expect(normalizarImporte('-0,05')).toEqual({ valido: true, centavos: -5 });
-  });
-
-  it('rechaza el formato con separador de miles "1,234.56"', () => {
-    expect(normalizarImporte('1,234.56')).toEqual({
-      valido: false,
-      error: 'El importe debe ser un número con hasta 2 decimales'
-    });
-  });
-
-  it('rechaza formatos inválidos, vacíos y nulos', () => {
-    const errorFormato = { valido: false, error: 'El importe debe ser un número con hasta 2 decimales' };
-    const errorObligatorio = { valido: false, error: 'El importe es obligatorio' };
-
-    expect(normalizarImporte('1.234')).toEqual(errorFormato);
-    expect(normalizarImporte('abc')).toEqual(errorFormato);
-    expect(normalizarImporte('')).toEqual(errorObligatorio);
-    expect(normalizarImporte('   ')).toEqual(errorObligatorio);
-    expect(normalizarImporte(null)).toEqual(errorObligatorio);
-    expect(normalizarImporte(undefined)).toEqual(errorObligatorio);
-  });
-
-  it('rechaza importes fuera del rango de enteros seguros', () => {
-    const errorRango = { valido: false, error: 'El importe excede el rango permitido' };
-
-    expect(normalizarImporte('90071992547409.92')).toEqual(errorRango);
-    expect(normalizarImporte('9999999999999999')).toEqual(errorRango);
-  });
-});
-
-describe('aCentavos', () => {
-  it('devuelve los centavos de importes válidos', () => {
-    expect(aCentavos('0')).toBe(0);
-    expect(aCentavos('0.01')).toBe(1);
-    expect(aCentavos('-1.50')).toBe(-150);
-    expect(aCentavos(1.5)).toBe(150);
-  });
-
-  it('devuelve 0 para importes inválidos', () => {
-    expect(aCentavos('1.234')).toBe(0);
-    expect(aCentavos('')).toBe(0);
-    expect(aCentavos(null)).toBe(0);
-    expect(aCentavos('9999999999999999')).toBe(0);
-  });
-});
-
-describe('formatearCLPCompacto', () => {
-  it('usa miles, millones y signo pesos desde centavos', () => {
-    expect(formatearCLPCompacto(50000)).toBe('$500');
-    expect(formatearCLPCompacto(150000)).toBe('$2k');
-    expect(formatearCLPCompacto(250000000)).toBe('$3M');
-    expect(formatearCLPCompacto(-150000)).toBe('$-2k');
-  });
-});
-
-describe('sumarCentavos', () => {
-  it('devuelve 0 para un arreglo vacío', () => {
-    expect(sumarCentavos([])).toBe(0);
-  });
-
-  it('suma importes negativos y positivos', () => {
-    expect(sumarCentavos([-150, 250, -100])).toBe(0);
-    expect(sumarCentavos([-150, -50])).toBe(-200);
-    expect(sumarCentavos([0, 0])).toBe(0);
-  });
-
-  it('acepta centavos enteros expresados como número o cadena', () => {
-    expect(sumarCentavos([10, '25', -5])).toBe(30);
+describe('conversión a centavos', () => {
+  it('convierte montos enteros, decimales, negativos y formatos chilenos', () => {
+    expect(aCentavos(1000)).toBe(100000);
+    expect(aCentavos(1234.56)).toBe(123456);
     expect(aCentavos('10.50')).toBe(1050);
-    expect(sumarCentavos([aCentavos('10.50'), 25])).toBe(1075);
+    expect(aCentavos('-25.75')).toBe(-2575);
+    expect(aCentavos('$1.234,56')).toBe(123456);
+    expect(aCentavos('$1.234')).toBe(123400);
+    expect(aCentavos('1.234')).toBe(123);
   });
 
-  it('rechaza importes que no son centavos enteros', () => {
-    expect(() => sumarCentavos([0.1, 0.2])).toThrow(/centavos enteros/);
-    expect(() => sumarCentavos([100, null])).toThrow(/centavos enteros/);
-    expect(() => sumarCentavos([100, 'abc'])).toThrow(/centavos enteros/);
+  it('redondea a centavos desde el tercer decimal', () => {
+    expect(aCentavos('1.005')).toBe(101);
+    expect(aCentavos('1.004')).toBe(100);
   });
 
-  it('suma valores grandes dentro del rango seguro', () => {
-    expect(sumarCentavos([Number.MAX_SAFE_INTEGER - 1, 1])).toBe(Number.MAX_SAFE_INTEGER);
-    expect(sumarCentavos([Number.MAX_SAFE_INTEGER, -1])).toBe(Number.MAX_SAFE_INTEGER - 1);
-    expect(() => sumarCentavos([Number.MAX_SAFE_INTEGER, 1])).toThrow(/rango permitido/);
+  it('rechaza montos inválidos con error y devuelve nulo en la variante segura', () => {
+    for (const valor of ['', '   ', 'abc', null, undefined, NaN, Infinity, true, {}]) {
+      expect(() => aCentavos(valor)).toThrow('El monto no es válido');
+      expect(aCentavosSeguro(valor)).toBeNull();
+    }
   });
 });
 
-describe('formatearCLP', () => {
-  it('formatea centavos en pesos chilenos sin decimales', () => {
+describe('unidades y redondeo', () => {
+  it('convierte centavos a unidades sin artefactos de punto flotante', () => {
+    expect(centavosAUnidades(123456)).toBe(1234.56);
+    expect(centavosAUnidades(-150)).toBe(-1.5);
+    expect(centavosAUnidades(0)).toBe(0);
+  });
+
+  it('redondea centavos fraccionarios alejando del cero en la mitad', () => {
+    expect(redondearCentavos(100.4)).toBe(100);
+    expect(redondearCentavos(100.5)).toBe(101);
+    expect(redondearCentavos(-100.5)).toBe(-101);
+    expect(redondearCentavos(100)).toBe(100);
+  });
+});
+
+describe('suma de centavos', () => {
+  it('suma listas, argumentos sueltos y cantidades negativas', () => {
+    expect(sumarCentavos([1050, 250, -300])).toBe(1000);
+    expect(sumarCentavos(1000, -250, 500)).toBe(1250);
+    expect(sumarCentavos([])).toBe(0);
+    expect(sumarCentavos()).toBe(0);
+  });
+
+  it('rechaza valores que no son centavos enteros', () => {
+    expect(() => sumarCentavos([100, 20.5])).toThrow();
+    expect(() => sumarCentavos([100, 'abc'])).toThrow();
+    expect(() => sumarCentavos([0.1, 0.2])).toThrow();
+  });
+});
+
+describe('formato CLP', () => {
+  it('muestra miles con punto y sin decimales', () => {
+    expect(formatearCLP(500000)).toBe('$5.000');
+    expect(formatearCLP(12345)).toBe('$123');
     expect(formatearCLP(0)).toBe('$0');
-    expect(formatearCLP(1)).toBe('$0');
-    expect(formatearCLP(123456)).toBe('$1.235');
-    expect(formatearCLP(-150)).toBe('-$2');
+    expect(formatearCLP(-500000)).toBe('-$5.000');
   });
 
-  it('formatea importes grandes', () => {
-    expect(formatearCLP(900719925475)).toBe('$9.007.199.255');
+  it('muestra dos decimales cuando se solicita', () => {
+    expect(formatearCLPDecimales(123456)).toBe('$1.234,56');
+    expect(formatearCLPDecimales(-50000)).toBe('-$500,00');
+    expect(formatearCLPDecimales(5)).toBe('$0,05');
   });
 
-  it('trata entradas inválidas como cero', () => {
-    expect(formatearCLP(null)).toBe('$0');
-    expect(formatearCLP('abc')).toBe('$0');
+  it('compacta magnitudes grandes para ejes y totales', () => {
+    expect(numeroCompacto(60000)).toBe('$600');
+    expect(numeroCompacto(100000000)).toBe('$1M');
+    expect(numeroCompacto(150000000)).toBe('$2M');
+    expect(numeroCompacto(-200000000)).toBe('-$2M');
+    expect(numeroCompacto(0)).toBe('$0');
   });
 });

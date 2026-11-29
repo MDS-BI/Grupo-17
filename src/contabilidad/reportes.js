@@ -1,567 +1,474 @@
-import { loadAsientos, loadLineas, loadCuentas, loadPeriodos } from './almacenamiento.js';
-import { periodoContieneFecha } from './fechas.js';
 import { sumarCentavos } from './dinero.js';
+import { compararFechas, validarFechaISO } from './fechas.js';
 
-const TIPOS_VALIDOS = new Set(['activo', 'pasivo', 'patrimonio', 'ingreso', 'gasto']);
-
-function num(valor) {
-  return Number(valor) || 0;
+function arreglo(valor) {
+  return Array.isArray(valor) ? valor : [];
 }
 
-function texto(valor) {
-  return String(valor ?? '');
+function esAprobado(asiento) {
+  return asiento?.estado === 'aprobado';
 }
 
-function ordenarCuentas(lista) {
-  return [...lista].sort((a, b) => {
-    const porCodigo = texto(a.code ?? a.codigo).localeCompare(texto(b.code ?? b.codigo), 'es', { numeric: true });
-    if (porCodigo !== 0) return porCodigo;
-    return texto(a.id).localeCompare(texto(b.id), 'es', { numeric: true });
-  });
+function centavosDeLinea(linea, campo) {
+  const valor = linea?.[`${campo}Centavos`] ?? linea?.[campo] ?? 0;
+  return Number.isSafeInteger(valor) ? valor : 0;
 }
 
-function ordenarAsientos(lista) {
-  return [...lista].sort((a, b) => {
-    const porFecha = texto(a.date).localeCompare(texto(b.date));
-    if (porFecha !== 0) return porFecha;
-    const porSerie = texto(a.series).localeCompare(texto(b.series));
-    if (porSerie !== 0) return porSerie;
-    const porFolio = num(a.folio) - num(b.folio);
-    if (porFolio !== 0) return porFolio;
-    return texto(a.id).localeCompare(texto(b.id));
-  });
+function montoDePago(pago) {
+  const valor = pago?.montoCentavos ?? pago?.monto ?? 0;
+  return Number.isSafeInteger(valor) ? valor : 0;
 }
 
-function resolverPeriodo(periodo) {
-  if (!periodo) return null;
-  if (typeof periodo === 'string') {
-    return loadPeriodos().find((p) => p.id === periodo) || { id: periodo };
-  }
-  return periodo;
+function suma(valores) {
+  return sumarCentavos(valores);
 }
 
-function inicioPeriodo(periodo) {
-  return texto(periodo?.startDate ?? periodo?.start_date);
+function mapaCuentas(cuentas) {
+  return new Map(arreglo(cuentas).map((cuenta) => [cuenta?.id, cuenta]));
 }
 
-function finPeriodo(periodo) {
-  return texto(periodo?.endDate ?? periodo?.end_date);
-}
-
-function etiquetaPeriodo(periodo) {
-  if (!periodo) return '';
-  if (typeof periodo === 'string') return periodo;
-  return texto(periodo.name ?? periodo.etiqueta ?? periodo.id);
-}
-
-function idPeriodo(periodo) {
-  if (!periodo) return null;
-  if (typeof periodo === 'string') return periodo;
-  return periodo.id ?? null;
+function limitesPeriodo(periodo) {
+  if (typeof periodo === 'string') return { inicio: '', fin: '', id: periodo };
+  if (!periodo || typeof periodo !== 'object') return { inicio: '', fin: '', id: null };
+  return {
+    inicio: periodo.fechaInicio ?? periodo.inicio ?? '',
+    fin: periodo.fechaFin ?? periodo.fin ?? '',
+    id: periodo.id ?? null
+  };
 }
 
 function asientoEnPeriodo(asiento, periodo) {
-  if (!periodo) return true;
-  const inicio = inicioPeriodo(periodo);
-  const fin = finPeriodo(periodo);
-  if (inicio && fin && /^\d{4}-\d{2}-\d{2}$/.test(texto(asiento.date))) {
-    return periodoContieneFecha(periodo, asiento.date);
+  const { inicio, fin, id } = limitesPeriodo(periodo);
+  const fecha = asiento?.fecha ?? '';
+  if (validarFechaISO(inicio) && validarFechaISO(fin) && validarFechaISO(fecha)) {
+    return compararFechas(inicio, fecha) <= 0 && compararFechas(fecha, fin) <= 0;
   }
-  if (periodo.id) return !asiento.period_id || asiento.period_id === periodo.id;
-  return true;
+  return id ? asiento?.periodoId === id : true;
 }
 
-function asientoAnterior(asiento, periodo) {
-  if (!periodo) return false;
-  const inicio = inicioPeriodo(periodo);
-  if (inicio && asiento.date) return texto(asiento.date) < inicio;
-  if (periodo.id) return asiento.period_id !== periodo.id;
-  return false;
-}
-
-function normalizarLinea(linea, asiento = null) {
-  return {
-    asiento_id: linea.asiento_id ?? linea.asientoId ?? asiento?.id ?? null,
-    cuenta_id: linea.cuenta_id ?? linea.cuentaId ?? null,
-    debit: num(linea.debit ?? linea.debitCentavos ?? linea.debe),
-    credit: num(linea.credit ?? linea.creditCentavos ?? linea.haber),
-    concept: texto(linea.concept ?? linea.concepto ?? asiento?.concept)
-  };
-}
-
-function lineasDeAsientos(asientos, externas = null) {
-  if (Array.isArray(externas)) {
-    const ids = new Set(asientos.map((a) => a.id));
-    return externas
-      .filter((linea) => ids.has(linea.asiento_id ?? linea.asientoId))
-      .map((linea) => normalizarLinea(linea));
-  }
-  const incrustadas = [];
-  for (const asiento of asientos) {
-    const propias = asiento.lineas ?? asiento.lines ?? [];
-    for (const linea of propias) incrustadas.push(normalizarLinea(linea, asiento));
-  }
-  if (incrustadas.length > 0) return incrustadas;
-  const ids = new Set(asientos.map((a) => a.id));
-  return loadLineas()
-    .filter((linea) => ids.has(linea.asiento_id))
-    .map((linea) => normalizarLinea(linea));
-}
-
-function asientosAprobados(asientos) {
-  return asientos.filter((a) => a.status === 'aprobado');
-}
-
-export function asientosAprobadosDelPeriodo(periodoId = null, asientos = null) {
-  const lista = Array.isArray(asientos) ? asientos : loadAsientos();
-  const aprobados = asientosAprobados(lista);
-  if (!periodoId) return ordenarAsientos(aprobados);
-  const periodo = resolverPeriodo(periodoId);
-  return ordenarAsientos(aprobados.filter((a) => asientoEnPeriodo(a, periodo)));
-}
-
-const cacheResumen = new Map();
-
-export function calcularResumen(periodoId = null) {
-  const clave = `${texto(periodoId) || '*'}:${JSON.stringify([loadAsientos(), loadLineas(), loadCuentas()])}`;
-  if (cacheResumen.has(clave)) return cacheResumen.get(clave);
-  const asientos = asientosAprobadosDelPeriodo(periodoId);
-  const lineas = lineasDeAsientos(asientos);
-  const cuentas = new Map(loadCuentas().map((c) => [c.id, c]));
-  const ingresosDetalle = [];
-  const gastosDetalle = [];
-  const debitos = [];
-  const creditos = [];
-
-  for (const linea of lineas) {
-    const cuenta = cuentas.get(linea.cuenta_id);
-    debitos.push(linea.debit);
-    creditos.push(linea.credit);
-    if (!cuenta) continue;
-    if (cuenta.type === 'ingreso') {
-      ingresosDetalle.push(sumarCentavos([linea.credit, -linea.debit]));
-    } else if (cuenta.type === 'gasto') {
-      gastosDetalle.push(sumarCentavos([linea.debit, -linea.credit]));
+function ordenPeriodos(asientos) {
+  const primeros = new Map();
+  for (const asiento of arreglo(asientos)) {
+    const clave = asiento?.periodoId ?? '';
+    const fecha = asiento?.fecha ?? '';
+    if (!clave || !validarFechaISO(fecha)) continue;
+    if (!primeros.has(clave) || compararFechas(fecha, primeros.get(clave)) < 0) {
+      primeros.set(clave, fecha);
     }
   }
+  return [...primeros.entries()]
+    .sort((a, b) => compararFechas(a[1], b[1]) || compararFechas(a[0], b[0]))
+    .map(([id]) => id);
+}
 
-  const ingresos = sumarCentavos(ingresosDetalle);
-  const gastos = sumarCentavos(gastosDetalle);
-  const totalDebit = sumarCentavos(debitos);
-  const totalCredit = sumarCentavos(creditos);
+function asientosHasta(periodo, asientos) {
+  const { fin, id } = limitesPeriodo(periodo);
+  const aprobados = arreglo(asientos).filter(esAprobado);
+  if (validarFechaISO(fin)) {
+    return aprobados.filter((asiento) => (
+      validarFechaISO(asiento.fecha) && compararFechas(asiento.fecha, fin) <= 0
+    ));
+  }
+  if (!id) return aprobados;
+  const orden = ordenPeriodos(asientos);
+  const objetivo = orden.indexOf(id);
+  if (objetivo < 0) return aprobados.filter((asiento) => asiento.periodoId === id);
+  return aprobados.filter((asiento) => {
+    const indice = orden.indexOf(asiento.periodoId ?? '');
+    return indice >= 0 && indice <= objetivo;
+  });
+}
 
-  const resultado = {
-    periodoId: periodoId || null,
-    ingresos,
-    gastos,
-    resultado: sumarCentavos([ingresos, -gastos]),
-    totalDebit,
-    totalCredit,
-    movimientos: asientos.length,
-    hayMovimientos: asientos.length > 0
-  };
-  cacheResumen.set(clave, resultado);
-  if (cacheResumen.size > 50) cacheResumen.delete(cacheResumen.keys().next().value);
+function asientosAntes(periodo, asientos) {
+  const { inicio, id } = limitesPeriodo(periodo);
+  const aprobados = arreglo(asientos).filter(esAprobado);
+  if (validarFechaISO(inicio)) {
+    return aprobados.filter((asiento) => (
+      validarFechaISO(asiento.fecha) && compararFechas(asiento.fecha, inicio) < 0
+    ));
+  }
+  if (!id) return [];
+  const orden = ordenPeriodos(asientos);
+  const objetivo = orden.indexOf(id);
+  if (objetivo < 0) return [];
+  return aprobados.filter((asiento) => {
+    const indice = orden.indexOf(asiento.periodoId ?? '');
+    return indice >= 0 && indice < objetivo;
+  });
+}
+
+function saldoNatural(naturaleza, debe, haber) {
+  return naturaleza === 'acreedora' ? suma([haber, -debe]) : suma([debe, -haber]);
+}
+
+function saldoDeudor(saldo, naturaleza) {
+  return naturaleza === 'acreedora' ? Math.max(-saldo, 0) : Math.max(saldo, 0);
+}
+
+function saldoAcreedor(saldo, naturaleza) {
+  return naturaleza === 'acreedora' ? Math.max(saldo, 0) : Math.max(-saldo, 0);
+}
+
+function movimientosPorCuenta(cuentas, asientos) {
+  const resultado = new Map();
+  for (const cuenta of arreglo(cuentas)) {
+    resultado.set(cuenta?.id, {
+      cuenta,
+      debe: [],
+      haber: []
+    });
+  }
+  for (const asiento of arreglo(asientos).filter(esAprobado)) {
+    for (const linea of arreglo(asiento?.lineas)) {
+      const entrada = resultado.get(linea?.cuentaId);
+      if (!entrada) continue;
+      entrada.debe.push(centavosDeLinea(linea, 'debe'));
+      entrada.haber.push(centavosDeLinea(linea, 'haber'));
+    }
+  }
   return resultado;
 }
 
-export function obtenerMovimientos(periodoId = null) {
-  const asientos = asientosAprobadosDelPeriodo(periodoId);
-  const lineas = lineasDeAsientos(asientos);
-  const cuentas = new Map(loadCuentas().map((c) => [c.id, c]));
-  const asientosPorId = new Map(asientos.map((a) => [a.id, a]));
-  const movimientos = [];
-
-  for (const linea of lineas) {
-    const asiento = asientosPorId.get(linea.asiento_id);
-    const cuenta = cuentas.get(linea.cuenta_id);
-    if (!asiento) continue;
-    movimientos.push({
-      asientoId: asiento.id,
-      series: asiento.series,
-      folio: asiento.folio,
-      date: asiento.date,
-      concept: asiento.concept,
-      lineConcept: linea.concept || asiento.concept,
-      cuenta_id: linea.cuenta_id,
-      accountCode: cuenta ? cuenta.code : '',
-      accountName: cuenta ? cuenta.name : 'Cuenta desconocida',
-      debit: linea.debit,
-      credit: linea.credit,
-      status: asiento.status
-    });
-  }
-
-  movimientos.sort((a, b) => {
-    const porFecha = texto(a.date).localeCompare(texto(b.date));
-    if (porFecha !== 0) return porFecha;
-    const porSerie = texto(a.series).localeCompare(texto(b.series));
-    if (porSerie !== 0) return porSerie;
-    const porFolio = num(a.folio) - num(b.folio);
-    if (porFolio !== 0) return porFolio;
-    const porCuenta = texto(a.accountCode).localeCompare(texto(b.accountCode), 'es', { numeric: true });
-    if (porCuenta !== 0) return porCuenta;
-    return texto(a.asientoId).localeCompare(texto(b.asientoId));
-  });
-
-  const totalDebit = sumarCentavos(movimientos.map((m) => m.debit));
-  const totalCredit = sumarCentavos(movimientos.map((m) => m.credit));
-
+function filaSaldo(entrada) {
+  const cuenta = entrada.cuenta;
+  const naturaleza = cuenta?.naturaleza === 'acreedora' ? 'acreedora' : 'deudora';
+  const debe = suma(entrada.debe);
+  const haber = suma(entrada.haber);
+  const saldo = saldoNatural(naturaleza, debe, haber);
   return {
-    periodoId: periodoId || null,
-    movimientos,
-    totalDebit,
-    totalCredit,
-    vacio: movimientos.length === 0
+    cuentaId: cuenta?.id ?? null,
+    codigo: cuenta?.codigo ?? '',
+    nombre: cuenta?.nombre ?? '',
+    tipo: cuenta?.tipo ?? '',
+    naturaleza,
+    debe,
+    haber,
+    debeCentavos: debe,
+    haberCentavos: haber,
+    saldo,
+    saldoCentavos: saldo,
+    saldoDeudor: saldoDeudor(saldo, naturaleza),
+    saldoAcreedor: saldoAcreedor(saldo, naturaleza)
   };
 }
 
-export function calcularSaldosCuentas(arg1 = null, arg2 = null, fechaLimite = null, cuentasBase = null) {
-  if (Array.isArray(arg1)) {
-    const cuentas = ordenarCuentas(arg1);
-    const listaAsientos = Array.isArray(arg2) ? arg2 : loadAsientos();
-    const limite = fechaLimite ? texto(fechaLimite).slice(0, 10) : '';
-    const aprobados = listaAsientos.filter((a) => a.status === 'aprobado' && (!limite || texto(a.date) <= limite));
-    const lineas = lineasDeAsientos(aprobados);
-    const base = new Map();
-    if (Array.isArray(cuentasBase)) {
-      for (const cuenta of cuentasBase) base.set(cuenta.id ?? cuenta.cuentaId, cuenta);
-    } else if (cuentasBase && typeof cuentasBase === 'object') {
-      for (const [id, valor] of Object.entries(cuentasBase)) {
-        base.set(id, typeof valor === 'number' ? { saldo: valor } : valor);
-      }
+function totalesIngresosGastos(cuentas, asientos) {
+  const tipos = mapaCuentas(cuentas);
+  const ingresos = [];
+  const gastos = [];
+  for (const asiento of arreglo(asientos).filter(esAprobado)) {
+    for (const linea of arreglo(asiento?.lineas)) {
+      const debe = centavosDeLinea(linea, 'debe');
+      const haber = centavosDeLinea(linea, 'haber');
+      const tipo = tipos.get(linea?.cuentaId)?.tipo;
+      if (tipo === 'ingreso') ingresos.push(suma([haber, -debe]));
+      if (tipo === 'gasto') gastos.push(suma([debe, -haber]));
     }
-    const saldos = new Map(cuentas.map((c) => [c.id, num(base.get(c.id)?.saldo ?? base.get(c.id)?.saldoCentavos)]));
-    for (const linea of lineas) {
-      if (!saldos.has(linea.cuenta_id)) continue;
-    saldos.set(linea.cuenta_id, sumarCentavos([saldos.get(linea.cuenta_id), linea.debit, -linea.credit]));
-    }
-    return cuentas.map((cuenta) => ({ ...cuenta, saldo: saldos.get(cuenta.id) || 0 }));
   }
-
-  const periodoId = arg1;
-  const asientos = asientosAprobadosDelPeriodo(periodoId);
-  const lineas = lineasDeAsientos(asientos);
-  const cuentas = loadCuentas();
-  const saldos = new Map(cuentas.map((c) => [c.id, 0]));
-  for (const linea of lineas) {
-    if (!saldos.has(linea.cuenta_id)) continue;
-    saldos.set(linea.cuenta_id, sumarCentavos([saldos.get(linea.cuenta_id), linea.debit, -linea.credit]));
-  }
-  return cuentas
-    .map((cuenta) => ({ ...cuenta, saldo: saldos.get(cuenta.id) || 0 }))
-    .sort((a, b) => texto(a.code).localeCompare(texto(b.code), 'es', { numeric: true }));
+  return { ingresos: suma(ingresos), gastos: suma(gastos) };
 }
 
-export function calcularGastosPorCuenta(periodoId = null, opciones = {}) {
-  const cuentas = ordenarCuentas(opciones.cuentas ?? loadCuentas());
-  const listaAsientos = Array.isArray(opciones.asientos) ? opciones.asientos : loadAsientos();
-  const periodo = resolverPeriodo(periodoId);
-  const aprobados = listaAsientos.filter(
-    (asiento) => asiento.status === 'aprobado' && asientoEnPeriodo(asiento, periodo)
-  );
-  const lineas = lineasDeAsientos(aprobados, opciones.lineas ?? null);
-  const cuentasPorId = new Map(cuentas.map((cuenta) => [cuenta.id ?? cuenta.cuentaId, cuenta]));
-  const porCuenta = new Map();
-
-  for (const linea of lineas) {
-    const cuenta = cuentasPorId.get(linea.cuenta_id);
-    if (cuenta?.type !== 'gasto') continue;
-    const gasto = sumarCentavos([linea.debit, -linea.credit]);
-    if (gasto <= 0) continue;
-    const id = cuenta.id ?? cuenta.cuentaId;
-    porCuenta.set(id, sumarCentavos([porCuenta.get(id) || 0, gasto]));
+export function asientosAprobadosDelPeriodo(periodoId, asientos) {
+  let periodo = periodoId;
+  let lista = asientos;
+  if (Array.isArray(periodoId)) {
+    periodo = asientos;
+    lista = periodoId;
   }
+  return arreglo(lista).filter((asiento) => esAprobado(asiento) && asientoEnPeriodo(asiento, periodo));
+}
 
-  const filas = [...porCuenta.entries()].map(([id, gastoCentavos]) => {
-    const cuenta = cuentasPorId.get(id);
-    return {
-      cuentaId: id,
-      codigo: texto(cuenta.code ?? cuenta.codigo),
-      nombre: texto(cuenta.name ?? cuenta.nombre),
-      gastoCentavos
-    };
-  });
-  const total = sumarCentavos(filas.map((fila) => fila.gastoCentavos));
+export function calcularSaldosCuentas(cuentas, asientos, pagos = [], fechaLimite = null) {
+  let limite = fechaLimite;
+  if (typeof pagos === 'string' || typeof pagos === 'number') {
+    limite = pagos;
+  } else if (typeof pagos === 'object' && pagos !== null && !Array.isArray(pagos)) {
+    limite = pagos.fechaLimite ?? pagos.fecha ?? null;
+  }
+  if (typeof limite !== 'string' || !validarFechaISO(limite)) {
+    return [...movimientosPorCuenta(cuentas, asientos).values()].map(filaSaldo);
+  }
+  const filtrados = arreglo(asientos).filter((asiento) => (
+    validarFechaISO(asiento?.fecha) && compararFechas(asiento.fecha, limite) <= 0
+  ));
+  return [...movimientosPorCuenta(cuentas, filtrados).values()].map(filaSaldo);
+}
 
-  return filas
-    .sort((a, b) => {
-      const porGasto = b.gastoCentavos - a.gastoCentavos;
-      if (porGasto !== 0) return porGasto;
-      const porCodigo = a.codigo.localeCompare(b.codigo, 'es', { numeric: true });
-      return porCodigo !== 0 ? porCodigo : a.cuentaId.localeCompare(b.cuentaId);
+export function calcularGastosPorCuenta(cuentas, asientos) {
+  const tipos = mapaCuentas(cuentas);
+  const montos = new Map();
+  for (const asiento of arreglo(asientos).filter(esAprobado)) {
+    for (const linea of arreglo(asiento?.lineas)) {
+      if (tipos.get(linea?.cuentaId)?.tipo !== 'gasto') continue;
+      const monto = suma([centavosDeLinea(linea, 'debe'), -centavosDeLinea(linea, 'haber')]);
+      montos.set(linea.cuentaId, suma([montos.get(linea.cuentaId) ?? 0, monto]));
+    }
+  }
+  const total = suma([...montos.values()]);
+  return [...montos.entries()]
+    .filter(([, monto]) => monto > 0)
+    .map(([cuentaId, gastoCentavos]) => {
+      const cuenta = tipos.get(cuentaId);
+      return {
+        cuentaId,
+        codigo: cuenta?.codigo ?? '',
+        nombre: cuenta?.nombre ?? '',
+        gastoCentavos,
+        montoCentavos: gastoCentavos,
+        porcentaje: total === 0 ? 0 : Math.round((gastoCentavos * 10000) / total) / 100
+      };
     })
-    .map((fila) => ({
-      ...fila,
-      porcentaje: total === 0 ? 0 : Math.round((fila.gastoCentavos / total) * 1000) / 10
-    }));
+    .sort((a, b) => b.gastoCentavos - a.gastoCentavos || compararFechas(a.codigo, b.codigo));
 }
 
-function sumarPorCuenta(lineas) {
-  const mapa = new Map();
-  for (const linea of lineas) {
-    if (!linea.cuenta_id) continue;
-    const actual = mapa.get(linea.cuenta_id) || { debitos: 0, creditos: 0 };
-    actual.debitos = sumarCentavos([actual.debitos, linea.debit]);
-    actual.creditos = sumarCentavos([actual.creditos, linea.credit]);
-    mapa.set(linea.cuenta_id, actual);
-  }
-  return mapa;
-}
-
-function contextoReporte(periodo, cuentas = null, asientos = null, lineas = null) {
-  const periodoResuelto = resolverPeriodo(periodo);
-  const listaCuentas = ordenarCuentas(Array.isArray(cuentas) ? cuentas : loadCuentas());
-  const listaAsientos = Array.isArray(asientos) ? asientos : loadAsientos();
-  const aprobados = listaAsientos.filter((a) => a.status === 'aprobado');
-  const actuales = aprobados.filter((a) => asientoEnPeriodo(a, periodoResuelto));
-  const anteriores = aprobados.filter((a) => asientoAnterior(a, periodoResuelto));
-  const lineasActuales = lineasDeAsientos(actuales, lineas);
-  const lineasAnteriores = lineasDeAsientos(anteriores, lineas);
-  const movimientos = sumarPorCuenta(lineasActuales);
-  const initialization = sumarPorCuenta(lineasAnteriores);
-  const cuentasPorId = new Map(listaCuentas.map((c) => [c.id, c]));
-  const conMovimientoAnterior = new Set(lineasAnteriores.map((l) => l.cuenta_id));
-
-  const filas = listaCuentas.map((cuenta) => {
-    const anterior = initialization.get(cuenta.id) || { debitos: 0, creditos: 0 };
-    const movimiento = movimientos.get(cuenta.id) || { debitos: 0, creditos: 0 };
-    const saldoInicial = conMovimientoAnterior.has(cuenta.id)
-      ? sumarCentavos([anterior.debitos, -anterior.creditos])
-      : num(cuenta.saldoInicial ?? cuenta.saldoInicialCentavos);
-    const saldoFinal = sumarCentavos([saldoInicial, movimiento.debitos, -movimiento.creditos]);
+export function calcularResumen(periodos, cuentas, asientos, pagos) {
+  const puntos = arreglo(periodos).map((periodo) => {
+    const { ingresos, gastos } = totalesIngresosGastos(
+      cuentas,
+      asientosAprobadosDelPeriodo(periodo, asientos)
+    );
+    const resultado = suma([ingresos, -gastos]);
     return {
-      cuentaId: cuenta.id,
-      codigo: texto(cuenta.code ?? cuenta.codigo),
-      nombre: texto(cuenta.name ?? cuenta.nombre),
-      tipo: texto(cuenta.type ?? cuenta.tipo),
-      saldoInicial,
-      debitos: movimiento.debitos,
-      creditos: movimiento.creditos,
-      saldoFinal
+      periodoId: typeof periodo === 'string' ? periodo : periodo?.id ?? null,
+      etiqueta: typeof periodo === 'string' ? periodo : periodo?.nombre ?? '',
+      ingresos,
+      gastos,
+      resultado,
+      ingresosCentavos: ingresos,
+      gastosCentavos: gastos,
+      resultadoCentavos: resultado
     };
-  }).filter((fila) => fila.saldoInicial !== 0 || fila.debitos !== 0 || fila.creditos !== 0 || fila.saldoFinal !== 0);
+  });
 
-  const totales = {
-    debitos: sumarCentavos(filas.map((fila) => fila.debitos)),
-    creditos: sumarCentavos(filas.map((fila) => fila.creditos))
-  };
-
-  return {
-    periodo: periodoResuelto,
-    etiqueta: etiquetaPeriodo(periodoResuelto),
-    periodoId: idPeriodo(periodoResuelto),
-    cuentas: listaCuentas,
-    cuentasPorId,
-    filas,
-    totales,
-    aprobados,
-    lineas
-  };
-}
-
-function cuentasInvalidas(ctx, filas) {
-  const vistas = new Set(filas.map((fila) => fila.cuentaId));
-  return ctx.cuentas.filter((cuenta) => vistas.has(cuenta.id) && !TIPOS_VALIDOS.has(texto(cuenta.type ?? cuenta.tipo)));
-}
-
-function erroresDeCuentasInvalidas(cuentas) {
-  return cuentas.map((cuenta) => `La cuenta ${texto(cuenta.code ?? cuenta.codigo ?? cuenta.id)} (${texto(cuenta.name ?? cuenta.nombre ?? 'sin nombre')}) no tiene un tipo válido.`);
-}
-
-export function validarBalanceCuadrado(debitos, creditos) {
-  return num(debitos) === num(creditos);
-}
-
-export function revisionBalanceCuadrado(debitos, creditos) {
-  const debe = num(debitos);
-  const haber = num(creditos);
-  return { valido: debe === haber, diferencia: sumarCentavos([debe, -haber]) };
-}
-
-export function libroMayor(periodo, cuentas = null, asientos = null, lineas = null) {
-  const ctx = contextoReporte(periodo, cuentas, asientos, lineas);
-  const errores = [];
-  if (!validarBalanceCuadrado(ctx.totales.debitos, ctx.totales.creditos)) {
-    errores.push('El libro mayor no cuadra: los débitos y créditos del periodo son diferentes.');
+  const totales = puntos.length > 0
+    ? {
+      ingresos: suma(puntos.map((punto) => punto.ingresos)),
+      gastos: suma(puntos.map((punto) => punto.gastos))
+    }
+    : totalesIngresosGastos(cuentas, asientos);
+  const resultado = suma([totales.ingresos, -totales.gastos]);
+  const pendientes = [];
+  const pagados = [];
+  for (const pago of arreglo(pagos)) {
+    if (pago?.estado === 'pendiente') pendientes.push(montoDePago(pago));
+    if (pago?.estado === 'pagado') pagados.push(montoDePago(pago));
   }
-  errores.push(...erroresDeCuentasInvalidas(cuentasInvalidas(ctx, ctx.filas)));
+  const cuentasPorCuenta = {};
+  for (const saldo of calcularSaldosCuentas(cuentas, asientos)) {
+    cuentasPorCuenta[saldo.cuentaId] = saldo.saldo;
+  }
   return {
-    periodo: ctx.etiqueta,
-    periodoId: ctx.periodoId,
-    cuentas: ctx.filas.map(({ cuentaId, codigo, nombre, saldoInicial, debitos, creditos, saldoFinal }) => ({
-      cuentaId, codigo, nombre, saldoInicial, debitos, creditos, saldoFinal
-    })),
-    totales: { ...ctx.totales },
-    valido: errores.length === 0,
-    errores,
-    advertencias: [...errores],
-    vacio: ctx.filas.length === 0
+    ingresos: totales.ingresos,
+    gastos: totales.gastos,
+    resultado,
+    pagosPendientes: suma(pendientes),
+    pagosPagados: suma(pagados),
+    cuentasPorCuenta,
+    puntos
   };
 }
 
-export function balanceComprobacion(periodo, cuentas = null, asientos = null, lineas = null) {
-  const ctx = contextoReporte(periodo, cuentas, asientos, lineas);
-  const saldos = ctx.filas.map((fila) => ({
-    cuentaId: fila.cuentaId,
-    codigo: fila.codigo,
-    nombre: fila.nombre,
-    saldoDeudor: fila.saldoFinal > 0 ? fila.saldoFinal : 0,
-    saldoAcreedor: fila.saldoFinal < 0 ? -fila.saldoFinal : 0
-  })).filter((fila) => fila.saldoDeudor !== 0 || fila.saldoAcreedor !== 0);
-  const totalDeudor = sumarCentavos(saldos.map((fila) => fila.saldoDeudor));
-  const totalAcreedor = sumarCentavos(saldos.map((fila) => fila.saldoAcreedor));
-  const errores = [];
-  if (!validarBalanceCuadrado(totalDeudor, totalAcreedor)) {
-    errores.push('El balance de comprobación no cuadra: los totales deudores y acreedores son diferentes.');
-  }
-  errores.push(...erroresDeCuentasInvalidas(cuentasInvalidas(ctx, ctx.filas)));
+export function libroMayor(periodo, cuentas, asientos) {
+  const iniciales = movimientosPorCuenta(cuentas, asientosAntes(periodo, asientos));
+  const delPeriodo = movimientosPorCuenta(cuentas, asientosAprobadosDelPeriodo(periodo, asientos));
+  const filas = arreglo(cuentas).map((cuenta) => {
+    const inicial = filaSaldo(iniciales.get(cuenta?.id) ?? { cuenta, debe: [], haber: [] });
+    const movimiento = filaSaldo(delPeriodo.get(cuenta?.id) ?? { cuenta, debe: [], haber: [] });
+    const naturaleza = movimiento.naturaleza;
+    const inicialDebe = naturaleza === 'acreedora' ? 0 : inicial.saldo;
+    const inicialHaber = naturaleza === 'acreedora' ? inicial.saldo : 0;
+    return {
+      cuentaId: cuenta?.id ?? null,
+      codigo: cuenta?.codigo ?? '',
+      nombre: cuenta?.nombre ?? '',
+      naturaleza,
+      saldoInicial: inicial.saldo,
+      debitos: movimiento.debe,
+      creditos: movimiento.haber,
+      saldoFinal: saldoNatural(
+        naturaleza,
+        suma([inicialDebe, movimiento.debe]),
+        suma([inicialHaber, movimiento.haber])
+      )
+    };
+  });
+  const totalDebe = suma(filas.map((fila) => fila.debitos));
+  const totalHaber = suma(filas.map((fila) => fila.creditos));
+  const inicialDeudor = suma(filas.map((fila) => saldoDeudor(fila.saldoInicial, fila.naturaleza)));
+  const inicialAcreedor = suma(filas.map((fila) => saldoAcreedor(fila.saldoInicial, fila.naturaleza)));
+  const finalDeudor = suma(filas.map((fila) => saldoDeudor(fila.saldoFinal, fila.naturaleza)));
+  const finalAcreedor = suma(filas.map((fila) => saldoAcreedor(fila.saldoFinal, fila.naturaleza)));
+  const cuadrado = totalDebe === totalHaber
+    && inicialDeudor === inicialAcreedor
+    && finalDeudor === finalAcreedor;
   return {
-    periodo: ctx.etiqueta,
-    periodoId: ctx.periodoId,
-    saldos,
+    periodo,
+    cuentas: filas,
+    totales: {
+      debitos: totalDebe,
+      creditos: totalHaber,
+      debe: totalDebe,
+      haber: totalHaber,
+      saldoInicialDeudor: inicialDeudor,
+      saldoInicialAcreedor: inicialAcreedor,
+      saldoFinalDeudor: finalDeudor,
+      saldoFinalAcreedor: finalAcreedor
+    },
+    valido: cuadrado,
+    errores: cuadrado ? [] : ['El libro mayor no cuadra por partida doble.']
+  };
+}
+
+export function balanceComprobacion(periodo, cuentas, asientos) {
+  const saldos = calcularSaldosCuentas(cuentas, asientosHasta(periodo, asientos));
+  const filas = saldos
+    .filter((saldo) => saldo.saldo !== 0)
+    .map((saldo) => ({
+      cuentaId: saldo.cuentaId,
+      codigo: saldo.codigo,
+      nombre: saldo.nombre,
+      saldoDeudor: saldo.saldoDeudor,
+      saldoAcreedor: saldo.saldoAcreedor
+    }));
+  const totalDeudor = suma(filas.map((fila) => fila.saldoDeudor));
+  const totalAcreedor = suma(filas.map((fila) => fila.saldoAcreedor));
+  const valido = totalDeudor === totalAcreedor;
+  return {
+    periodo,
+    saldos: filas,
     totalDeudor,
     totalAcreedor,
-    valido: errores.length === 0,
-    errores,
-    advertencias: [...errores],
-    vacio: saldos.length === 0
+    totales: { deudor: totalDeudor, acreedor: totalAcreedor, diferencia: suma([totalDeudor, -totalAcreedor]) },
+    valido,
+    errores: valido ? [] : ['El balance de comprobación no cuadra.']
   };
 }
 
-export function estadoResultados(periodo, cuentas = null, asientos = null, lineas = null) {
-  const ctx = contextoReporte(periodo, cuentas, asientos, lineas);
-  const filas = ctx.filas.filter((fila) => fila.debitos !== 0 || fila.creditos !== 0);
-  const detalle = filas.map((fila) => ({
-    cuentaId: fila.cuentaId,
-    codigo: fila.codigo,
-    nombre: fila.nombre,
-    tipo: fila.tipo,
-    ingresos: fila.tipo === 'ingreso' ? sumarCentavos([fila.creditos, -fila.debitos]) : 0,
-    gastos: fila.tipo === 'gasto' ? sumarCentavos([fila.debitos, -fila.creditos]) : 0
-  }));
-  const ingresos = sumarCentavos(detalle.map((fila) => fila.ingresos));
-  const gastos = sumarCentavos(detalle.map((fila) => fila.gastos));
-  const errores = erroresDeCuentasInvalidas(cuentasInvalidas(ctx, filas));
+export function estadoResultados(periodo, cuentas, asientos) {
+  const tipos = mapaCuentas(cuentas);
+  const delPeriodo = asientosAprobadosDelPeriodo(periodo, asientos);
+  const { ingresos, gastos } = totalesIngresosGastos(cuentas, delPeriodo);
+  const detalle = [];
+  for (const asiento of delPeriodo) {
+    for (const linea of arreglo(asiento?.lineas)) {
+      const cuenta = tipos.get(linea?.cuentaId);
+      if (cuenta?.tipo !== 'ingreso' && cuenta?.tipo !== 'gasto') continue;
+      const debe = centavosDeLinea(linea, 'debe');
+      const haber = centavosDeLinea(linea, 'haber');
+      const monto = cuenta.tipo === 'ingreso' ? suma([haber, -debe]) : suma([debe, -haber]);
+      detalle.push({
+        asientoId: asiento.id ?? null,
+        numero: asiento.numero ?? '',
+        fecha: asiento.fecha ?? '',
+        cuentaId: cuenta.id ?? null,
+        codigo: cuenta.codigo ?? '',
+        nombre: cuenta.nombre ?? '',
+        tipo: cuenta.tipo,
+        debe,
+        haber,
+        montoCentavos: monto
+      });
+    }
+  }
+  const resultado = suma([ingresos, -gastos]);
   return {
-    periodo: ctx.etiqueta,
-    periodoId: ctx.periodoId,
+    periodo,
     ingresos,
     gastos,
-    resultado: sumarCentavos([ingresos, -gastos]),
+    resultado,
     detalle,
-    valido: errores.length === 0,
-    errores,
-    advertencias: [...errores],
-    vacio: detalle.length === 0
+    totales: { ingresos, gastos, resultado },
+    valido: true,
+    errores: []
   };
 }
 
-function resultadoAcumulado(ctx) {
-  const fin = finPeriodo(ctx.periodo);
-  const asientosHasta = fin
-    ? ctx.aprobados.filter((asiento) => texto(asiento.date) <= fin)
-    : ctx.aprobados;
-  const lineas = lineasDeAsientos(asientosHasta, ctx.lineas);
-  const importes = [];
-  for (const linea of lineas) {
-    const cuenta = ctx.cuentasPorId.get(linea.cuenta_id);
-    if (!cuenta) continue;
-    const tipo = texto(cuenta.type ?? cuenta.tipo);
-    if (tipo === 'ingreso') importes.push(sumarCentavos([linea.credit, -linea.debit]));
-    if (tipo === 'gasto') importes.push(sumarCentavos([-linea.debit, linea.credit]));
-  }
-  return sumarCentavos(importes);
-}
-
-export function balanceGeneral(periodo, cuentas = null, asientos = null, lineas = null) {
-  const ctx = contextoReporte(periodo, cuentas, asientos, lineas);
-  const activos = sumarCentavos(ctx.filas
-    .filter((fila) => fila.tipo === 'activo')
-    .map((fila) => fila.saldoFinal));
-  const pasivos = sumarCentavos(ctx.filas
-    .filter((fila) => fila.tipo === 'pasivo')
-    .map((fila) => -fila.saldoFinal));
-  const patrimonioCuentas = sumarCentavos(ctx.filas
-    .filter((fila) => fila.tipo === 'patrimonio')
-    .map((fila) => -fila.saldoFinal));
-  const acumulado = resultadoAcumulado(ctx);
-  const patrimonio = sumarCentavos([patrimonioCuentas, acumulado]);
-  const errores = erroresDeCuentasInvalidas(cuentasInvalidas(ctx, ctx.filas));
-  if (!validarBalanceCuadrado(activos, sumarCentavos([pasivos, patrimonio]))) {
-    errores.push('El balance general no cuadra: los activos son diferentes a pasivos más patrimonio.');
-  }
+export function balanceGeneral(periodo, cuentas, asientos) {
+  const saldos = calcularSaldosCuentas(cuentas, asientosHasta(periodo, asientos));
+  const activos = suma(saldos.filter((saldo) => saldo.tipo === 'activo').map((saldo) => saldo.saldo));
+  const pasivos = suma(saldos.filter((saldo) => saldo.tipo === 'pasivo').map((saldo) => saldo.saldo));
+  const patrimonio = suma(saldos.filter((saldo) => saldo.tipo === 'patrimonio').map((saldo) => saldo.saldo));
+  const { ingresos, gastos } = totalesIngresosGastos(cuentas, asientosHasta(periodo, asientos));
+  const resultadoAcumulado = suma([ingresos, -gastos]);
+  const pasivoPatrimonio = suma([pasivos, patrimonio, resultadoAcumulado]);
+  const diferencia = suma([activos, -pasivoPatrimonio]);
+  const valido = diferencia === 0;
   return {
-    periodo: ctx.etiqueta,
-    periodoId: ctx.periodoId,
+    periodo,
     activos,
     pasivos,
     patrimonio,
-    resultadoAcumulado: acumulado,
-    valido: errores.length === 0,
-    errores,
-    advertencias: [...errores],
-    vacio: ctx.filas.length === 0
+    resultadoAcumulado,
+    pasivoPatrimonio,
+    diferencia,
+    totales: { activos, pasivos, patrimonio, resultadoAcumulado, pasivoPatrimonio, diferencia },
+    valido,
+    errores: valido ? [] : ['El balance general no cuadra.']
   };
 }
 
-export const generarLibroMayor = libroMayor;
-export const generarBalanceComprobacion = balanceComprobacion;
-export const generarEstadoResultados = estadoResultados;
-export const generarBalanceGeneral = balanceGeneral;
-
-export function obtenerReportesFinancieros(periodoId = null, opciones = {}) {
-  const periodo = resolverPeriodo(periodoId);
-  const cuentas = Array.isArray(opciones.cuentas) ? opciones.cuentas : loadCuentas();
-  const asientos = Array.isArray(opciones.asientos) ? opciones.asientos : loadAsientos();
-  const lineas = Array.isArray(opciones.lineas) ? opciones.lineas : null;
-  const identificador = idPeriodo(periodo);
-  const movimientos = opciones.resultado || obtenerMovimientos(identificador);
-  const estados = {
-    libroMayor: libroMayor(periodo, cuentas, asientos, lineas),
-    balanceComprobacion: balanceComprobacion(periodo, cuentas, asientos, lineas),
-    estadoResultados: estadoResultados(periodo, cuentas, asientos, lineas),
-    balanceGeneral: balanceGeneral(periodo, cuentas, asientos, lineas)
-  };
-  return {
-    periodo: etiquetaPeriodo(periodo),
-    periodoId: identificador,
-    movimientos,
-    estados,
-    ...estados
-  };
-}
-
-export const construirReportesDelPeriodo = obtenerReportesFinancieros;
-
-export function movimientosDeCuenta(cuentaId, periodoId = null) {
-  return obtenerMovimientos(periodoId).movimientos.filter((m) => m.cuenta_id === cuentaId);
-}
-
-export function periodosDisponibles() {
-  return [...loadPeriodos()].sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
-}
-
-export function obtenerSeriesDashboard(periodos = periodosDisponibles(), periodoId = null) {
-  const ingresosGastos = periodos.map((periodo) => {
-    const resumen = calcularResumen(periodo.id);
-    return {
-      periodoId: periodo.id,
-      periodo: periodo.name,
-      ingresosCentavos: resumen.ingresos,
-      gastosCentavos: resumen.gastos
-    };
-  });
-  const resultado = ingresosGastos.map((punto) => ({
-    periodoId: punto.periodoId,
-    periodo: punto.periodo,
-    resultadoCentavos: sumarCentavos([punto.ingresosCentavos, -punto.gastosCentavos])
-  }));
-  const distribucion = calcularGastosPorCuenta(periodoId);
-  return {
-    ingresosGastos,
-    resultado,
-    distribucion,
-    vacio: ingresosGastos.every((punto) => punto.ingresosCentavos === 0 && punto.gastosCentavos === 0)
-  };
+export function obtenerMovimientos(periodo, asientos, pagos = [], cuentas = []) {
+  let referencia = periodo;
+  let listaAsientos = asientos;
+  let listaPagos = pagos;
+  let listaCuentas = cuentas;
+  if (Array.isArray(periodo)) {
+    const original = { asientos, pagos, cuentas };
+    referencia = cuentas && !Array.isArray(cuentas) ? cuentas : null;
+    listaAsientos = periodo;
+    listaPagos = Array.isArray(original.asientos) ? original.asientos : [];
+    listaCuentas = Array.isArray(original.pagos) ? original.pagos : [];
+  }
+  const tipos = mapaCuentas(listaCuentas);
+  const filas = [];
+  for (const asiento of asientosAprobadosDelPeriodo(referencia, listaAsientos)) {
+    for (const linea of arreglo(asiento?.lineas)) {
+      const cuenta = tipos.get(linea?.cuentaId);
+      const debe = centavosDeLinea(linea, 'debe');
+      const haber = centavosDeLinea(linea, 'haber');
+      filas.push({
+        id: `${asiento.id ?? ''}-${linea?.id ?? ''}`,
+        origen: 'asiento',
+        movimientoId: asiento.id ?? null,
+        numero: asiento.numero ?? '',
+        fecha: asiento.fecha ?? '',
+        concepto: asiento.concepto ?? '',
+        cuentaId: linea?.cuentaId ?? null,
+        codigo: cuenta?.codigo ?? '',
+        cuenta: cuenta?.nombre ?? '',
+        debe,
+        haber,
+        debeCentavos: debe,
+        haberCentavos: haber,
+        montoCentavos: suma([debe, -haber]),
+        estado: asiento.estado
+      });
+    }
+  }
+  const { inicio, fin, id } = limitesPeriodo(referencia);
+  for (const pago of arreglo(listaPagos)) {
+    if (pago?.estado === 'anulado') continue;
+    const fecha = pago.fecha ?? '';
+    if (validarFechaISO(inicio) && validarFechaISO(fin) && fecha
+      && !asientoEnPeriodo({ fecha, periodoId: null }, referencia)) continue;
+    const cuenta = tipos.get(pago?.cuentaId);
+    filas.push({
+      id: pago.id ?? '',
+      origen: 'pago',
+      movimientoId: pago.id ?? null,
+      numero: pago.numero ?? '',
+      fecha,
+      concepto: pago.notas ?? pago.entidadNombre ?? '',
+      cuentaId: pago.cuentaId ?? null,
+      codigo: cuenta?.codigo ?? '',
+      cuenta: cuenta?.nombre ?? '',
+      debe: 0,
+      haber: 0,
+      debeCentavos: 0,
+      haberCentavos: 0,
+      montoCentavos: montoDePago(pago),
+      estado: pago.estado
+    });
+  }
+  return filas.sort((a, b) => compararFechas(a.fecha, b.fecha) || compararFechas(a.numero, b.numero));
 }

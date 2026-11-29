@@ -1,116 +1,157 @@
-import { loadCuentas, saveCuentas, loadLineas } from './almacenamiento.js';
-import { validarCuenta, saldoNormalPara, normalizarDescripcionCuenta } from './validaciones-cuentas.js';
+import { fechaHoyISO } from './fechas.js';
+import { validarCuenta } from './validaciones-cuentas.js';
 
-function generarId() {
-  return `cta-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+export { validarCuenta };
+
+function texto(valor) {
+  return String(valor ?? '').trim();
 }
 
-function ahora() {
-  return new Date().toISOString();
+function listaSegura(cuentas) {
+  return Array.isArray(cuentas) ? cuentas : [];
 }
 
-function recalcularHojas(cuentas) {
-  const padres = new Set(cuentas.map((c) => c.parent_id).filter(Boolean));
-  return cuentas.map((c) => ({ ...c, isLeaf: !padres.has(c.id) }));
+function objetoSeguro(datos) {
+  return datos !== null && typeof datos === 'object' ? datos : {};
 }
 
-export function listarCuentas() {
-  return [...loadCuentas()].sort((a, b) => String(a.code).localeCompare(String(b.code), 'es', { numeric: true }));
+function sinTildes(valor) {
+  return texto(valor).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
-export function obtenerCuenta(id) {
-  return loadCuentas().find((c) => c.id === id) || null;
+function coincide(valor, buscado) {
+  if (buscado === undefined || buscado === null || buscado === '') return true;
+  if (Array.isArray(buscado)) return buscado.some((elemento) => coincide(valor, elemento));
+  return sinTildes(valor).includes(sinTildes(buscado));
 }
 
-export function obtenerDetalleCuenta(id) {
-  const cuenta = obtenerCuenta(id);
-  if (!cuenta) return null;
-  const cuentas = loadCuentas();
-  const padre = cuentas.find((c) => c.id === cuenta.parent_id) || null;
-  return {
-    ...cuenta,
-    parentCode: padre ? padre.code : null,
-    parentName: padre ? padre.name : null
-  };
-}
-
-export function crearCuenta(payload = {}) {
-  const cuentas = loadCuentas();
-  const revision = validarCuenta(payload, { cuentas });
-  if (!revision.valido) throw new Error(Object.values(revision.errores)[0]);
-  const marca = ahora();
-  const cuenta = {
-    id: generarId(),
-    code: String(payload.code).trim(),
-    name: String(payload.name).trim(),
-    type: payload.type,
-    description: normalizarDescripcionCuenta(payload.description),
-    parent_id: payload.parent_id || null,
-    isLeaf: true,
-    entity_id: payload.entity_id || null,
-    normalBalance: saldoNormalPara(payload.type),
-    status: payload.status || 'activa',
-    createdAt: marca,
-    updatedAt: marca
-  };
-  saveCuentas(recalcularHojas([...cuentas, cuenta]));
-  return cuenta;
-}
-
-export function actualizarCuenta(id, cambios = {}) {
-  const cuentas = loadCuentas();
-  const indice = cuentas.findIndex((c) => c.id === id);
-  if (indice === -1) throw new Error('Cuenta contable no encontrada');
-  const actual = cuentas[indice];
-  const fusionada = { ...actual, ...cambios };
-  const revision = validarCuenta(fusionada, { cuentas, id });
-  if (!revision.valido) throw new Error(Object.values(revision.errores)[0]);
-  const actualizada = {
-    ...actual,
-    code: String(fusionada.code).trim(),
-    name: String(fusionada.name).trim(),
-    type: fusionada.type,
-    description: normalizarDescripcionCuenta(fusionada.description),
-    parent_id: fusionada.parent_id || null,
-    entity_id: fusionada.entity_id || null,
-    normalBalance: saldoNormalPara(fusionada.type),
-    status: fusionada.status || 'activa',
-    updatedAt: ahora()
-  };
-  const lista = [...cuentas];
-  lista[indice] = actualizada;
-  saveCuentas(recalcularHojas(lista));
-  return actualizada;
-}
-
-export function eliminarCuenta(id) {
-  const cuentas = loadCuentas();
-  const cuenta = cuentas.find((c) => c.id === id);
-  if (!cuenta) throw new Error('Cuenta contable no encontrada');
-  const tieneHijas = cuentas.some((c) => c.parent_id === id);
-  const tieneMovimientos = loadLineas().some((l) => l.cuenta_id === id);
-  if (tieneHijas || tieneMovimientos) {
-    const actualizada = actualizarCuenta(id, { status: 'inactiva' });
-    return { eliminada: false, inactivada: true, cuenta: actualizada };
+function generarId(codigo, cuentas) {
+  const raiz = `cta-${codigo.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}` || 'cta-cuenta';
+  let id = raiz;
+  let sufijo = 2;
+  while (cuentas.some((cuenta) => String(cuenta?.id ?? '') === id)) {
+    id = `${raiz}-${sufijo}`;
+    sufijo += 1;
   }
-  saveCuentas(recalcularHojas(cuentas.filter((c) => c.id !== id)));
-  return { eliminada: true, inactivada: false };
+  return id;
 }
 
-export function construirArbol(cuentas = listarCuentas()) {
-  const porId = new Map(cuentas.map((c) => [c.id, { ...c, children: [] }]));
-  const raices = [];
-  for (const cuenta of porId.values()) {
-    if (cuenta.parent_id && porId.has(cuenta.parent_id)) {
-      porId.get(cuenta.parent_id).children.push(cuenta);
-    } else {
-      raices.push(cuenta);
+function cantidadMovimientos(valor) {
+  if (Array.isArray(valor)) return valor.length;
+  if (typeof valor === 'number' && Number.isFinite(valor)) return valor;
+  if (typeof valor === 'boolean') return valor ? 1 : 0;
+  return 0;
+}
+
+function tieneMovimientos(cuenta) {
+  if (cuenta?.tieneMovimientos === true || cuenta?.conMovimientos === true) return true;
+  return [
+    cuenta?.movimientos,
+    cuenta?.lineas,
+    cuenta?.asientos,
+    cuenta?.cantidadMovimientos,
+    cuenta?.totalMovimientos
+  ].some((valor) => cantidadMovimientos(valor) > 0);
+}
+
+export function codigoExiste(codigo, cuentas, idExcluido = null) {
+  const buscado = texto(codigo);
+  if (buscado === '') return false;
+  const excluir = idExcluido !== null && idExcluido !== undefined && idExcluido !== '';
+  return listaSegura(cuentas).some((cuenta) => {
+    if (texto(cuenta?.codigo) !== buscado) return false;
+    return !(excluir && String(cuenta?.id ?? '') === String(idExcluido));
+  });
+}
+
+export function obtenerCuenta(id, cuentas) {
+  if (id === undefined || id === null || id === '') return null;
+  return listaSegura(cuentas).find((cuenta) => String(cuenta?.id ?? '') === String(id)) ?? null;
+}
+
+export function listarCuentas(cuentas, filtro = {}) {
+  const filtroSeguro = typeof filtro === 'string'
+    ? { texto: filtro }
+    : objetoSeguro(filtro);
+  const busqueda = sinTildes(filtroSeguro.texto ?? filtroSeguro.busqueda ?? '');
+
+  return listaSegura(cuentas).filter((cuenta) => {
+    if (busqueda !== '' && ![cuenta?.codigo, cuenta?.nombre, cuenta?.tipo]
+      .some((valor) => sinTildes(valor).includes(busqueda))) return false;
+    if (!coincide(cuenta?.codigo, filtroSeguro.codigo)) return false;
+    if (!coincide(cuenta?.nombre, filtroSeguro.nombre)) return false;
+    if (!coincide(cuenta?.tipo, filtroSeguro.tipo)) return false;
+    if (!coincide(cuenta?.naturaleza, filtroSeguro.naturaleza)) return false;
+    if (filtroSeguro.activa !== undefined && filtroSeguro.activa !== null) {
+      const esperada = typeof filtroSeguro.activa === 'string'
+        ? filtroSeguro.activa === 'true'
+        : Boolean(filtroSeguro.activa);
+      if ((cuenta?.activa !== false) !== esperada) return false;
     }
-  }
-  const ordenar = (lista) => {
-    lista.sort((a, b) => String(a.code).localeCompare(String(b.code), 'es', { numeric: true }));
-    lista.forEach((c) => ordenar(c.children));
+    return true;
+  });
+}
+
+export function crearCuenta(datos, cuentas, fechaActual = fechaHoyISO()) {
+  const lista = listaSegura(cuentas);
+  const entrada = objetoSeguro(datos);
+  const fecha = fechaHoyISO(fechaActual);
+  const propuesta = {
+    codigo: texto(entrada.codigo),
+    nombre: texto(entrada.nombre),
+    tipo: texto(entrada.tipo),
+    naturaleza: texto(entrada.naturaleza),
+    descripcion: texto(entrada.descripcion),
+    activa: entrada.activa !== false
   };
-  ordenar(raices);
-  return raices;
+  const validacion = validarCuenta(propuesta, lista);
+  if (!validacion.valido) return { cuenta: null, errores: validacion.errores };
+
+  return {
+    cuenta: {
+      id: generarId(propuesta.codigo, lista),
+      ...propuesta,
+      creadoEn: fecha,
+      actualizadoEn: fecha
+    },
+    errores: {}
+  };
+}
+
+export function actualizarCuenta(id, cambios, cuentas, fechaActual = fechaHoyISO()) {
+  const lista = listaSegura(cuentas);
+  const anterior = obtenerCuenta(id, lista);
+  if (!anterior) return { cuenta: null, errores: { global: 'No se encontró la cuenta.' } };
+
+  const entrada = objetoSeguro(cambios);
+  const fecha = fechaHoyISO(fechaActual);
+  const propuesta = {
+    ...anterior,
+    ...entrada,
+    id: anterior.id,
+    codigo: texto(entrada.codigo ?? anterior.codigo),
+    nombre: texto(entrada.nombre ?? anterior.nombre),
+    tipo: texto(entrada.tipo ?? anterior.tipo),
+    naturaleza: texto(entrada.naturaleza ?? anterior.naturaleza),
+    descripcion: texto(entrada.descripcion ?? anterior.descripcion),
+    activa: entrada.activa === undefined ? anterior.activa !== false : entrada.activa !== false,
+    creadoEn: anterior.creadoEn ?? '',
+    actualizadoEn: fecha
+  };
+  const validacion = validarCuenta(propuesta, lista);
+  if (!validacion.valido) return { cuenta: null, errores: validacion.errores };
+
+  return { cuenta: propuesta, errores: {} };
+}
+
+export function eliminarCuenta(id, cuentas) {
+  const cuenta = obtenerCuenta(id, listaSegura(cuentas));
+  if (!cuenta) return { eliminada: false, errores: { global: 'No se encontró la cuenta.' } };
+  if (tieneMovimientos(cuenta)) {
+    return {
+      eliminada: false,
+      errores: { global: 'No se puede eliminar una cuenta con movimientos.' }
+    };
+  }
+  return { eliminada: true, errores: {} };
 }

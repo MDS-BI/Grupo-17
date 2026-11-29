@@ -1,111 +1,87 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { esFechaValida, compararFechas, periodoContieneFecha, haySolapamiento, fechaHoyISO } from '../../../src/contabilidad/fechas.js';
+import { describe, it, expect } from 'vitest';
+import {
+  fechaHoyISO,
+  validarFechaISO,
+  esFechaValida,
+  compararFechas,
+  esFechaMenor,
+  esFechaMayor,
+  formatearFecha,
+  formatearFechaCorta,
+  meses,
+  periodoContieneFecha,
+  haySolapamiento
+} from '../../../src/contabilidad/fechas.js';
 
-afterEach(() => {
-  vi.useRealTimers();
+describe('fecha actual inyectable', () => {
+  it('devuelve la fecha ISO de la fecha entregada', () => {
+    expect(fechaHoyISO(new Date('2026-11-23T12:34:56.000Z'))).toBe('2026-11-23');
+    expect(fechaHoyISO('2026-10-01')).toBe('2026-10-01');
+  });
+
+  it('devuelve cadena vacía para fechas no válidas', () => {
+    expect(fechaHoyISO('2026-13-01')).toBe('');
+    expect(fechaHoyISO(new Date('no es fecha'))).toBe('');
+    expect(fechaHoyISO(null)).toBe('');
+  });
 });
 
-describe('esFechaValida', () => {
-  it('acepta fechas ISO válidas, bisiestos y límites de mes', () => {
-    expect(esFechaValida('2024-02-29')).toBe(true);
-    expect(esFechaValida('2023-02-28')).toBe(true);
-    expect(esFechaValida('2026-01-01')).toBe(true);
+describe('validación ISO', () => {
+  it('acepta fechas reales y bisiestos', () => {
+    expect(validarFechaISO('2024-02-29')).toBe(true);
+    expect(validarFechaISO('2026-01-01')).toBe(true);
+    expect(validarFechaISO('2026-12-31')).toBe(true);
     expect(esFechaValida('2026-12-31')).toBe(true);
   });
 
-  it('rechaza fechas inexistentes', () => {
-    expect(esFechaValida('2023-02-29')).toBe(false);
-    expect(esFechaValida('2026-04-31')).toBe(false);
-    expect(esFechaValida('2026-13-01')).toBe(false);
-    expect(esFechaValida('2026-00-10')).toBe(false);
-    expect(esFechaValida('2026-10-00')).toBe(false);
-  });
-
-  it('rechaza formatos y tipos inválidos', () => {
-    expect(esFechaValida('')).toBe(false);
-    expect(esFechaValida(null)).toBe(false);
-    expect(esFechaValida(undefined)).toBe(false);
-    expect(esFechaValida(20261231)).toBe(false);
-    expect(esFechaValida('2026-1-01')).toBe(false);
-    expect(esFechaValida('2026-12-01T00:00:00Z')).toBe(false);
+  it('rechaza fechas inexistentes y formatos distintos', () => {
+    for (const valor of ['2023-02-29', '2026-04-31', '2026-13-01', '2026-00-10', '2026-10-00', '2026-1-01', '2026-12-01T00:00:00Z', '', null, 20261231]) {
+      expect(validarFechaISO(valor)).toBe(false);
+      expect(esFechaValida(valor)).toBe(false);
+    }
   });
 });
 
-describe('compararFechas', () => {
-  it('ordena fechas ISO en ambos sentidos', () => {
+describe('comparación de fechas', () => {
+  it('ordena cronológicamente en ambos sentidos', () => {
     expect(compararFechas('2026-12-31', '2027-01-01')).toBe(-1);
     expect(compararFechas('2026-12-31', '2026-12-31')).toBe(0);
     expect(compararFechas('2027-01-01', '2026-12-31')).toBe(1);
-  });
-
-  it('devuelve 0 para la misma referencia', () => {
-    const fecha = { startDate: '2026-12-01' };
-    expect(compararFechas(fecha, fecha)).toBe(0);
+    expect(esFechaMenor('2026-10-01', '2026-10-02')).toBe(true);
+    expect(esFechaMenor('2026-10-02', '2026-10-01')).toBe(false);
+    expect(esFechaMayor('2026-10-02', '2026-10-01')).toBe(true);
+    expect(esFechaMayor('2026-10-01', '2026-10-02')).toBe(false);
   });
 });
 
-describe('periodoContieneFecha', () => {
-  const periodo = { startDate: '2026-12-01', endDate: '2026-12-31' };
-
-  it('incluye las fechas límite y las interiores', () => {
-    expect(periodoContieneFecha(periodo, '2026-12-01')).toBe(true);
-    expect(periodoContieneFecha(periodo, '2026-12-15')).toBe(true);
-    expect(periodoContieneFecha(periodo, '2026-12-31')).toBe(true);
+describe('formateo de fechas', () => {
+  it('muestra la fecha completa y la corta en español', () => {
+    expect(formatearFecha('2026-10-01')).toBe('01-10-2026');
+    expect(formatearFechaCorta('2026-10-01')).toBe('01 oct');
+    expect(formatearFecha('2026-13-01')).toBe('');
+    expect(formatearFechaCorta('')).toBe('');
   });
 
-  it('excluye fechas anteriores y posteriores', () => {
-    expect(periodoContieneFecha(periodo, '2026-11-30')).toBe(false);
-    expect(periodoContieneFecha(periodo, '2027-01-01')).toBe(false);
+  it('expone los doce meses en español', () => {
+    expect(meses).toHaveLength(12);
+    expect(meses[0]).toBe('enero');
+    expect(meses[9]).toBe('octubre');
+    expect(meses[11]).toBe('diciembre');
   });
+});
 
-  it('incluye límites en periodos que cruzan el fin de año', () => {
-    const cruceAnio = { startDate: '2026-12-31', endDate: '2027-01-01' };
-    expect(periodoContieneFecha(cruceAnio, '2026-12-31')).toBe(true);
-    expect(periodoContieneFecha(cruceAnio, '2027-01-01')).toBe(true);
-    expect(periodoContieneFecha(cruceAnio, '2027-01-02')).toBe(false);
-  });
+describe('periodos', () => {
+  const periodo = { fechaInicio: '2026-10-01', fechaFin: '2026-10-31' };
 
-  it('rechaza periodos nulos o fechas inválidas', () => {
-    expect(periodoContieneFecha(null, '2026-12-15')).toBe(false);
+  it('incluye los límites y rechaza fechas fuera del periodo', () => {
+    expect(periodoContieneFecha(periodo, '2026-10-01')).toBe(true);
+    expect(periodoContieneFecha(periodo, '2026-10-31')).toBe(true);
+    expect(periodoContieneFecha(periodo, '2026-11-01')).toBe(false);
     expect(periodoContieneFecha(periodo, '2026-13-01')).toBe(false);
-    expect(periodoContieneFecha(periodo, '')).toBe(false);
-  });
-});
-
-describe('haySolapamiento', () => {
-  const periodo = { startDate: '2026-12-01', endDate: '2026-12-31' };
-
-  it('detecta solapamientos idénticos, parciales, por límite y por contención', () => {
-    expect(haySolapamiento(periodo, { startDate: '2026-12-01', endDate: '2026-12-31' })).toBe(true);
-    expect(haySolapamiento(periodo, { startDate: '2026-12-15', endDate: '2027-01-15' })).toBe(true);
-    expect(haySolapamiento(periodo, { startDate: '2026-11-15', endDate: '2026-12-01' })).toBe(true);
-    expect(haySolapamiento(periodo, { startDate: '2026-11-01', endDate: '2027-01-31' })).toBe(true);
   });
 
-  it('no considera solapados los periodos adyacentes', () => {
-    const siguiente = { startDate: '2027-01-01', endDate: '2027-01-31' };
-    const anterior = { startDate: '2026-11-01', endDate: '2026-11-30' };
-
-    expect(haySolapamiento(periodo, siguiente)).toBe(false);
-    expect(haySolapamiento(siguiente, periodo)).toBe(false);
-    expect(haySolapamiento(periodo, anterior)).toBe(false);
-    expect(haySolapamiento(anterior, periodo)).toBe(false);
-  });
-
-  it('devuelve false si falta algun periodo', () => {
-    expect(haySolapamiento(null, periodo)).toBe(false);
-    expect(haySolapamiento(periodo, null)).toBe(false);
-    expect(haySolapamiento(null, null)).toBe(false);
-  });
-});
-
-describe('fechaHoyISO', () => {
-  it('devuelve la fecha actual en formato AAAA-MM-DD', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-23T12:34:56.000Z'));
-
-    const hoy = fechaHoyISO();
-    expect(hoy).toBe('2026-11-23');
-    expect(esFechaValida(hoy)).toBe(true);
+  it('detecta solapamientos pero no periodos adyacentes', () => {
+    expect(haySolapamiento(periodo, { fechaInicio: '2026-10-31', fechaFin: '2026-11-30' })).toBe(true);
+    expect(haySolapamiento(periodo, { fechaInicio: '2026-11-01', fechaFin: '2026-11-30' })).toBe(false);
   });
 });

@@ -1,132 +1,104 @@
-﻿import { listarUsuarios, buscarUsuarioPorRUT } from './usuarios.js';
-import { obtenerRol } from './roles.js';
-import { validarCredenciales, normalizarRUT } from './validaciones-acceso.js';
-import { loadSesion, saveSesion, loadUsuarios } from './almacenamiento.js';
-import { eliminarValor } from '../storage.js';
-import { permisosEfectivos } from './permisos.js';
+import { cargarColeccion, leerSesion, guardarSesion, borrarSesion } from './almacenamiento.js';
+import { fechaHoyISO } from './fechas.js';
+import { crearUsuarios, normalizarRUT } from './usuarios.js';
+import { crearRoles, PANEL_POR_ROL } from './roles.js';
+import { validarCredenciales, mensajesAcceso } from './validaciones-acceso.js';
+import {
+  obtenerPermiso,
+  obtenerPermisos as permisosDeSesion,
+  puedeAcceder as accesoPermiso,
+  puedeEjecutar as ejecutarPermiso
+} from './permisos.js';
 
-export const SESION_ACTIVA_KEY = 'erp_contabilidad:sesion';
-export const SESION_USUARIO_KEY = SESION_ACTIVA_KEY;
-
-const PANTALLA_POR_ROL = {
-  administrador: 'dashboard',
-  contador: 'dashboard',
-  tesorero: 'pagos',
-  auditor: 'reportes'
-};
-
-const PANEL_POR_ROL = {
-  administrador: 'integral',
-  contador: 'contable',
-  tesorero: 'tesoreria',
-  auditor: 'auditoria'
-};
-
-function pantallaInicial(rolId) {
-  return PANTALLA_POR_ROL[rolId] || 'dashboard';
+function usuariosDisponibles() {
+  const usuarios = cargarColeccion('usuarios', crearUsuarios());
+  return Array.isArray(usuarios) && usuarios.length > 0 ? usuarios : crearUsuarios();
 }
 
-function normalizarSesion(sesion) {
-  if (!sesion || typeof sesion !== 'object') return null;
-  if (!sesion.usuarioId || !sesion.rolId) return null;
-  return sesion;
+function rolesDisponibles() {
+  const roles = cargarColeccion('roles', crearRoles());
+  return Array.isArray(roles) && roles.length > 0 ? roles : crearRoles();
 }
 
-export function cargarSesionActiva() {
-  return normalizarSesion(loadSesion());
-}
-
-export function obtenerSesionActiva() {
-  return cargarSesionActiva();
-}
-
-export function esSesionValida(sesion = obtenerSesionActiva()) {
-  const actual = normalizarSesion(sesion);
-  if (!actual) return false;
-  const rol = obtenerRol(actual.rolId);
-  if (!rol) return false;
-  const usuarios = loadUsuarios();
-  if (usuarios.length === 0) return true;
-  const usuario = usuarios.find((item) => item.id === actual.usuarioId || normalizarRUT(item.rut) === normalizarRUT(actual.usuarioId));
-  if (!usuario) return true;
-  return usuario.activo !== false;
-}
-
-export function requiereConfiguracionInicial() {
-  return loadUsuarios().length === 0;
-}
-
-export function iniciarSesion(usuarioId, pin) {
-  const validacion = validarCredenciales(usuarioId, pin);
-  if (!validacion.valido) {
-    const mensaje = validacion.errores.rut || validacion.errores.contrasena || validacion.errores['contraseña'] || 'RUT o contraseña incorrectos';
-    return { exito: false, ok: false, mensaje, error: mensaje, errores: validacion.errores };
+function marcaInicial(fechaActual) {
+  const texto = String(fechaActual ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(texto)) {
+    const fecha = new Date(texto);
+    if (!Number.isNaN(fecha.getTime())) return fecha.toISOString();
   }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) return `${texto}T00:00:00.000Z`;
+  return `${fechaHoyISO()}T00:00:00.000Z`;
+}
 
-  const rut = normalizarRUT(usuarioId);
-  const usuarios = listarUsuarios();
-  const usuario = usuarios.find((item) => normalizarRUT(item.rut) === rut || item.id === usuarioId) || buscarUsuarioPorRUT(usuarioId);
-  if (!usuario) {
-    return { exito: false, ok: false, mensaje: 'RUT o contraseña incorrectos', error: 'RUT o contraseña incorrectos' };
+export function crearSesion(usuario, rol, id = 'ses-1', fechaActual = fechaHoyISO()) {
+  const permisos = Array.isArray(rol?.permisos)
+    ? rol.permisos.map((permiso) => ({ ...permiso, acciones: Array.isArray(permiso?.acciones) ? [...permiso.acciones] : [] }))
+    : [];
+  return {
+    id: String(id ?? 'ses-1'),
+    usuarioRut: usuario?.rut ?? '',
+    usuarioNombre: usuario?.nombre ?? '',
+    rolId: rol?.id ?? '',
+    permisos,
+    panelInicio: rol?.panelInicio ?? PANEL_POR_ROL[rol?.id] ?? '',
+    estado: 'autenticada',
+    iniciadaEn: marcaInicial(fechaActual)
+  };
+}
+
+export function iniciarSesion(rut, contraseña, fechaActual = fechaHoyISO()) {
+  const validacion = validarCredenciales(rut, contraseña);
+  if (!validacion.valido) return { error: validacion.mensaje, errores: validacion.errores };
+
+  const normalizado = validacion.rutNormalizado ?? normalizarRUT(rut);
+  const textoContraseña = String(contraseña ?? '');
+  const usuario = usuariosDisponibles().find((entrada) => (
+    normalizarRUT(entrada?.rutNormalizado ?? entrada?.rut) === normalizado
+  ));
+  if (!usuario || String(usuario.contraseña ?? '') !== textoContraseña) {
+    return { error: mensajesAcceso.credencialesInvalidas, errores: {} };
   }
   if (usuario.activo === false) {
-    return { exito: false, ok: false, mensaje: 'Usuario inactivo. Contacta al administrador.', error: 'Usuario inactivo. Contacta al administrador.' };
+    return { error: mensajesAcceso.usuarioInactivo, errores: {} };
   }
 
-  const contrasenaEsperada = String(usuario.contrasena || usuario['contraseña'] || usuario.contraseña || usuario.pin || usuario.password || '');
-  if (String(pin) !== contrasenaEsperada) {
-    return { exito: false, ok: false, mensaje: 'RUT o contraseña incorrectos', error: 'RUT o contraseña incorrectos' };
-  }
-
-  const rol = obtenerRol(usuario.rolId || usuario.rol_id);
+  const rolId = usuario.rol_id ?? usuario.rolId;
+  const rol = rolesDisponibles().find((entrada) => entrada?.id === rolId);
   if (!rol) {
-    return { exito: false, ok: false, mensaje: 'El usuario no tiene un rol válido asignado.', error: 'El usuario no tiene un rol válido asignado.' };
+    return { error: mensajesAcceso.rolInvalido, errores: {} };
   }
 
-  const permisos = permisosEfectivos({ rolId: rol.id });
-  const sesion = {
-    usuarioId: usuario.rut || usuario.id,
-    usuarioRut: usuario.rut || null,
-    usuarioNombre: usuario.nombre || null,
-    nombreUsuario: usuario.nombre,
-    rolId: rol.id,
-    rolNombre: rol.nombre,
-    nombreRol: rol.nombre,
-    pantallaActiva: pantallaInicial(rol.id),
-    fechaInicio: new Date().toISOString(),
-    estado: 'autenticada',
-    permisos
-  };
-  saveSesion(sesion);
-  return { exito: true, ok: true, sesion, permisos };
+  const sesion = crearSesion(usuario, rol, 'ses-1', fechaActual);
+  guardarSesion(sesion);
+  return { sesion };
 }
 
 export function cerrarSesion() {
-  saveSesion(null);
-  eliminarValor('erp_contabilidad_sesion_activa');
-  return { exito: true, ok: true };
+  borrarSesion();
+  return true;
 }
 
-export function actualizarPantallaActiva(pantalla) {
+export function obtenerSesionActiva() {
+  const sesion = leerSesion();
+  if (!sesion || typeof sesion !== 'object') return null;
+  if (sesion.estado && sesion.estado !== 'autenticada') return null;
+  return sesion;
+}
+
+export function obtenerPanelInicio() {
+  return obtenerSesionActiva()?.panelInicio ?? '';
+}
+
+export function obtenerPermisos(seccion) {
   const sesion = obtenerSesionActiva();
-  if (!sesion) return { exito: false, ok: false, mensaje: 'No hay una sesión activa.' };
-  const siguiente = { ...sesion, pantallaActiva: String(pantalla || 'dashboard') };
-  saveSesion(siguiente);
-  return { exito: true, ok: true, sesion: siguiente };
+  if (seccion === undefined || seccion === null) return permisosDeSesion(sesion);
+  return obtenerPermiso(seccion, sesion);
 }
 
-export function obtenerPanelInicio(sesion = obtenerSesionActiva()) {
-  const rolId = sesion?.rolId || sesion?.rol_id;
-  return PANEL_POR_ROL[rolId] || 'dashboard';
+export function puedeAcceder(seccion) {
+  return accesoPermiso(seccion, obtenerSesionActiva());
 }
 
-export function restaurarSesionActiva() {
-  const sesion = obtenerSesionActiva();
-  if (!sesion) return { exito: false, ok: false, sesion: null };
-  if (!esSesionValida(sesion)) {
-    cerrarSesion();
-    return { exito: false, ok: false, sesion: null };
-  }
-  const permisos = permisosEfectivos(sesion);
-  return { exito: true, ok: true, sesion: { ...sesion, permisos }, permisos };
+export function puedeEjecutar(accion, seccion = null) {
+  return ejecutarPermiso(accion, obtenerSesionActiva(), seccion);
 }

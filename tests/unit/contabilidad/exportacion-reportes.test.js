@@ -1,141 +1,129 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { crearDatosSemilla } from '../../../src/contabilidad/semilla.js';
 import {
+  ETIQUETAS_REPORTES,
+  REPORTES_EXPORTABLES,
   construirModeloExportacion,
   exportarExcel,
   exportarPDF,
-  nombreArchivo,
-  serializarReporteCsv,
-  serializarReporteHtml,
-  serializarReportePdf,
-  serializarReporteXls,
-  validarModeloExportacion
+  nombreArchivo
 } from '../../../src/contabilidad/exportacion-reportes.js';
 
-function modeloBase() {
-  return construirModeloExportacion('libroMayor', '2026-10', {
-    cuentas: [{
-      codigo: '1010',
-      nombre: 'Cuenta, "Especial"',
-      saldoInicial: 10000,
-      debitos: 0,
-      creditos: 5000,
-      saldoFinal: 5000
-    }],
-    totales: { debitos: 0, creditos: 5000 },
-    valido: true,
-    advertencias: []
+const datos = crearDatosSemilla();
+const periodo = datos.periodos[1];
+
+describe('catálogo de reportes exportables', () => {
+  it('ofrece solo los cinco reportes y la etiqueta exacta de movimientos', () => {
+    expect(REPORTES_EXPORTABLES).toEqual([
+      'libroMayor',
+      'balanceComprobacion',
+      'estadoResultados',
+      'balanceGeneral',
+      'movimientos'
+    ]);
+    expect(ETIQUETAS_REPORTES.movimientos).toBe('Movimientos por Periodo');
   });
-}
+});
 
-function fabricarDescarga() {
-  const enlaces = [];
-  const documento = {
-    body: { appendChild: vi.fn() },
-    createElement() {
-      const enlace = { style: {}, click: vi.fn(), remove: vi.fn() };
-      enlaces.push(enlace);
-      return enlace;
-    }
-  };
-  const url = {
-    createObjectURL: vi.fn((blob) => `blob:${blob.type}`),
-    revokeObjectURL: vi.fn()
-  };
-  return { documento, URL: url, enlaces };
-}
+describe('modelo de exportación', () => {
+  it('construye el modelo de movimientos con columnas y cifras formateadas', () => {
+    const modelo = construirModeloExportacion(
+      'movimientos',
+      periodo,
+      datos,
+      '2026-10-01'
+    );
 
-describe('exportación de reportes', () => {
-  it('construye un modelo único con la empresa y el nombre de archivo contractuales', () => {
-    const modelo = modeloBase();
     expect(modelo.empresa).toBe('Comercial Los Andes SpA');
-    expect(modelo.reporte).toBe('libroMayor');
+    expect(modelo.reporte).toBe('movimientos');
     expect(modelo.periodo).toBe('2026-10');
+    expect(modelo.fechaGeneracion).toBe('2026-10-01');
+    expect(modelo.columnas).toEqual(['Fecha', 'Concepto', 'Cuenta', 'Débito', 'Crédito']);
+    expect(modelo.filas.length).toBeGreaterThan(0);
+    expect(modelo.filas.some((fila) => fila.includes('$700,00'))).toBe(true);
+    expect(modelo.totales.debitos).toBe(280000);
+    expect(modelo.totales.creditos).toBe(280000);
+    expect(modelo.vacio).toBe(false);
     expect(modelo.valido).toBe(true);
-    expect(nombreArchivo(modelo, 'pdf')).toBe('Comercial-Los-Andes-SpA_libroMayor_2026-10.pdf');
-    expect(nombreArchivo(modelo, 'xls')).toBe('Comercial-Los-Andes-SpA_libroMayor_2026-10.xls');
+    expect(modelo.advertencias).toEqual([]);
   });
 
-  it('serializa CSV con BOM y comillas dobles escapadas', () => {
-    const csv = serializarReporteCsv(modeloBase());
-    expect(csv.startsWith('\uFEFF')).toBe(true);
-    expect(csv).toContain('"Cuenta, ""Especial"""');
-    expect(csv).toContain('"Comercial Los Andes SpA"');
-  });
-
-  it('serializa XLS con tabla, SpreadsheetML y cifras en CLP', () => {
-    const xls = serializarReporteXls(modeloBase());
-    expect(xls).toContain('<Workbook');
-    expect(xls).toContain('<Table');
-    expect(xls).toContain('<table');
-    expect(xls).toContain('Comercial Los Andes SpA');
-    expect(xls).toContain('$50');
-  });
-
-  it('serializa HTML imprimible con window.print', () => {
-    const html = serializarReporteHtml(modeloBase());
-    expect(html).toContain('<table');
-    expect(html).toContain('window.print()');
-    expect(html).toContain('Comercial Los Andes SpA');
-  });
-
-  it('serializa un PDF mínimo con encabezado y totales', () => {
-    const pdf = serializarReportePdf(modeloBase());
-    expect(pdf.startsWith('%PDF-1.4')).toBe(true);
-    expect(pdf).toContain('Comercial Los Andes SpA');
-    expect(pdf).toContain('Totales');
-    expect(pdf).toContain('%%EOF');
-  });
-
-  it('deriva el resultado de exportación con centavos enteros', () => {
-    const modelo = construirModeloExportacion('estadoResultados', '2026-11', {
-      ingresos: 150000,
-      gastos: 200000,
-      valido: true
-    });
-    expect(modelo.totales.resultado).toBe(-50000);
-    expect(() => construirModeloExportacion('estadoResultados', '2026-11', {
-      ingresos: 0.1,
-      gastos: 0.2
-    })).toThrow(/centavos enteros/);
-  });
-
-  it('exporta un reporte vacío válido con el texto Sin movimientos', () => {
-    const modelo = construirModeloExportacion('estadoResultados', '2026-11', {
-      detalle: [],
-      ingresos: 0,
-      gastos: 0,
-      resultado: 0,
-      valido: true,
-      vacio: true
-    });
-    expect(modelo.vacio).toBe(true);
-    expect(modelo.valido).toBe(true);
-    expect(modelo.advertencias).toContain('Sin movimientos');
-    expect(serializarReporteCsv(modelo)).toContain('"Sin movimientos"');
-  });
-
-  it('bloquea la exportación cuando el reporte no es válido', () => {
-    const modelo = {
-      ...modeloBase(),
-      valido: false,
-      advertencias: ['El balance de comprobación no cuadra: los totales deudores y acreedores son diferentes.']
+  it('marca como vacío un periodo sin movimientos', () => {
+    const periodoVacio = {
+      id: 'per-2026-12',
+      nombre: '2026-12',
+      fechaInicio: '2026-12-01',
+      fechaFin: '2026-12-31'
     };
-    expect(validarModeloExportacion(modelo).ok).toBe(false);
-    expect(exportarPDF(modelo).ok).toBe(false);
+    const modelo = construirModeloExportacion('movimientos', periodoVacio, datos, '2026-12-01');
+    expect(modelo.vacio).toBe(true);
+    expect(modelo.filas).toEqual([]);
+    expect(modelo.totales.debitos).toBe(0);
+    expect(modelo.totales.creditos).toBe(0);
   });
 
-  it('descarga el XLS mediante Blob y libera la URL', () => {
-    const falsos = fabricarDescarga();
-    const resultado = exportarExcel(modeloBase(), {
-      documento: falsos.documento,
-      URL: falsos.URL,
-      revocarInmediatamente: true
-    });
-    expect(resultado.ok).toBe(true);
-    expect(resultado.nombre).toBe('Comercial-Los-Andes-SpA_libroMayor_2026-10.xls');
-    expect(falsos.URL.createObjectURL).toHaveBeenCalledOnce();
-    expect(falsos.URL.revokeObjectURL).toHaveBeenCalledWith(resultado.url);
-    expect(falsos.enlaces[0].download).toContain('.xls');
-    expect(falsos.enlaces[0].click).toHaveBeenCalledOnce();
+  it('conserva las advertencias de un reporte descuadrado', () => {
+    const asientos = [{
+      ...datos.asientos[0],
+      id: 'asi-descuadrado',
+      numero: 'DI-DES',
+      fecha: '2026-10-06',
+      periodoId: 'per-2026-10',
+      lineas: [{
+        cuentaId: 'cta-1010',
+        debeCentavos: 1000,
+        debe: 1000,
+        haberCentavos: 0,
+        haber: 0,
+        descripcion: 'Cargo sin contrapartida'
+      }]
+    }];
+    const modelo = construirModeloExportacion(
+      'libroMayor',
+      periodo,
+      { ...datos, asientos },
+      '2026-10-01'
+    );
+    expect(modelo.valido).toBe(false);
+    expect(modelo.advertencias.length).toBeGreaterThan(0);
+  });
+});
+
+describe('exportación simulada', () => {
+  const modelo = construirModeloExportacion('movimientos', periodo, datos, '2026-10-01');
+
+  it('devuelve un PDF sin descargar archivos', () => {
+    const resultado = exportarPDF(modelo);
+    expect(Object.keys(resultado)).toEqual(['nombre', 'contenido', 'tipo']);
+    expect(resultado.nombre).toBe('Comercial-Los-Andes-SpA_movimientos_2026-10.pdf');
+    expect(resultado.tipo).toContain('pdf');
+    expect(resultado.contenido).toContain('Movimientos por Periodo');
+    expect(resultado.contenido).toContain('Fecha | Concepto | Cuenta | Débito | Crédito');
+    expect(resultado.contenido).toContain('Comercial Los Andes SpA');
+  });
+
+  it('devuelve un Excel con el mismo contenido y totales', () => {
+    const resultado = exportarExcel(modelo);
+    expect(Object.keys(resultado)).toEqual(['nombre', 'contenido', 'tipo']);
+    expect(resultado.nombre).toBe(nombreArchivo(modelo, 'xls'));
+    expect(resultado.nombre.endsWith('.xls')).toBe(true);
+    expect(resultado.tipo).toContain('excel');
+    expect(resultado.contenido).toContain('<Workbook');
+    expect(resultado.contenido).toContain('Movimientos por Periodo');
+    expect(resultado.contenido).toContain('$2.800,00');
+  });
+
+  it('incluye el texto sin movimientos y advierte cuando el reporte es inválido', () => {
+    const vacio = construirModeloExportacion(
+      'movimientos',
+      { id: 'per-2026-12', nombre: '2026-12', fechaInicio: '2026-12-01', fechaFin: '2026-12-31' },
+      datos,
+      '2026-12-01'
+    );
+    expect(exportarPDF(vacio).contenido).toContain('Sin movimientos');
+
+    const invalido = construirModeloExportacion('reporteInexistente', periodo, datos, '2026-10-01');
+    expect(invalido.valido).toBe(false);
+    expect(exportarPDF(invalido).contenido).toContain('Advertencia:');
   });
 });

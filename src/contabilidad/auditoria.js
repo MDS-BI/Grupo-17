@@ -1,215 +1,97 @@
-import { loadRegistrosActividad, saveRegistrosActividad, loadUsuarios, loadRoles, loadPeriodos, loadSesion } from './almacenamiento.js';
-import { periodoContieneFecha } from './fechas.js';
+import { compararFechas, fechaHoyISO } from './fechas.js';
+import { puedeVerAuditoria } from './permisos.js';
 
-export const MENSAJE_ACCESO_AUDITORIA = 'Acceso no disponible';
+const ACCIONES_EVENTO = new Set(['crear', 'editar', 'aprobar', 'anular', 'eliminar']);
 
-const ACCIONES_VALIDAS = Object.freeze(['crear', 'editar', 'anular']);
+function lista(valor) {
+  return Array.isArray(valor) ? valor : [];
+}
 
-const TIPOS_VALIDOS = Object.freeze(['asiento', 'pago']);
+function siguienteId(eventos) {
+  let consecutivo = 0;
+  for (const evento of eventos) {
+    const coincide = /^aud-(\d+)$/.exec(String(evento?.id ?? ''));
+    if (coincide) consecutivo = Math.max(consecutivo, Number(coincide[1]));
+  }
+  return `aud-${String(consecutivo + 1).padStart(4, '0')}`;
+}
 
 function texto(valor) {
-  return typeof valor === 'string' ? valor.trim() : '';
+  return String(valor ?? '').trim();
 }
 
-function copiar(valor) {
-  return valor === undefined ? undefined : JSON.parse(JSON.stringify(valor));
-}
-
-function normalizarRUT(valor) {
-  return texto(valor).replace(/[.\-]/g, '');
-}
-
-function valorTextual(valor) {
-  if (valor === undefined || valor === null || valor === '') return '';
-  if (typeof valor === 'string') return valor;
-  try {
-    return JSON.stringify(valor);
-  } catch (error) {
-    return String(valor);
-  }
-}
-
-function bytesDiferentes(anterior, nuevo) {
-  return valorTextual(anterior) !== valorTextual(nuevo);
-}
-
-export function calcularCambios(antes = {}, despues = {}, campos = []) {
-  const nombres = campos.length > 0
-    ? campos
-    : [...new Set([...Object.keys(antes || {}), ...Object.keys(despues || {})])];
-  const cambios = [];
-  for (const campo of nombres) {
-    const valorAnterior = antes ? antes[campo] : undefined;
-    const valorNuevo = despues ? despues[campo] : undefined;
-    if (!bytesDiferentes(valorAnterior, valorNuevo)) continue;
-    cambios.push({ campo, valorAnterior: copiar(valorAnterior), valorNuevo: copiar(valorNuevo) });
-  }
-  return cambios;
-}
-
-export function normalizarCambios(cambios = []) {
-  const lista = Array.isArray(cambios)
-    ? cambios
-    : Object.entries(cambios || {}).map(([campo, valores]) => ({
-      campo,
-      valorAnterior: valores && typeof valores === 'object' ? valores.valorAnterior : undefined,
-      valorNuevo: valores && typeof valores === 'object' ? valores.valorNuevo : valores
-    }));
-  const normalizados = [];
-  for (const cambio of lista) {
-    const campo = texto(cambio && cambio.campo);
-    if (!campo) continue;
-    const valorAnterior = cambio.valorAnterior;
-    const valorNuevo = cambio.valorNuevo;
-    if (!bytesDiferentes(valorAnterior, valorNuevo)) continue;
-    normalizados.push({ campo, valorAnterior: copiar(valorAnterior), valorNuevo: copiar(valorNuevo) });
-  }
-  return normalizados;
-}
-
-function actorDe(sesion = {}) {
-  const rut = texto(sesion && sesion.usuarioRut);
-  const normalizado = normalizarRUT(rut);
-  const usuario = loadUsuarios().find((item) => (
-    normalizarRUT(item.rut) === normalizado
-    || normalizarRUT(item.rutNormalizado) === normalizado
+function huboCambios(campos) {
+  return campos.some((campo) => (
+    campo && String(campo.valorAnterior ?? '') !== String(campo.valorNuevo ?? '')
   ));
-  const rolId = texto(sesion && sesion.rolId) || texto(usuario && usuario.rol_id);
-  const rol = loadRoles().find((item) => item.id === rolId);
-  const usuarioNombre = texto(sesion && sesion.usuarioNombre)
-    || texto(usuario && usuario.nombre)
-    || rut
-    || 'sistema';
-  const rolNombre = texto(sesion && sesion.rolNombre) || texto(rol && rol.nombre) || 'sistema';
-  return {
-    usuario: texto(sesion && sesion.usuario) || usuarioNombre,
-    usuarioRut: rut || 'sistema',
-    usuarioNombre,
-    rol: texto(sesion && sesion.rol) || rolNombre,
-    rolId: rolId || 'sistema',
-    rolNombre
+}
+
+function detalleAutomatico(accion, entidad, entidadId, datos) {
+  const numero = texto(datos.numero ?? datos.moveNumero);
+  const referencia = numero || entidadId;
+  const descripciones = {
+    crear: 'Se registró la creación',
+    editar: 'Se registró la edición',
+    aprobar: 'Se registró la aprobación',
+    anular: 'Se registró la anulación',
+    eliminar: 'Se registró la eliminación'
   };
+  return `${descripciones[accion] ?? 'Se registró la acción'} de ${entidad} ${referencia}.`;
 }
 
-function generarId() {
-  return `aud-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-}
+export function registrarEvento(eventos, datos, fechaActual = fechaHoyISO()) {
+  const resultado = lista(eventos).map((evento) => ({ ...evento }));
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return resultado;
 
-function obtenerSesion(sesion) {
-  if (sesion) return sesion;
-  const actual = loadSesion();
-  return actual && (!actual.estado || actual.estado === 'autenticada') ? actual : null;
-}
-
-export function registrarEvento({
-  id,
-  fechaHora,
-  timestamp,
-  accion,
-  tipoMovimiento,
-  movimiento = {},
-  entidad,
-  entidadId,
-  numero,
-  usuario,
-  rol,
-  sesion,
-  modulo = 'contabilidad',
-  descripcion,
-  cambios = [],
-  camposModificados,
-  periodo
-} = {}) {
-  const accionNormalizada = texto(accion).toLowerCase();
-  if (!ACCIONES_VALIDAS.includes(accionNormalizada)) return null;
-  const tipo = (texto(tipoMovimiento) || texto(entidad)).toLowerCase();
-  if (!TIPOS_VALIDOS.includes(tipo)) return null;
-  const entidadNormalizada = tipo;
-  const idEntidad = texto(entidadId) || texto(movimiento && movimiento.id) || null;
-  const cambiosNormalizados = normalizarCambios(
-    camposModificados === undefined ? cambios : camposModificados
-  );
-  if (accionNormalizada === 'editar' && cambiosNormalizados.length === 0) return null;
-  const eventos = loadRegistrosActividad();
-  if (accionNormalizada === 'anular' && eventos.some((evento) => (
-    evento.accion === 'anular'
-    && evento.entidadId === idEntidad
-    && evento.tipoMovimiento === tipo
-  ))) {
-    return null;
+  const accion = texto(datos.accion);
+  const entidad = texto(datos.entidad ?? datos.tipoMovimiento);
+  const entidadId = texto(datos.entidadId ?? datos.movimientoId);
+  if (!ACCIONES_EVENTO.has(accion) || entidad === '' || entidadId === '') return resultado;
+  if (accion === 'editar' && Array.isArray(datos.camposModificados) && !huboCambios(datos.camposModificados)) {
+    return resultado;
   }
-  const actor = actorDe(obtenerSesion(sesion));
-  const marca = texto(timestamp) || texto(fechaHora) || new Date().toISOString();
-  const evento = {
-    id: texto(id) || generarId(),
-    timestamp: marca,
-    fechaHora: marca,
-    ...actor,
-    usuario: texto(usuario) || actor.usuario,
-    rol: texto(rol) || actor.rol,
-    accion: accionNormalizada,
-    modulo: texto(modulo) || 'contabilidad',
-    entidad: entidadNormalizada,
-    tipoMovimiento: tipo,
-    entidadId: idEntidad,
-    movimientoId: idEntidad,
-    numero: texto(numero) || texto(movimiento && movimiento.numero) || texto(movimiento && movimiento.folio),
-    descripcion: texto(descripcion) || `${accionNormalizada} ${entidadNormalizada}${idEntidad ? ` ${idEntidad}` : ''}`,
-    cambios: cambiosNormalizados,
-    camposModificados: cambiosNormalizados
-  };
-  if (texto(periodo)) evento.periodo = texto(periodo);
-  saveRegistrosActividad([...eventos, evento]);
-  return copiar(evento);
-}
+  if (datos.sinCambios === true) return resultado;
 
-function textoFiltro(valor) {
-  return texto(valor).toLowerCase();
-}
-
-export function listarEventos(filtros = {}) {
-  const eventos = loadRegistrosActividad();
-  const periodoFiltro = filtros.periodo;
-  const periodos = loadPeriodos();
-  const periodo = periodoFiltro
-    ? periodos.find((item) => item.id === periodoFiltro || item.name === periodoFiltro)
-    : null;
-  const filtrados = eventos.filter((evento) => {
-    const tipo = textoFiltro(filtros.tipoMovimiento || filtros.entidad);
-    if (tipo && textoFiltro(evento.tipoMovimiento) !== tipo && textoFiltro(evento.entidad) !== tipo) return false;
-    if (filtros.accion && textoFiltro(evento.accion) !== textoFiltro(filtros.accion)) return false;
-    const usuarioFiltro = textoFiltro(filtros.usuario || filtros.usuarioRut);
-    if (usuarioFiltro && (
-      textoFiltro(evento.usuario) !== usuarioFiltro
-      && textoFiltro(evento.usuarioRut) !== usuarioFiltro
-      && textoFiltro(evento.usuarioNombre) !== usuarioFiltro
-    )) return false;
-    const idFiltro = texto(filtros.entidadId || filtros.movimientoId);
-    if (idFiltro && texto(evento.entidadId) !== idFiltro) return false;
-    if (filtros.modulo && textoFiltro(evento.modulo) !== textoFiltro(filtros.modulo)) return false;
-    if (textoFiltro(filtros.rol || filtros.rolId)
-      && textoFiltro(evento.rol) !== textoFiltro(filtros.rol || filtros.rolId)
-      && textoFiltro(evento.rolId) !== textoFiltro(filtros.rol || filtros.rolId)) return false;
-    if (filtros.fechaDesde && texto(evento.timestamp).slice(0, 10) < texto(filtros.fechaDesde)) return false;
-    if (filtros.fechaHasta && texto(evento.timestamp).slice(0, 10) > texto(filtros.fechaHasta)) return false;
-    if (periodo) {
-      if (!periodoContieneFecha(periodo, texto(evento.timestamp).slice(0, 10))) return false;
-    } else if (periodoFiltro && texto(evento.periodo) !== texto(periodoFiltro)) {
-      return false;
-    }
-    return true;
+  resultado.push({
+    id: siguienteId(resultado),
+    fecha: fechaHoyISO(fechaActual),
+    usuarioRut: texto(datos.usuarioRut ?? datos.sesion?.usuarioRut),
+    accion,
+    entidad,
+    entidadId,
+    detalle: texto(datos.detalle) || detalleAutomatico(accion, entidad, entidadId, datos)
   });
-  return filtrados
-    .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)) || String(b.id).localeCompare(String(a.id)))
-    .map((evento) => copiar(evento));
+  return resultado;
 }
 
-export const consultarEventos = listarEventos;
+export function listarEventos(eventos, filtro = {}) {
+  const filtros = filtro && typeof filtro === 'object' && !Array.isArray(filtro) ? filtro : {};
+  const entidad = texto(filtros.entidad ?? filtros.tipoMovimiento ?? filtros.tipo);
+  const entidadId = texto(filtros.entidadId ?? filtros.movimientoId);
+  const usuarioRut = texto(filtros.usuarioRut ?? filtros.usuario);
+  const textoBuscado = texto(filtros.texto ?? filtros.detalle).toLowerCase();
 
-export function historialPorMovimiento(tipoMovimiento, movimientoId) {
-  return listarEventos({ tipoMovimiento, entidadId: movimientoId });
+  return lista(eventos)
+    .filter((evento) => {
+      if (!evento) return false;
+      if (texto(filtros.accion) && evento.accion !== texto(filtros.accion)) return false;
+      if (entidad && evento.entidad !== entidad) return false;
+      if (entidadId && evento.entidadId !== entidadId) return false;
+      if (usuarioRut && evento.usuarioRut !== usuarioRut) return false;
+      if (texto(filtros.fechaDesde) && compararFechas(evento.fecha, texto(filtros.fechaDesde)) < 0) return false;
+      if (texto(filtros.fechaHasta) && compararFechas(evento.fecha, texto(filtros.fechaHasta)) > 0) return false;
+      if (textoBuscado && !String(evento.detalle ?? '').toLowerCase().includes(textoBuscado)) return false;
+      return true;
+    })
+    .sort((a, b) => compararFechas(b.fecha, a.fecha) || compararFechas(b.id, a.id))
+    .map((evento) => ({ ...evento }));
 }
 
-export function puedeConsultarAuditoria(sesion = {}) {
-  return Boolean(sesion && (sesion.rolId === 'auditor' || sesion.rol?.id === 'auditor'));
+export function historialPorMovimiento(eventos, entidad, entidadId) {
+  return listarEventos(eventos, { entidad, entidadId })
+    .sort((a, b) => compararFechas(a.fecha, b.fecha) || compararFechas(a.id, b.id));
+}
+
+export function puedeConsultarAuditoria(sesion) {
+  return puedeVerAuditoria(sesion);
 }

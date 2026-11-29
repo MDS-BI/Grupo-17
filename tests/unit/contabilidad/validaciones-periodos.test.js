@@ -1,70 +1,65 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { instalarAlmacen } from '../../setup/contabilidad.js';
+﻿import { describe, it, expect } from 'vitest';
 import { validarPeriodo } from '../../../src/contabilidad/validaciones-periodos.js';
-import { crearPeriodo, listarPeriodos, cambiarEstadoPeriodo, eliminarPeriodo } from '../../../src/contabilidad/periodos.js';
-import { inicializarContabilidad, loadAsientos } from '../../../src/contabilidad/almacenamiento.js';
 
-function periodoBase(cambios = {}){
-  return {
-    name: '2026-12',
-    startDate: '2026-12-01',
-    endDate: '2026-12-31',
-    status: 'abierto',
-    ...cambios
-  };
-}
+const base = () => [
+  { id: 'per-1', nombre: '2026-09', fechaInicio: '2026-09-01', fechaFin: '2026-09-30', estado: 'cerrado', cerradoPor: '111111111', cerradoEn: '2026-10-01T00:00:00.000Z' },
+  { id: 'per-2', nombre: '2026-10', fechaInicio: '2026-10-01', fechaFin: '2026-10-31', estado: 'abierto', cerradoPor: '', cerradoEn: '' }
+];
 
-describe('validación de periodos contables', () => {
-  it('acepta un periodo con fechas válidas y ordenadas', () => {
-    const revision = validarPeriodo(periodoBase());
-    expect(revision.valido).toBe(true);
+describe('validarPeriodo', () => {
+  it('acepta un periodo válido sin solapamiento', () => {
+    const resultado = validarPeriodo(
+      { nombre: '2026-11', fechaInicio: '2026-11-01', fechaFin: '2026-11-30', estado: 'abierto' },
+      base(),
+      '2026-10-01'
+    );
+    expect(resultado).toEqual({ valido: true, errores: {} });
   });
 
-  it('rechaza fechas inválidas, invertidas y nombres duplicados', () => {
-    const invalido = validarPeriodo(periodoBase({ startDate: '2026-13-01' }));
-    expect(invalido.errores.startDate).toContain('válida');
-
-    const invertido = validarPeriodo(periodoBase({ startDate: '2026-12-31', endDate: '2026-12-01' }));
-    expect(invertido.errores.endDate).toContain('posterior');
-
-    const igual = validarPeriodo(periodoBase({ startDate: '2026-12-01', endDate: '2026-12-01' }));
-    expect(igual.errores.endDate).toContain('posterior');
-
-    const periodos = [{ id: 'per-1', name: '2026-12', startDate: '2026-12-01', endDate: '2026-12-31' }];
-    const duplicado = validarPeriodo(periodoBase(), { periodos });
-    expect(duplicado.errores.name).toContain('Ya existe');
+  it('rechaza campos obligatorios', () => {
+    const resultado = validarPeriodo({}, [], '2026-10-01');
+    expect(resultado.valido).toBe(false);
+    expect(resultado.errores.nombre).toBeTruthy();
+    expect(resultado.errores.fechaInicio).toBeTruthy();
+    expect(resultado.errores.fechaFin).toBeTruthy();
   });
 
-  it('impide periodos solapados sin importar su estado', () => {
-    const periodos = [{ id: 'per-1', name: '2026-12', startDate: '2026-12-01', endDate: '2026-12-31', status: 'cerrado' }];
-    const solapado = validarPeriodo(periodoBase({ name: 'Diciembre', startDate: '2026-12-15', endDate: '2027-01-15' }), { periodos });
-    expect(solapado.valido).toBe(false);
-    expect(solapado.errores.startDate).toContain('superpone');
-  });
-});
-
-describe('gestión de periodos y bloqueo contable', () => {
-  beforeEach(() => {
-    const almacen = instalarAlmacen();
-    almacen.clear();
-    inicializarContabilidad();
+  it('rechaza fechas inválidas y rango invertido', () => {
+    const invalida = validarPeriodo({ nombre: 'X', fechaInicio: '2026-10-32', fechaFin: 'mala' }, [], '2026-10-01');
+    expect(invalida.valido).toBe(false);
+    expect(invalida.errores.fechaInicio).toBeTruthy();
+    expect(invalida.errores.fechaFin).toBeTruthy();
+    const invertida = validarPeriodo({ nombre: 'X', fechaInicio: '2026-11-30', fechaFin: '2026-11-01' }, [], '2026-10-01');
+    expect(invertida.valido).toBe(false);
+    expect(invertida.errores.fechaFin).toBeTruthy();
   });
 
-  it('crea y cierra un periodo sin opción de reapertura', () => {
-    const creado = crearPeriodo(periodoBase());
-    expect(listarPeriodos()).toHaveLength(6);
-
-    const cerrado = cambiarEstadoPeriodo(creado.id, 'cerrado');
-    expect(cerrado.status).toBe('cerrado');
-    expect(() => cambiarEstadoPeriodo(creado.id, 'abierto')).toThrow('no pueden reabrirse');
+  it('rechaza solapamiento con otro periodo', () => {
+    const resultado = validarPeriodo(
+      { nombre: 'Solapa', fechaInicio: '2026-10-15', fechaFin: '2026-11-15', estado: 'abierto' },
+      base(),
+      '2026-10-01'
+    );
+    expect(resultado.valido).toBe(false);
+    expect(Object.keys(resultado.errores).length).toBeGreaterThan(0);
   });
 
-  it('no elimina un periodo con asientos, lo cierra en su lugar', () => {
-    const conAsientos = listarPeriodos().find((p) => p.status === 'abierto' && loadAsientos().some((a) => a.period_id === p.id));
-    const resultado = eliminarPeriodo(conAsientos.id);
+  it('ignora el propio periodo al actualizar', () => {
+    const resultado = validarPeriodo(
+      { id: 'per-2', nombre: '2026-10', fechaInicio: '2026-10-01', fechaFin: '2026-10-31', estado: 'abierto' },
+      base(),
+      '2026-10-01'
+    );
+    expect(resultado.valido).toBe(true);
+  });
 
-    expect(resultado.eliminado).toBe(false);
-    expect(resultado.cerrado).toBe(true);
-    expect(listarPeriodos().find((p) => p.id === conAsientos.id).status).toBe('cerrado');
+  it('rechaza estado inválido', () => {
+    const resultado = validarPeriodo(
+      { nombre: '2026-11', fechaInicio: '2026-11-01', fechaFin: '2026-11-30', estado: 'otro' },
+      base(),
+      '2026-10-01'
+    );
+    expect(resultado.valido).toBe(false);
+    expect(resultado.errores.estado).toBeTruthy();
   });
 });

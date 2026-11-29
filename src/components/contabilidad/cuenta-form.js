@@ -1,63 +1,99 @@
-import { poblarSelect, limpiarErrores, mostrarError } from './comun.js';
-
-function qs(id) {
-  return document.getElementById(id);
+function valor(selector) {
+  if (typeof document === 'undefined') return null;
+  return document.querySelector(selector);
 }
 
-const ERRORES = ['error-cuenta-code', 'error-cuenta-name', 'error-cuenta-type', 'error-cuenta-description', 'error-cuenta-parent', 'error-cuenta-status'];
-
-export function populateCuentaParentSelect(cuentas = [], { excludeId = null } = {}) {
-  const select = qs('cuenta-parent');
-  const valor = select ? select.value : '';
-  const opciones = cuentas
-    .filter((c) => c.id !== excludeId)
-    .map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` }));
-  poblarSelect(select, opciones, { placeholder: '-- Sin cuenta padre --', valor });
-  if (select) select.value = valor;
+function asignar(selector, contenido) {
+  const nodo = valor(selector);
+  if (!nodo) return;
+  nodo.value = contenido === null || contenido === undefined ? '' : String(contenido);
 }
 
-export function clearCuentaForm() {
-  qs('cuenta-id').value = '';
-  qs('cuenta-code').value = '';
-  qs('cuenta-name').value = '';
-  qs('cuenta-type').value = 'activo';
-  qs('cuenta-description').value = '';
-  qs('cuenta-parent').value = '';
-  qs('cuenta-status').value = 'activa';
-  limpiarErrores(ERRORES);
-  qs('cuenta-cancel-edit').hidden = true;
-  qs('cuenta-submit').textContent = 'Guardar cuenta';
+function limpiarErrores(formulario) {
+  if (!formulario) return;
+  for (const nodo of formulario.querySelectorAll('[data-error]')) nodo.remove();
+  for (const nodo of formulario.querySelectorAll('[aria-invalid="true"]')) nodo.removeAttribute('aria-invalid');
 }
 
-export function startCuentaEdit(cuenta) {
-  qs('cuenta-id').value = cuenta.id;
-  qs('cuenta-code').value = cuenta.code || '';
-  qs('cuenta-name').value = cuenta.name || '';
-  qs('cuenta-type').value = cuenta.type || 'activo';
-  qs('cuenta-description').value = cuenta.description || '';
-  qs('cuenta-parent').value = cuenta.parent_id || '';
-  qs('cuenta-status').value = cuenta.status || 'activa';
-  limpiarErrores(ERRORES);
-  qs('cuenta-cancel-edit').hidden = false;
-  qs('cuenta-submit').textContent = 'Actualizar cuenta';
+function buscarError(formulario, clave) {
+  for (const nodo of formulario.querySelectorAll('[data-error]')) {
+    if (nodo.dataset.error === clave) return nodo;
+  }
+  return null;
 }
 
-export function collectCuentaPayload() {
+function colocarError(formulario, clave, mensaje) {
+  if (!formulario || !mensaje) return;
+  let parrafo = buscarError(formulario, clave);
+  if (!parrafo) {
+    parrafo = document.createElement('p');
+    parrafo.className = 'error-campo';
+    parrafo.dataset.error = clave;
+    parrafo.id = `error-cuenta-${clave}`;
+    parrafo.setAttribute('role', 'alert');
+    const control = formulario.querySelector(`[name="${clave}"]`);
+    if (control) {
+      control.after(parrafo);
+      control.setAttribute('aria-invalid', 'true');
+    } else {
+      formulario.append(parrafo);
+    }
+  }
+  parrafo.textContent = String(mensaje);
+  parrafo.hidden = false;
+}
+
+export function renderizarFormularioCuenta(cuenta = null) {
+  if (typeof document === 'undefined') return null;
+  const formulario = valor('#cuenta-form');
+  if (!formulario) return null;
+  const datos = cuenta && typeof cuenta === 'object' ? cuenta : {};
+  const edicion = Boolean(datos.id);
+
+  asignar('#cuenta-codigo', datos.codigo ?? '');
+  asignar('#cuenta-nombre', datos.nombre ?? '');
+  asignar('#cuenta-tipo', datos.tipo ?? 'activo');
+  asignar('#cuenta-naturaleza', datos.naturaleza ?? 'deudora');
+  asignar('#cuenta-descripcion', datos.descripcion ?? '');
+  const activa = valor('#cuenta-activa');
+  if (activa) activa.checked = datos.activa !== false;
+  const guardar = valor('#cuenta-guardar');
+  if (guardar) guardar.textContent = edicion ? 'Actualizar cuenta' : 'Guardar cuenta';
+  formulario.dataset.cuentaId = edicion ? String(datos.id) : '';
+  formulario.dataset.estado = edicion ? 'editando' : 'creando';
+  limpiarErrores(formulario);
+  return formulario;
+}
+
+export function leerFormularioCuenta() {
+  if (typeof document === 'undefined') return null;
+  const formulario = valor('#cuenta-form');
+  if (!formulario) return null;
+  const activa = valor('#cuenta-activa');
   return {
-    code: qs('cuenta-code').value,
-    name: qs('cuenta-name').value,
-    type: qs('cuenta-type').value,
-    description: qs('cuenta-description').value,
-    parent_id: qs('cuenta-parent').value || null,
-    status: qs('cuenta-status').value
+    id: formulario.dataset.cuentaId || undefined,
+    codigo: valor('#cuenta-codigo')?.value.trim() ?? '',
+    nombre: valor('#cuenta-nombre')?.value.trim() ?? '',
+    tipo: valor('#cuenta-tipo')?.value ?? '',
+    naturaleza: valor('#cuenta-naturaleza')?.value ?? '',
+    descripcion: valor('#cuenta-descripcion')?.value.trim() ?? '',
+    activa: activa ? activa.checked : true
   };
 }
 
-export function showCuentaErrors(errores = {}) {
-  mostrarError('error-cuenta-code', errores.code);
-  mostrarError('error-cuenta-name', errores.name);
-  mostrarError('error-cuenta-type', errores.type);
-  mostrarError('error-cuenta-description', errores.description);
-  mostrarError('error-cuenta-parent', errores.parent_id);
-  mostrarError('error-cuenta-status', errores.status);
+export function limpiarFormularioCuenta() {
+  return renderizarFormularioCuenta(null);
+}
+
+export function mostrarErroresCuenta(errores = {}) {
+  if (typeof document === 'undefined') return null;
+  const formulario = valor('#cuenta-form');
+  if (!formulario) return null;
+  limpiarErrores(formulario);
+  const fuente = errores && typeof errores === 'object' ? errores : {};
+  for (const [clave, mensaje] of Object.entries(fuente)) {
+    const destino = clave === 'codigoDuplicado' || clave === 'global' ? 'codigo' : clave;
+    colocarError(formulario, destino, mensaje);
+  }
+  return formulario;
 }

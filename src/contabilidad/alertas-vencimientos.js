@@ -1,132 +1,115 @@
-﻿import { aCentavos, sumarCentavos } from './dinero.js';
+import { compararFechas, fechaHoyISO, formatearFechaCorta, validarFechaISO } from './fechas.js';
+import { formatearCLP, sumarCentavos } from './dinero.js';
 import { calcularEstadoPago } from './pagos.js';
+import { fechaVencimientoDe, montoCentavosDe } from './validaciones-pagos.js';
 
-function normalizarFecha(valor) {
-  if (!valor) return null;
-  if (valor instanceof Date) {
-    if (Number.isNaN(valor.getTime())) return null;
-    return new Date(valor.getFullYear(), valor.getMonth(), valor.getDate());
+const MILISEGUNDOS_POR_DIA = 86400000;
+
+function texto(valor) {
+  return String(valor ?? '').trim();
+}
+
+function diasEntre(desde, hasta) {
+  if (!validarFechaISO(desde) || !validarFechaISO(hasta)) return 0;
+  const inicio = Date.parse(`${desde}T00:00:00.000Z`);
+  const fin = Date.parse(`${hasta}T00:00:00.000Z`);
+  return Math.round((fin - inicio) / MILISEGUNDOS_POR_DIA);
+}
+
+export function semanaReferencia(fechaActual = fechaHoyISO()) {
+  const referencia = fechaHoyISO(fechaActual);
+  if (!validarFechaISO(referencia)) return { inicioLunes: '', finDomingo: '' };
+  const fecha = new Date(`${referencia}T00:00:00.000Z`);
+  const diasDesdeLunes = (fecha.getUTCDay() + 6) % 7;
+  const inicio = new Date(fecha.getTime() - diasDesdeLunes * MILISEGUNDOS_POR_DIA);
+  const fin = new Date(inicio.getTime() + 6 * MILISEGUNDOS_POR_DIA);
+  return { inicioLunes: inicio.toISOString().slice(0, 10), finDomingo: fin.toISOString().slice(0, 10) };
+}
+
+export function alertasDeVencimientos(pagos = [], fechaActual = fechaHoyISO(), fechaReferencia) {
+  const referencia = fechaHoyISO(Array.isArray(fechaActual) ? fechaReferencia : fechaActual);
+  const finDomingo = semanaReferencia(referencia).finDomingo;
+  const alertas = [];
+
+  for (const pago of Array.isArray(pagos) ? pagos : []) {
+    const estado = calcularEstadoPago(pago, referencia);
+    if (estado !== 'pendiente' && estado !== 'vencido') continue;
+    const vencimiento = fechaVencimientoDe(pago);
+    if (!validarFechaISO(vencimiento)) continue;
+    const vencido = compararFechas(vencimiento, referencia) < 0;
+    if (!vencido && compararFechas(vencimiento, finDomingo) > 0) continue;
+    const monto = montoCentavosDe(pago);
+    alertas.push({
+      id: `alerta-${texto(pago?.id) || alertas.length + 1}`,
+      pagoId: texto(pago?.id),
+      numero: texto(pago?.numero),
+      tipo: texto(pago?.tipo),
+      entidadNombre: texto(pago?.entidadNombre),
+      vencimiento,
+      monto,
+      montoCentavos: monto,
+      estado: vencido ? 'vencido' : 'pendiente',
+      categoria: vencido ? 'vencido' : 'venceEstaSemana',
+      dias: diasEntre(referencia, vencimiento)
+    });
   }
-  const texto = String(valor).trim();
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto);
-  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const d = new Date(texto);
-  if (Number.isNaN(d.getTime())) return null;
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+  alertas.sort((primero, segundo) => {
+    const categoriaA = primero.categoria === 'vencido' ? 0 : 1;
+    const categoriaB = segundo.categoria === 'vencido' ? 0 : 1;
+    return categoriaA - categoriaB || compararFechas(primero.vencimiento, segundo.vencimiento);
+  });
+
+  const vencidos = alertas.filter((alerta) => alerta.categoria === 'vencido');
+  const venceEstaSemana = alertas.filter((alerta) => alerta.categoria === 'venceEstaSemana');
+  Object.defineProperties(alertas, {
+    vencidos: { value: vencidos, enumerable: false },
+    venceEstaSemana: { value: venceEstaSemana, enumerable: false },
+    proximos: { value: venceEstaSemana, enumerable: false }
+  });
+  return alertas;
 }
 
-function inicioDia(fecha) {
-  const d = normalizarFecha(fecha) || normalizarFecha(new Date());
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-export function semanaReferencia(fechaReferencia = new Date()) {
-  const ref = inicioDia(fechaReferencia);
-  const dia = ref.getDay();
-  const deltaLunes = dia === 0 ? -6 : 1 - dia;
-  const inicioLunes = new Date(ref);
-  inicioLunes.setDate(ref.getDate() + deltaLunes);
-  inicioLunes.setHours(0, 0, 0, 0);
-  const finDomingo = new Date(inicioLunes);
-  finDomingo.setDate(inicioLunes.getDate() + 6);
-  finDomingo.setHours(23, 59, 59, 999);
-  return { inicioLunes, finDomingo };
-}
-
-function normalizarEstado(estado) {
-  return String(estado || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-}
-
-function pagoParaEstado(pago) {
-  const estado = normalizarEstado(pago?.estado || pago?.estadoPago || '');
-  const estados = { anulado: 'cancelado', cancelado: 'cancelado', pagado: 'pagado', cobrado: 'pagado' };
-  if (!estados[estado] || pago?.status) return pago;
-  return { ...pago, status: estados[estado] };
-}
-
-export function clasificarAlertaPago(pago, fechaReferencia = new Date()) {
-  const estado = calcularEstadoPago(pagoParaEstado(pago), fechaReferencia);
-  if (estado === 'anulado' || estado === 'pagado') return estado;
-
-  const fechaVencimiento = normalizarFecha(pago?.fechaVencimiento || pago?.fecha_vencimiento || pago?.vencimiento);
-  if (!fechaVencimiento) return 'pendiente';
-  const ref = inicioDia(fechaReferencia);
-  if (fechaVencimiento < ref) return 'vencido';
-  const { finDomingo } = semanaReferencia(ref);
-  const finDia = inicioDia(finDomingo);
-  if (fechaVencimiento >= ref && fechaVencimiento <= finDia) return 'venceEstaSemana';
-  return 'pendiente';
-}
-
-function nombreEntidad(pago, entidades) {
-  const id = pago?.entidadId || pago?.entidad_id || pago?.entity_id;
-  const lista = Array.isArray(entidades) ? entidades : [];
-  const entidad = lista.find((e) => e.id === id || e.entity_id === id || e.entidad_id === id);
-  return entidad?.nombre || entidad?.name || pago?.entidadNombre || pago?.nombreEntidad || 'Entidad sin nombre';
-}
-
-function montoCentavos(pago) {
-  if (Number.isFinite(pago?.montoCentavos)) return Math.round(pago.montoCentavos);
-  if (Number.isFinite(pago?.monto_centavos)) return Math.round(pago.monto_centavos);
-  if (Number.isFinite(pago?.amount)) return Math.round(pago.amount);
-  return aCentavos(pago?.monto ?? pago?.total ?? 0);
-}
-
-function construirAlerta(categoria, pagos, entidades) {
-  const detallesBase = pagos.map((pago) => ({
-    pagoId: pago.id,
-    entidad: nombreEntidad(pago, entidades),
-    montoCentavos: montoCentavos(pago),
-    fechaVencimiento: String(pago.fechaVencimiento || pago.fecha_vencimiento || pago.vencimiento || '').slice(0, 10)
-  }));
-  const totalCentavos = sumarCentavos(detallesBase.map((detalle) => detalle.montoCentavos));
-  const detalles = detallesBase.slice(0, 3);
-  return {
-    categoria,
-    cantidad: detallesBase.length,
-    totalCentavos,
-    detalles,
-    adicionales: Math.max(0, detallesBase.length - detalles.length)
+export function resumirAlertas(alertas = []) {
+  const lista = Array.isArray(alertas) ? alertas : [];
+  const agrupar = (categoria) => {
+    const grupo = lista.filter((alerta) => alerta.categoria === categoria);
+    return {
+      categoria,
+      cantidad: grupo.length,
+      totalCentavos: sumarCentavos(grupo.map((alerta) => montoCentavosDe(alerta))),
+      detalles: grupo.slice(0, 3).map((alerta) => ({
+        pagoId: alerta.pagoId,
+        entidad: alerta.entidadNombre,
+        montoCentavos: montoCentavosDe(alerta),
+        fechaVencimiento: alerta.vencimiento
+      })),
+      adicionales: Math.max(0, grupo.length - 3)
+    };
   };
+  return { vencidos: agrupar('vencido'), venceEstaSemana: agrupar('venceEstaSemana') };
 }
 
-export function alertasDeVencimientos(pagos = [], entidades = [], fechaReferencia = new Date()) {
-  const lista = Array.isArray(pagos) ? pagos : [];
-  const vencidos = [];
-  const venceEstaSemana = [];
-  for (const pago of lista) {
-    const categoria = clasificarAlertaPago(pago, fechaReferencia);
-    if (categoria === 'vencido') vencidos.push(pago);
-    else if (categoria === 'venceEstaSemana') venceEstaSemana.push(pago);
+export function formatearAlerta(alerta) {
+  if (!alerta || typeof alerta !== 'object') return '';
+
+  if (Number.isFinite(Number(alerta.cantidad)) && Array.isArray(alerta.detalles)) {
+    const cantidad = Number(alerta.cantidad);
+    const singular = cantidad === 1;
+    const etiqueta = alerta.categoria === 'vencido'
+      ? (singular ? 'pago vencido' : 'pagos vencidos')
+      : (singular ? 'pago que vence esta semana' : 'pagos que vencen esta semana');
+    return `${cantidad} ${etiqueta} por ${formatearCLP(alerta.totalCentavos ?? 0)}.`;
   }
-  const alertaVencidos = construirAlerta('vencido', vencidos, entidades);
-  const alertaSemana = construirAlerta('venceEstaSemana', venceEstaSemana, entidades);
-  return {
-    vencidos: alertaVencidos,
-    vencido: alertaVencidos,
-    venceEstaSemana: alertaSemana
-  };
-}
 
-export function formatearAlerta(alerta, { formatearMoneda, formatearFecha } = {}) {
-  const fmtMonto = typeof formatearMoneda === 'function' ? formatearMoneda : (c) => String(c);
-  const fmtFecha = typeof formatearFecha === 'function' ? formatearFecha : (f) => String(f || '');
-  return {
-    ...alerta,
-    total: fmtMonto(alerta?.totalCentavos || 0),
-    detalles: (alerta?.detalles || []).map((d) => ({
-      ...d,
-      monto: fmtMonto(d.montoCentavos),
-      fecha: fmtFecha(d.fechaVencimiento)
-    }))
-  };
+  const numero = texto(alerta.numero) || 'Pago o cobro';
+  const entidad = texto(alerta.entidadNombre) === '' ? '' : ` de ${texto(alerta.entidadNombre)}`;
+  const fecha = formatearFechaCorta(alerta.vencimiento) || texto(alerta.vencimiento);
+  const monto = formatearCLP(montoCentavosDe(alerta));
+  const dias = Math.abs(Number(alerta.dias) || 0);
+  const unidad = dias === 1 ? 'día' : 'días';
+  if (alerta.categoria === 'vencido' || alerta.estado === 'vencido') {
+    return `${numero}${entidad}: ${monto} vencido el ${fecha} (${dias} ${unidad} de atraso).`;
+  }
+  return `${numero}${entidad}: ${monto} vence el ${fecha} (en ${dias} ${unidad}).`;
 }
-
-export const ESTADOS_ALERTA = Object.freeze({
-  VENCIDO: 'vencido',
-  VENCE_ESTA_SEMANA: 'venceEstaSemana',
-  PENDIENTE: 'pendiente',
-  PAGADO: 'pagado',
-  ANULADO: 'anulado'
-});

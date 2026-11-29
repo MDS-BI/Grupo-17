@@ -1,153 +1,111 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { instalarAlmacen } from '../../setup/contabilidad.js';
-import { inicializarContabilidad, loadRegistrosActividad, saveRegistrosActividad } from '../../../src/contabilidad/almacenamiento.js';
+import { describe, it, expect } from 'vitest';
 import {
-  registrarEvento,
-  listarEventos,
-  consultarEventos,
   historialPorMovimiento,
+  listarEventos,
   puedeConsultarAuditoria,
-  calcularCambios,
-  normalizarCambios
+  registrarEvento
 } from '../../../src/contabilidad/auditoria.js';
-import { crearAsiento, aprobarAsiento } from '../../../src/contabilidad/asientos.js';
-import { crearPago, cancelarPago } from '../../../src/contabilidad/pagos.js';
+import { crearRoles } from '../../../src/contabilidad/roles.js';
 
-const ADMIN = { usuarioRut: '11.111.111-1', rolId: 'administrador' };
-
-function asientoValido() {
+function sesionDe(rolId) {
+  const rol = crearRoles().find((entrada) => entrada.id === rolId);
   return {
-    series: 'DI',
-    folio: 9001,
-    date: '2026-10-16',
-    period_id: 'per-2026-10',
-    concept: 'Asiento de prueba para auditoría',
-    lines: [
-      { cuenta_id: 'cta-1010', debit: 1000, credit: 0 },
-      { cuenta_id: 'cta-4010', debit: 0, credit: 1000 }
-    ]
+    id: 'ses-1',
+    usuarioRut: '11.111.111-1',
+    rolId: rol.id,
+    permisos: rol.permisos.map((permiso) => ({ ...permiso, acciones: [...permiso.acciones] })),
+    panelInicio: rol.panelInicio,
+    estado: 'autenticada'
   };
 }
 
-function pagoValido() {
-  return {
-    tipo: 'cobro',
-    date: '2026-10-21',
-    fechaVencimiento: '2026-11-30',
-    entity_id: 'ent-cliente-demo',
-    amount: '100.00',
-    method: 'transferencia'
-  };
+function evento(accion, entidad, entidadId, fecha, usuarioRut = '22.222.222-2') {
+  return registrarEvento([], {
+    accion,
+    entidad,
+    entidadId,
+    numero: entidadId === 'asi-1' ? 'DI-1001' : 'PAG-1001',
+    usuarioRut
+  }, fecha)[0];
 }
 
-describe('registro de auditoría', () => {
-  let almacen;
-
-  beforeEach(() => {
-    almacen = instalarAlmacen();
-    almacen.clear();
-    inicializarContabilidad();
-  });
-
-  it('normaliza cambios y descarta diferencias vacías', () => {
-    expect(calcularCambios({ a: 1, b: 2 }, { a: 1, b: 3 }, ['a', 'b'])).toEqual([
-      { campo: 'b', valorAnterior: 2, valorNuevo: 3 }
-    ]);
-    expect(normalizarCambios({ a: { valorAnterior: 1, valorNuevo: 1 } })).toEqual([]);
-  });
-
-  it('registra eventos con actor, cambios y filtros deterministas', () => {
-    const evento = registrarEvento({
-      id: 'aud-prueba-1',
-      timestamp: '2026-11-23T10:00:00.000Z',
-      accion: 'editar',
-      tipoMovimiento: 'asiento',
-      entidad: 'asiento',
-      entidadId: 'asi-0001',
-      numero: 'DI-1001',
-      sesion: ADMIN,
-      descripcion: 'Editó el asiento DI-1001',
-      cambios: [{ campo: 'concepto', valorAnterior: 'Antes', valorNuevo: 'Después' }]
-    });
-
-    expect(evento).toMatchObject({
-      id: 'aud-prueba-1',
-      timestamp: '2026-11-23T10:00:00.000Z',
-      fechaHora: '2026-11-23T10:00:00.000Z',
-      accion: 'editar',
-      modulo: 'contabilidad',
-      entidad: 'asiento',
-      tipoMovimiento: 'asiento',
-      entidadId: 'asi-0001',
-      numero: 'DI-1001',
-      rolId: 'administrador'
-    });
-    expect(evento.usuarioNombre).toBe('Administrador financiero');
-    expect(evento.cambios).toHaveLength(1);
-
-    expect(listarEventos({ entidad: 'asiento', accion: 'editar', entidadId: 'asi-0001' })).toEqual([evento]);
-    expect(consultarEventos({ fechaDesde: '2026-10-02', fechaHasta: '2026-10-02' })).toHaveLength(0);
-    expect(consultarEventos({ fechaDesde: '2026-11-23' })).toHaveLength(1);
-    expect(listarEventos()[0].timestamp >= listarEventos()[1].timestamp).toBe(true);
-  });
-
-  it('rechaza acciones y tipos ajenos al registro consolidado, evita duplicados de anulación y restringe la consulta', () => {
-    expect(registrarEvento({
+describe('registro de eventos de auditoría', () => {
+  it('devuelve un arreglo nuevo e inmutable con el evento registrado', () => {
+    const originales = [];
+    const resultado = registrarEvento(originales, {
       accion: 'crear',
-      tipoMovimiento: 'periodo',
-      entidadId: 'per-2026-11',
-      sesion: ADMIN
-    })).toBeNull();
-    expect(registrarEvento({
-      accion: 'cerrar',
-      tipoMovimiento: 'asiento',
-      entidadId: 'asi-0001',
-      sesion: ADMIN
-    })).toBeNull();
-    expect(registrarEvento({
-      accion: 'aprobar',
-      tipoMovimiento: 'asiento',
-      entidadId: 'asi-0001',
-      sesion: ADMIN,
-      cambios: [{ campo: 'status', valorAnterior: 'borrador', valorNuevo: 'aprobado' }]
-    })).toBeNull();
-    expect(registrarEvento({ accion: 'editar', tipoMovimiento: 'asiento' })).toBeNull();
-
-    const primera = registrarEvento({
-      accion: 'anular',
-      tipoMovimiento: 'pago',
-      entidadId: 'pag-temporal',
-      sesion: ADMIN
+      entidad: 'asiento',
+      entidadId: 'asi-1',
+      numero: 'DI-1001',
+      usuarioRut: '22.222.222-2'
+    }, '2026-10-05');
+    expect(originales).toEqual([]);
+    expect(resultado).not.toBe(originales);
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0]).toMatchObject({
+      id: 'aud-0001',
+      fecha: '2026-10-05',
+      accion: 'crear',
+      entidad: 'asiento',
+      entidadId: 'asi-1',
+      usuarioRut: '22.222.222-2'
     });
-    const duplicada = registrarEvento({
-      accion: 'anular',
-      tipoMovimiento: 'pago',
-      entidadId: 'pag-temporal',
-      sesion: ADMIN
-    });
-    expect(primera).not.toBeNull();
-    expect(duplicada).toBeNull();
-
-    expect(puedeConsultarAuditoria({ rolId: 'auditor' })).toBe(true);
-    expect(puedeConsultarAuditoria(ADMIN)).toBe(false);
-
-    saveRegistrosActividad([]);
-    expect(loadRegistrosActividad()).toEqual([]);
+    expect(resultado[0].detalle).toContain('DI-1001');
   });
 
-  it('audita el ciclo de vida de asientos y pagos', () => {
-    const asiento = crearAsiento(asientoValido(), { sesion: ADMIN });
-    aprobarAsiento(asiento.id, { sesion: ADMIN });
-    const historialAsiento = historialPorMovimiento('asiento', asiento.id);
-    expect(historialAsiento.map((evento) => evento.accion).sort()).toEqual(['crear', 'editar']);
-    expect(historialAsiento.every((evento) => evento.entidadId === asiento.id)).toBe(true);
-    expect(historialAsiento.every((evento) => evento.usuarioRut === ADMIN.usuarioRut)).toBe(true);
+  it('no registra ediciones sin cambios reales ni datos incompletos', () => {
+    const inicial = [evento('crear', 'asiento', 'asi-1', '2026-10-05')];
+    const sinCambios = registrarEvento(inicial, {
+      accion: 'editar',
+      entidad: 'asiento',
+      entidadId: 'asi-1',
+      camposModificados: [{ campo: 'concepto', valorAnterior: 'Igual', valorNuevo: 'Igual' }]
+    }, '2026-10-06');
+    expect(sinCambios).toHaveLength(1);
+    expect(sinCambios).not.toBe(inicial);
+    expect(registrarEvento(inicial, { accion: 'crear' }, '2026-10-06')).toHaveLength(1);
+  });
 
-    const pago = crearPago(pagoValido(), { sesion: ADMIN });
-    cancelarPago(pago.id, { sesion: ADMIN });
-    const historialPago = historialPorMovimiento('pago', pago.id);
-    expect(historialPago.map((evento) => evento.accion).sort()).toEqual(['anular', 'crear']);
-    expect(historialPago.find((evento) => evento.accion === 'anular').cambios[0]).toMatchObject({ campo: 'estado' });
-    expect(historialPago.every((evento) => evento.usuarioRut === ADMIN.usuarioRut)).toBe(true);
+  it('asigna identificadores consecutivos a eventos posteriores', () => {
+    const primero = evento('crear', 'asiento', 'asi-1', '2026-10-05');
+    const resultado = registrarEvento([primero], {
+      accion: 'editar',
+      entidad: 'asiento',
+      entidadId: 'asi-1',
+      detalle: 'Se ajustó el concepto del asiento.'
+    }, '2026-10-06');
+    expect(resultado.map((entrada) => entrada.id)).toEqual(['aud-0001', 'aud-0002']);
+  });
+});
+
+describe('consulta de auditoría', () => {
+  const eventos = [
+    { ...evento('crear', 'asiento', 'asi-1', '2026-10-05'), id: 'aud-0001' },
+    { ...evento('editar', 'asiento', 'asi-1', '2026-10-06'), id: 'aud-0002' },
+    { ...evento('anular', 'pago', 'pag-1', '2026-10-07', '33.333.333-3'), id: 'aud-0003' }
+  ];
+
+  it('lista eventos del más reciente al más antiguo y aplica filtros', () => {
+    expect(listarEventos(eventos).map((entrada) => entrada.id)).toEqual(['aud-0003', 'aud-0002', 'aud-0001']);
+    expect(listarEventos(eventos, { accion: 'anular' }).map((entrada) => entrada.entidadId)).toEqual(['pag-1']);
+    expect(listarEventos(eventos, { entidad: 'asiento', usuarioRut: '22.222.222-2' })).toHaveLength(2);
+    expect(listarEventos(eventos, { fechaDesde: '2026-10-06' })).toHaveLength(2);
+  });
+
+  it('devuelve el historial cronológico de un movimiento', () => {
+    expect(historialPorMovimiento(eventos, 'asiento', 'asi-1').map((entrada) => entrada.accion)).toEqual([
+      'crear',
+      'editar'
+    ]);
+    expect(historialPorMovimiento(eventos, 'pago', 'pag-1')).toHaveLength(1);
+    expect(historialPorMovimiento(eventos, 'asiento', 'inexistente')).toEqual([]);
+  });
+
+  it('permite la consulta solo al rol auditor con sesión vigente', () => {
+    expect(puedeConsultarAuditoria(sesionDe('auditor'))).toBe(true);
+    for (const rolId of ['administrador', 'contador', 'tesorero']) {
+      expect(puedeConsultarAuditoria(sesionDe(rolId))).toBe(false);
+    }
+    expect(puedeConsultarAuditoria(null)).toBe(false);
   });
 });

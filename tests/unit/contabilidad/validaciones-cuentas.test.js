@@ -1,65 +1,111 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { instalarAlmacen } from '../../setup/contabilidad.js';
-import { validarCuenta, saldoNormalPara } from '../../../src/contabilidad/validaciones-cuentas.js';
-import { crearCuenta, listarCuentas, construirArbol } from '../../../src/contabilidad/cuentas.js';
+import { describe, it, expect } from 'vitest';
+import { validarCuenta } from '../../../src/contabilidad/validaciones-cuentas.js';
 
-let almacen;
+function cuenta(cambios = {}) {
+  return {
+    codigo: '1010',
+    nombre: 'Caja',
+    tipo: 'activo',
+    naturaleza: 'deudora',
+    ...cambios
+  };
+}
 
-beforeEach(() => {
-  almacen = instalarAlmacen();
-  almacen.clear();
-});
-
-describe('validación de cuentas contables', () => {
-  it('acepta una cuenta activa con datos completos', () => {
-    const revision = validarCuenta({ code: '1010', name: 'Caja', type: 'activo', status: 'activa' });
-    expect(revision.valido).toBe(true);
-    expect(revision.errores).toEqual({});
-    expect(saldoNormalPara('activo')).toBe('debit');
-    expect(saldoNormalPara('ingreso')).toBe('credit');
-  });
-
-  it('rechaza códigos duplicados y campos obligatorios vacíos', () => {
-    const cuentas = [{ id: 'cta-1', code: '1010', name: 'Caja' }];
-    const duplicada = validarCuenta({ code: '1010', name: 'Otra caja', type: 'activo' }, { cuentas });
-    expect(duplicada.valido).toBe(false);
-    expect(duplicada.errores.code).toContain('Ya existe');
-
-    const vacia = validarCuenta({ code: '', name: '', type: '' });
-    expect(vacia.valido).toBe(false);
-    expect(vacia.errores.code).toContain('obligatorio');
-    expect(vacia.errores.name).toContain('obligatorio');
-    expect(vacia.errores.type).toContain('tipo');
-  });
-
-  it('impide que una cuenta sea su propia padre o forme ciclos', () => {
-    const cuentas = [
-      { id: 'cta-a', code: '1', name: 'Activo', type: 'activo', parent_id: null },
-      { id: 'cta-b', code: '11', name: 'Corriente', type: 'activo', parent_id: 'cta-a' }
+describe('validación de cuentas', () => {
+  it('acepta las combinaciones coherentes de tipo y naturaleza', () => {
+    const combinaciones = [
+      ['activo', 'deudora'],
+      ['gasto', 'deudora'],
+      ['pasivo', 'acreedora'],
+      ['patrimonio', 'acreedora'],
+      ['ingreso', 'acreedora']
     ];
-    const propia = validarCuenta({ code: '1', name: 'Activo', type: 'activo', parent_id: 'cta-a' }, { cuentas, id: 'cta-a' });
-    expect(propia.errores.parent_id).toContain('propia');
 
-    const ciclo = validarCuenta({ code: '1', name: 'Activo', type: 'activo', parent_id: 'cta-b' }, { cuentas, id: 'cta-a' });
-    expect(ciclo.valido).toBe(false);
-    expect(ciclo.errores.parent_id).toContain('ciclos');
+    for (const [tipo, naturaleza] of combinaciones) {
+      expect(validarCuenta(cuenta({ tipo, naturaleza }), [])).toEqual({ valido: true, errores: {} });
+    }
   });
-});
 
-describe('jerarquía de cuentas contables', () => {
-  it('crea cuentas padre e hijas y construye el árbol ordenado', () => {
-    const padre = crearCuenta({ code: '1', name: 'Activo', type: 'activo' });
-    const hija = crearCuenta({ code: '1010', name: 'Caja', type: 'activo', parent_id: padre.id });
-    const otra = crearCuenta({ code: '1020', name: 'Bancos', type: 'activo', parent_id: padre.id });
+  it('señala todos los campos obligatorios', () => {
+    expect(validarCuenta({}, [])).toEqual({
+      valido: false,
+      errores: {
+        codigo: 'Ingresa el código de la cuenta.',
+        nombre: 'Ingresa el nombre de la cuenta.',
+        tipo: 'Selecciona un tipo de cuenta válido.',
+        naturaleza: 'Selecciona una naturaleza válida.'
+      }
+    });
+    expect(validarCuenta(cuenta(), []).valido).toBe(true);
+  });
 
-    const cuentas = listarCuentas();
-    expect(cuentas.find((c) => c.id === padre.id).isLeaf).toBe(false);
-    expect(cuentas.find((c) => c.id === hija.id).isLeaf).toBe(true);
-    expect(cuentas.find((c) => c.id === otra.id).isLeaf).toBe(true);
+  it('trata los espacios como campos vacíos', () => {
+    const resultado = validarCuenta(cuenta({ codigo: '   ', nombre: '  ' }), []);
+    expect(resultado.errores).toEqual({
+      codigo: 'Ingresa el código de la cuenta.',
+      nombre: 'Ingresa el nombre de la cuenta.'
+    });
+  });
 
-    const arbol = construirArbol();
-    expect(arbol).toHaveLength(1);
-    expect(arbol[0].code).toBe('1');
-    expect(arbol[0].children.map((c) => c.code)).toEqual(['1010', '1020']);
+  it('rechaza tipo fuera del conjunto cerrado', () => {
+    expect(validarCuenta(cuenta({ tipo: 'capital', naturaleza: 'acreedora' }), [])).toEqual({
+      valido: false,
+      errores: { tipo: 'Selecciona un tipo de cuenta válido.' }
+    });
+  });
+
+  it('rechaza naturaleza fuera del conjunto cerrado', () => {
+    expect(validarCuenta(cuenta({ naturaleza: 'mixta' }), [])).toEqual({
+      valido: false,
+      errores: { naturaleza: 'Selecciona una naturaleza válida.' }
+    });
+  });
+
+  it('rechaza una naturaleza incoherente con el tipo', () => {
+    expect(validarCuenta(cuenta({ naturaleza: 'acreedora' }), [])).toEqual({
+      valido: false,
+      errores: { naturaleza: 'La naturaleza no corresponde al tipo de la cuenta.' }
+    });
+    expect(validarCuenta(cuenta({ tipo: 'pasivo', naturaleza: 'deudora' }), []).valido).toBe(false);
+  });
+
+  it('rechaza código duplicado', () => {
+    const existentes = [cuenta({ id: 'cta-1010' })];
+    expect(validarCuenta(cuenta(), existentes)).toEqual({
+      valido: false,
+      errores: { codigo: 'El código de la cuenta ya está registrado.' }
+    });
+  });
+
+  it('permite conservar el código al editar la misma cuenta', () => {
+    const existentes = [cuenta({ id: 'cta-1010' })];
+    expect(validarCuenta(cuenta({ id: 'cta-1010', nombre: 'Caja general' }), existentes)).toEqual({
+      valido: true,
+      errores: {}
+    });
+  });
+
+  it('no excluye de la duplicidad a cuentas sin identificador', () => {
+    const existentes = [cuenta()];
+    expect(validarCuenta(cuenta({ id: 'cta-nueva' }), existentes).valido).toBe(false);
+  });
+
+  it('normaliza espacios al comparar el código', () => {
+    expect(validarCuenta(cuenta({ codigo: ' 1010 ' }), [cuenta({ id: 'cta-1010' })]).valido).toBe(false);
+    expect(validarCuenta(cuenta({ codigo: ' 1010 ', nombre: ' Caja ' }), []).valido).toBe(true);
+  });
+
+  it('tolera listas ausentes o mal formadas', () => {
+    expect(validarCuenta(cuenta(), null)).toEqual({ valido: true, errores: {} });
+    expect(validarCuenta(cuenta(), [null, undefined])).toEqual({ valido: true, errores: {} });
+    expect(validarCuenta(null, [])).toEqual({
+      valido: false,
+      errores: {
+        codigo: 'Ingresa el código de la cuenta.',
+        nombre: 'Ingresa el nombre de la cuenta.',
+        tipo: 'Selecciona un tipo de cuenta válido.',
+        naturaleza: 'Selecciona una naturaleza válida.'
+      }
+    });
   });
 });

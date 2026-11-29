@@ -1,72 +1,114 @@
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { vi } from 'vitest';
-import { normalizeConfig } from '../../src/module-config.js';
 
-const html = fs.readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8');
+const RUT_ADMINISTRADOR = '11.111.111-1';
+const CONTRASEÑA_ADMINISTRADOR = 'Admin2026!';
 
-export function instalarAlmacen(){
-  const store = new Map();
-  const almacen = {
-    getItem: (clave) => (store.has(clave) ? store.get(clave) : null),
-    setItem: (clave, valor) => store.set(clave, String(valor)),
-    removeItem: (clave) => store.delete(clave),
-    clear: () => store.clear(),
-    key: (indice) => [...store.keys()][indice] ?? null,
-    get length(){ return store.size; }
+function esAlmacen(valor) {
+  return Boolean(valor)
+    && typeof valor.getItem === 'function'
+    && typeof valor.setItem === 'function'
+    && typeof valor.removeItem === 'function';
+}
+
+function crearAlmacenMemoria() {
+  const datos = new Map();
+  return {
+    getItem(clave) {
+      const texto = String(clave);
+      return datos.has(texto) ? datos.get(texto) : null;
+    },
+    setItem(clave, valor) {
+      datos.set(String(clave), String(valor));
+    },
+    removeItem(clave) {
+      datos.delete(String(clave));
+    },
+    clear() {
+      datos.clear();
+    },
+    key(indice) {
+      return Array.from(datos.keys())[Number(indice)] ?? null;
+    },
+    get length() {
+      return datos.size;
+    }
   };
-  globalThis.localStorage = almacen;
-  globalThis.sessionStorage = almacen;
-  return almacen;
 }
 
-export function crearDom(){
-  const dom = new JSDOM(html, { url: 'http://localhost/' });
-  const ventana = dom.window;
-  globalThis.window = ventana;
-  globalThis.document = ventana.document;
-  globalThis.localStorage = ventana.localStorage;
-  globalThis.sessionStorage = ventana.sessionStorage;
-  globalThis.CustomEvent = ventana.CustomEvent;
-  globalThis.alert = vi.fn();
-  globalThis.confirm = vi.fn(() => true);
-  ventana.confirm = globalThis.confirm;
-  ventana.alert = globalThis.alert;
-  ventana.scrollTo = vi.fn();
-  ventana.localStorage.clear();
-  ventana.sessionStorage.clear();
-  return dom;
+function almacenDe(ventana, nombre) {
+  try {
+    const valor = ventana?.[nombre];
+    return esAlmacen(valor) ? valor : null;
+  } catch {
+    return null;
+  }
 }
 
-export function qs(id){
-  return document.getElementById(id);
+function fijarAlmacen(ventana, nombre, almacen) {
+  if (!ventana || almacenDe(ventana, nombre) === almacen) return;
+  try {
+    Object.defineProperty(ventana, nombre, { value: almacen, configurable: true });
+  } catch {
+    return;
+  }
 }
 
-const CREDENCIALES = Object.freeze({
-  administrador: ['11.111.111-1', 'Admin2026!'],
-  contador: ['22.222.222-2', 'Contador2026!'],
-  tesorero: ['33.333.333-3', 'Tesorero2026!'],
-  auditor: ['44.444.444-4', 'Auditor2026!']
-});
+export function instalarAlmacen() {
+  const ventana = globalThis.window;
+  const sesion = almacenDe(ventana, 'sessionStorage')
+    ?? (esAlmacen(globalThis.sessionStorage) ? globalThis.sessionStorage : crearAlmacenMemoria());
+  const local = almacenDe(ventana, 'localStorage')
+    ?? (esAlmacen(globalThis.localStorage) ? globalThis.localStorage : crearAlmacenMemoria());
+  globalThis.sessionStorage = sesion;
+  globalThis.localStorage = local;
+  fijarAlmacen(ventana, 'sessionStorage', sesion);
+  fijarAlmacen(ventana, 'localStorage', local);
+  return { sessionStorage: sesion, localStorage: local };
+}
 
-export async function bootContabilidad(config, opciones = {}){
+export function crearDom() {
+  const ruta = resolve(process.cwd(), 'index.html');
+  const contenido = readFileSync(ruta, 'utf8');
+  const dom = new JSDOM(contenido, { url: 'http://localhost/', pretendToBeVisual: true });
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.CustomEvent = dom.window.CustomEvent;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.Node = dom.window.Node;
+  instalarAlmacen();
+  return { window: dom.window, document: dom.window.document };
+}
+
+export function qs(id, raiz = document) {
+  const texto = String(id ?? '').replace(/^#/, '');
+  return raiz?.querySelector(`#${texto}`) ?? null;
+}
+
+export async function bootContabilidad(config = {}, opciones = {}) {
   vi.resetModules();
-  const { initApp, iniciarSesionApp } = await import('../../src/app.js');
-  initApp(normalizeConfig(config), opciones);
-  const rol = opciones.sesion === undefined ? 'administrador' : opciones.sesion;
-  if(!opciones.requireAccess || rol === null) return;
-  const credenciales = CREDENCIALES[rol];
-  if(!credenciales) throw new Error(`Rol de prueba desconocido: ${rol}`);
-  const resultado = iniciarSesionApp(...credenciales);
-  if(!resultado.ok) throw new Error(`No se pudo iniciar sesión como ${rol}`);
-}
+  if (typeof globalThis.document === 'undefined' || !globalThis.document.querySelector('#pantalla-acceso')) {
+    crearDom();
+  } else {
+    instalarAlmacen();
+  }
 
-export function enviar(formulario){
-  formulario.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-}
+  let sesion = null;
+  if (opciones.sesion !== false) {
+    if (opciones.sesion && typeof opciones.sesion === 'object') {
+      const { guardarSesion } = await import('../../../src/contabilidad/almacenamiento.js');
+      sesion = guardarSesion({ id: 'ses-1', estado: 'autenticada', ...opciones.sesion });
+    } else {
+      const { iniciarSesion } = await import('../../../src/contabilidad/sesion.js');
+      const resultado = iniciarSesion(RUT_ADMINISTRADOR, CONTRASEÑA_ADMINISTRADOR);
+      if (resultado.error) throw new Error(resultado.error);
+      sesion = resultado.sesion ?? null;
+    }
+  }
 
-export function elegir(select, valor){
-  select.value = valor;
-  select.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const { initApp } = await import('../../../src/app.js');
+  await initApp(config);
+  return { window: globalThis.window, document: globalThis.document, sesion };
 }

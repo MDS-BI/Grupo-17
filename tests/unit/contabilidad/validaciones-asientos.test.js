@@ -1,119 +1,163 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { instalarAlmacen } from '../../setup/contabilidad.js';
-import { validarAsiento, validarTransicionAsiento } from '../../../src/contabilidad/validaciones-asientos.js';
-import { inicializarContabilidad, loadLineas } from '../../../src/contabilidad/almacenamiento.js';
-import { actualizarAsiento, obtenerAsiento } from '../../../src/contabilidad/asientos.js';
+import { describe, it, expect } from 'vitest';
+import {
+  MENSAJE_PERIODO_CERRADO,
+  validarAsiento
+} from '../../../src/contabilidad/validaciones-asientos.js';
+
+const FECHA_ACTUAL = '2026-10-15';
 
 const cuentas = [
-  { id: 'cta-a', code: '1010', name: 'Caja', isLeaf: true, status: 'activa' },
-  { id: 'cta-b', code: '4010', name: 'Ventas', isLeaf: true, status: 'activa' }
-];
-const periodos = [
-  { id: 'per-abierto', name: '2026-10', startDate: '2026-10-01', endDate: '2026-10-31', status: 'abierto' },
-  { id: 'per-cerrado', name: '2026-09', startDate: '2026-09-01', endDate: '2026-09-30', status: 'cerrado' }
+  { id: 'cta-1020', codigo: '1020', nombre: 'Bancos', activa: true },
+  { id: 'cta-4010', codigo: '4010', nombre: 'Ventas', activa: true },
+  { id: 'cta-5010', codigo: '5010', nombre: 'Gastos', activa: true },
+  { id: 'cta-9990', codigo: '9990', nombre: 'Cuenta inactiva', activa: false }
 ];
 
-function asientoBase(cambios = {}){
+const periodos = [
+  {
+    id: 'per-cerrado',
+    nombre: '2026-09',
+    fechaInicio: '2026-09-01',
+    fechaFin: '2026-09-30',
+    estado: 'cerrado'
+  },
+  {
+    id: 'per-abierto',
+    nombre: '2026-10',
+    fechaInicio: '2026-10-01',
+    fechaFin: '2026-10-31',
+    estado: 'abierto'
+  }
+];
+
+function linea(cuentaId, debe, haber) {
   return {
-    series: 'DI',
-    folio: 1,
-    date: '2026-10-10',
-    period_id: 'per-abierto',
-    concept: 'Venta de prueba',
-    lines: [
-      { cuenta_id: 'cta-a', debit: '100.00', credit: '' },
-      { cuenta_id: 'cta-b', debit: '', credit: '100.00' }
-    ],
+    cuentaId,
+    debe,
+    haber,
+    debeCentavos: debe,
+    haberCentavos: haber,
+    descripcion: 'Movimiento de prueba'
+  };
+}
+
+function asientoDe(cambios = {}, lineas = null) {
+  return {
+    id: 'asi-1',
+    numero: 'DI-1001',
+    fecha: '2026-10-05',
+    concepto: 'Venta de servicios',
+    tipo: 'ingreso',
+    estado: 'borrador',
+    periodoId: 'per-abierto',
+    lineas: lineas ?? [linea('cta-1020', 10000, 0), linea('cta-4010', 0, 10000)],
     ...cambios
   };
 }
 
-function validar(payload, opciones = {}){
-  return validarAsiento(payload, { cuentas, periodos, ...opciones });
-}
-
-describe('validación de asientos contables', () => {
-  it('acepta un asiento cuadrado con dos líneas', () => {
-    const revision = validar(asientoBase());
-    expect(revision.valido).toBe(true);
-    expect(revision.totalDebit).toBe(10000);
-    expect(revision.totalCredit).toBe(10000);
+describe('validación de asientos', () => {
+  it('acepta una partida doble cuadrada en centavos', () => {
+    const resultado = validarAsiento(asientoDe(), cuentas, periodos, FECHA_ACTUAL);
+    expect(resultado.valido).toBe(true);
+    expect(resultado.errores).toEqual({});
   });
 
-  it('exige al menos dos líneas y un monto en un solo lado', () => {
-    const unaLinea = validar(asientoBase({ lines: [{ cuenta_id: 'cta-a', debit: '100', credit: '' }] }));
-    expect(unaLinea.valido).toBe(false);
-    expect(unaLinea.errores.lineas).toContain('al menos dos');
-
-    const ambosLados = validar(asientoBase({
-      lines: [
-        { cuenta_id: 'cta-a', debit: '100', credit: '100' },
-        { cuenta_id: 'cta-b', debit: '', credit: '100' }
-      ]
-    }));
-    expect(ambosLados.valido).toBe(false);
-    expect(ambosLados.errores.lineasDetalle).toBeDefined();
-
-    const sinMonto = validar(asientoBase({
-      lines: [
-        { cuenta_id: 'cta-a', debit: '', credit: '' },
-        { cuenta_id: 'cta-b', debit: '', credit: '100' }
-      ]
-    }));
-    expect(sinMonto.valido).toBe(false);
+  it('rechaza un descuadre de un centavo', () => {
+    const asiento = asientoDe({}, [linea('cta-1020', 10000, 0), linea('cta-4010', 0, 9999)]);
+    const resultado = validarAsiento(asiento, cuentas, periodos, FECHA_ACTUAL);
+    expect(resultado.valido).toBe(false);
+    expect(resultado.errores.cuadratura).toBe('La suma del debe y del haber debe ser igual.');
   });
 
-  it('rechaza asientos desbalanceados y folios duplicados', () => {
-    const desbalanceado = validar(asientoBase({
-      lines: [
-        { cuenta_id: 'cta-a', debit: '100', credit: '' },
-        { cuenta_id: 'cta-b', debit: '', credit: '90' }
-      ]
-    }));
-    expect(desbalanceado.valido).toBe(false);
-    expect(desbalanceado.errores.balance).toContain('cuadrado');
-
-    const existente = [{ id: 'otro', series: 'DI', folio: 1 }];
-    const duplicado = validar(asientoBase(), { asientos: existente });
-    expect(duplicado.valido).toBe(false);
-    expect(duplicado.errores.folio).toContain('Ya existe');
+  it('rechaza cuentas inexistentes e inactivas', () => {
+    const inexistente = validarAsiento(
+      asientoDe({}, [linea('cta-0000', 10000, 0), linea('cta-4010', 0, 10000)]),
+      cuentas,
+      periodos,
+      FECHA_ACTUAL
+    );
+    const inactiva = validarAsiento(
+      asientoDe({}, [linea('cta-9990', 10000, 0), linea('cta-4010', 0, 10000)]),
+      cuentas,
+      periodos,
+      FECHA_ACTUAL
+    );
+    expect(inexistente.errores.cuenta1).toBeTruthy();
+    expect(inactiva.errores.cuenta1).toBeTruthy();
   });
 
-  it('bloquea el registro en periodos cerrados y fechas fuera del periodo', () => {
-    const cerrado = validar(asientoBase({ date: '2026-09-10', period_id: 'per-cerrado' }));
-    expect(cerrado.valido).toBe(false);
-    expect(cerrado.errores.period_id).toContain('cerrado');
-
-    const fuera = validar(asientoBase({ date: '2026-11-02' }));
-    expect(fuera.valido).toBe(false);
-    expect(fuera.errores.date).toContain('dentro del periodo');
+  it('rechaza importes negativos, simultáneos y en cero', () => {
+    const negativo = validarAsiento(
+      asientoDe({}, [linea('cta-1020', -100, 0), linea('cta-4010', 0, -100)]),
+      cuentas,
+      periodos,
+      FECHA_ACTUAL
+    );
+    const simultaneo = validarAsiento(
+      asientoDe({}, [linea('cta-1020', 10000, 10000), linea('cta-4010', 0, 10000)]),
+      cuentas,
+      periodos,
+      FECHA_ACTUAL
+    );
+    const cero = validarAsiento(
+      asientoDe({}, [linea('cta-1020', 0, 0), linea('cta-4010', 0, 0)]),
+      cuentas,
+      periodos,
+      FECHA_ACTUAL
+    );
+    expect(negativo.errores.importes1).toBeTruthy();
+    expect(simultaneo.errores.importes1).toBeTruthy();
+    expect(cero.errores.cuadratura).toBeTruthy();
   });
 
-  it('solo permite transiciones borrador → aprobado → cancelado', () => {
-    expect(validarTransicionAsiento('borrador', 'aprobado').valido).toBe(true);
-    expect(validarTransicionAsiento('borrador', 'cancelado').valido).toBe(true);
-    expect(validarTransicionAsiento('aprobado', 'cancelado').valido).toBe(true);
-    expect(validarTransicionAsiento('aprobado', 'borrador').valido).toBe(false);
-    expect(validarTransicionAsiento('cancelado', 'aprobado').valido).toBe(false);
-  });
-});
-
-describe('recalculo de asientos existentes', () => {
-  beforeEach(() => {
-    const almacen = instalarAlmacen();
-    almacen.clear();
-    inicializarContabilidad();
+  it('rechaza fechas fuera del periodo indicado', () => {
+    const resultado = validarAsiento(asientoDe({ fecha: '2026-11-05' }), cuentas, periodos, FECHA_ACTUAL);
+    expect(resultado.valido).toBe(false);
+    expect(resultado.errores.fecha).toBe('La fecha del asiento debe estar dentro del periodo seleccionado.');
   });
 
-  it('conserva los importes en centavos al editar solo la cabecera', () => {
-    const antes = obtenerAsiento('asi-0003');
-    expect(antes.totalDebit).toBe(58000);
+  it('bloquea periodos cerrados con el mensaje exacto', () => {
+    const resultado = validarAsiento(
+      asientoDe({ periodoId: 'per-cerrado', fecha: '2026-09-05' }),
+      cuentas,
+      periodos,
+      FECHA_ACTUAL
+    );
+    expect(resultado.valido).toBe(false);
+    expect(Object.values(resultado.errores)).toContain(MENSAJE_PERIODO_CERRADO);
+  });
 
-    const actualizado = actualizarAsiento('asi-0003', { concept: 'Papelería editada' });
+  it('usa fechaActual para evaluar el cierre declarado en el periodo', () => {
+    const dinamicos = [{
+      id: 'per-dinamico',
+      nombre: '2026-10',
+      fechaInicio: '2026-10-01',
+      fechaFin: '2026-10-31',
+      cerradoEn: '2026-10-10'
+    }];
+    const cerrado = validarAsiento(
+      asientoDe({ periodoId: 'per-dinamico' }),
+      cuentas,
+      dinamicos,
+      '2026-10-12'
+    );
+    const abierto = validarAsiento(
+      asientoDe({ periodoId: 'per-dinamico' }),
+      cuentas,
+      dinamicos,
+      '2026-10-09'
+    );
+    expect(Object.values(cerrado.errores)).toContain(MENSAJE_PERIODO_CERRADO);
+    expect(abierto.valido).toBe(true);
+  });
 
-    expect(actualizado.totalDebit).toBe(58000);
-    expect(actualizado.totalCredit).toBe(58000);
-    expect(loadLineas().filter((l) => l.asiento_id === 'asi-0003').map((l) => l.debit))
-      .toEqual([58000, 0]);
+  it('exige al menos dos líneas', () => {
+    const resultado = validarAsiento(
+      asientoDe({}, [linea('cta-1020', 10000, 0)]),
+      cuentas,
+      periodos,
+      FECHA_ACTUAL
+    );
+    expect(resultado.errores.lineas).toBe('El asiento debe tener al menos dos líneas.');
   });
 });

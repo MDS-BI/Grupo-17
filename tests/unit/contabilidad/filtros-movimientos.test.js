@@ -1,87 +1,119 @@
-﻿import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { crearDatosSemilla } from '../../../src/contabilidad/semilla.js';
 import {
-  filtrarPagos,
   filtrarAsientos,
-  filtrarPagosDetallado,
   filtrarAsientosDetallado,
-  validarFiltro,
-  limpiarFiltros
+  filtrarPagos,
+  filtrarPagosDetallado,
+  limpiarFiltros,
+  mostrarTotalResultados,
+  validarFiltro
 } from '../../../src/contabilidad/filtros-movimientos.js';
 
-describe('filtros-movimientos', () => {
-  it('valida rango de fechas y montos', () => {
-    expect(validarFiltro({ fechaDesde: '2026-03-10', fechaHasta: '2026-03-01' }).valido).toBe(false);
-    expect(validarFiltro({ montoMin: 100, montoMax: 50 }).valido).toBe(false);
-    expect(validarFiltro({ fechaDesde: '2026-03-01', fechaHasta: '2026-03-10' }).valido).toBe(true);
-    expect(validarFiltro({ fechaDesde: '2026-02-30' }).valido).toBe(false);
-    expect(validarFiltro({ montoMin: -1 }).valido).toBe(false);
-    expect(validarFiltro({ montoMax: 'abc' }).valido).toBe(false);
+describe('validación y limpieza de filtros', () => {
+  it('acepta rangos válidos y alias de montos', () => {
+    expect(validarFiltro({
+      fechaDesde: '2026-10-01',
+      fechaHasta: '2026-10-31',
+      montoMin: 0,
+      montoMax: 200000
+    }).valido).toBe(true);
+    expect(validarFiltro({ montoDesde: 50000, montoHasta: 40000 }).errores.rangoMontos)
+      .toBe('El rango de montos es inverso.');
   });
 
-  it('filtra pagos por estado, cuenta y rango sin mutar', () => {
-    const pagos = [
-      { id: '1', estado: 'pendiente', cuentaIds: ['c1'], montoCentavos: 1000, fecha: '2026-03-05' },
-      { id: '2', estado: 'pagado', cuentaIds: ['c2'], montoCentavos: 2000, fecha: '2026-03-06' }
-    ];
-    const copia = structuredClone(pagos);
-    const resultado = filtrarPagos(pagos, { estado: 'pendiente', cuentaId: 'c1', montoMin: 5, montoMax: 15, fechaDesde: '2026-03-01', fechaHasta: '2026-03-10' });
-    expect(resultado).toHaveLength(1);
-    expect(resultado[0].id).toBe('1');
-    expect(pagos).toEqual(copia);
-  });
-
-  it('filtra asientos por texto normalizado y estado', () => {
-    const asientos = [
-      { id: 'a1', concepto: 'Pago Nómina', estado: 'aprobado', fecha: '2026-03-05', lineas: [{ cuentaId: 'c1', montoCentavos: 1000 }] },
-      { id: 'a2', concepto: 'Compra', estado: 'borrador', fecha: '2026-03-06', lineas: [{ cuentaId: 'c2', montoCentavos: 500 }] }
-    ];
-    const resultado = filtrarAsientos(asientos, { texto: 'nomina', estado: 'aprobado' });
-    expect(resultado).toHaveLength(1);
-    expect(resultado[0].id).toBe('a1');
-  });
-
-  it('expone la API detallada como contrato canónico', () => {
-    const detallado = filtrarAsientosDetallado([{ id: 'a1', fecha: '2026-03-05', montoCentavos: 1000 }], {});
-    expect(detallado).toMatchObject({
-      registros: [{ id: 'a1' }],
-      totalCentavos: 1000,
-      sinResultados: false
+  it('rechaza fechas inexistentes y montos negativos', () => {
+    const resultado = validarFiltro({
+      fechaDesde: '2026-13-01',
+      fechaHasta: '2026-10-01',
+      montoMin: -1,
+      montoMax: 10
     });
-    expect(filtrarPagosDetallado([], {})).toMatchObject({ registros: [], sinResultados: true });
+    expect(resultado.valido).toBe(false);
+    expect(resultado.errores.fechaDesde).toBe('La fecha desde no es válida.');
+    expect(resultado.errores.rangoFechas).toBeUndefined();
+    expect(resultado.errores.montoDesde).toBe('El monto mínimo no puede ser negativo.');
   });
 
-  it('conserva el listado completo cuando el filtro es inválido', () => {
-    const pagos = [
-      { id: '1', fecha: '2026-03-05', montoCentavos: 1000, estado: 'pendiente' },
-      { id: '2', fecha: '2026-03-06', montoCentavos: 2000, estado: 'pagado' }
-    ];
-    const detallado = filtrarPagosDetallado(pagos, { fechaDesde: '2026-03-31', fechaHasta: '2026-03-01' });
-    expect(detallado.registros).toHaveLength(2);
-    expect(detallado.sinResultados).toBe(false);
+  it('devuelve un estado sin filtros nuevo en cada llamada', () => {
+    const primero = limpiarFiltros();
+    primero.estado = 'aprobado';
+    expect(limpiarFiltros().estado).toBe('todos');
+    expect(limpiarFiltros()).not.toBe(primero);
+  });
+});
+
+describe('filtro de asientos', () => {
+  const datos = crearDatosSemilla();
+
+  it('combina fecha, cuenta, monto, estado y texto normalizado', () => {
+    const filtro = {
+      fechaDesde: '2026-10-01',
+      fechaHasta: '2026-10-31',
+      cuentaId: 'cta-1020',
+      montoMin: 70000,
+      montoMax: 120000,
+      estado: 'aprobado',
+      texto: 'SEPTIEMBRE'
+    };
+    const resultado = filtrarAsientosDetallado(datos.asientos, filtro);
+    expect(resultado.registros.map((asiento) => asiento.id)).toEqual(['asi-1006']);
+    expect(resultado.totalCentavos).toBe(120000);
+    expect(resultado.sinResultados).toBe(false);
+    expect(resultado.errores).toEqual({});
+    expect(filtrarAsientos(datos.asientos, { texto: 'operación' }).map((asiento) => asiento.id))
+      .toEqual(['asi-1005', 'asi-1009']);
   });
 
-  it('exige fecha de movimiento y cuentas del asiento relacionado en pagos', () => {
-    const pagos = [
-      { id: 'con-asiento', fecha: '2026-03-05', cuentaIds: ['c1'], montoCentavos: 1000, estado: 'pendiente' },
-      { id: 'solo-vencimiento', fechaVencimiento: '2026-03-05', cuentaId: 'c1', montoCentavos: 1000, estado: 'pendiente' }
-    ];
-    expect(filtrarPagos(pagos, { cuentaId: 'c1' }).map((pago) => pago.id)).toEqual(['con-asiento']);
-    expect(filtrarPagos(pagos, { fechaDesde: '2026-03-01' }).map((pago) => pago.id)).toEqual(['con-asiento']);
+  it('respeta alias montoMin y montoMax inclusive', () => {
+    const resultado = filtrarAsientosDetallado(datos.asientos, {
+      montoMin: 116000,
+      montoMax: 116000
+    });
+    expect(resultado.registros.map((asiento) => asiento.id)).toEqual(['asi-1002']);
+    expect(resultado.totalCentavos).toBe(116000);
   });
 
-  it('convierte montos con la utilidad central de centavos', () => {
-    const filtrar = (monto) => filtrarAsientosDetallado(
-      [{ id: 'a1', fecha: '2026-03-05', monto }],
-      {}
-    ).totalCentavos;
+  it('no aplica un filtro inválido y detecta ausencia de coincidencias', () => {
+    const invalido = filtrarAsientosDetallado(datos.asientos, { montoMin: 500, montoMax: 100 });
+    expect(invalido.registros).toHaveLength(datos.asientos.length);
+    expect(invalido.sinResultados).toBe(false);
+    expect(invalido.errores.rangoMontos).toBeTruthy();
 
-    expect(filtrar('1,50')).toBe(150);
-    expect(filtrar(10)).toBe(1000);
-    expect(filtrar('1.005')).toBe(0);
-    expect(filtrar('abc')).toBe(0);
+    const vacio = filtrarAsientosDetallado(datos.asientos, { texto: 'inexistente' });
+    expect(vacio.registros).toEqual([]);
+    expect(vacio.totalCentavos).toBe(0);
+    expect(vacio.sinResultados).toBe(true);
+  });
+});
+
+describe('filtro de pagos', () => {
+  const datos = crearDatosSemilla();
+
+  it('filtra por tipo, entidad y cuenta', () => {
+    expect(filtrarPagosDetallado(datos.pagos, { tipoPago: 'cobro' }).registros)
+      .toHaveLength(3);
+    expect(filtrarPagosDetallado(datos.pagos, { entidadId: 'ent-1002' }).registros)
+      .toHaveLength(2);
+    expect(filtrarPagos(datos.pagos, { cuentaId: 'cta-1010' }).map((pago) => pago.id))
+      .toEqual(['pag-1006']);
   });
 
-  it('limpiarFiltros devuelve objeto vacío utilizable', () => {
-    expect(limpiarFiltros()).toEqual({});
+  it('aplica fechas, montos con alias, estado y texto', () => {
+    const resultado = filtrarPagosDetallado(datos.pagos, {
+      fechaDesde: '2026-10-01',
+      fechaHasta: '2026-10-31',
+      montoMin: 30000,
+      montoMax: 58000,
+      estado: 'pendiente',
+      texto: 'transferencia'
+    });
+    expect(resultado.registros.map((pago) => pago.id)).toEqual(['pag-1003']);
+    expect(resultado.totalCentavos).toBe(58000);
+  });
+
+  it('muestra el contador con formato chileno', () => {
+    expect(mostrarTotalResultados('contador', 2, 500000)).toBe('2 registro(s) · $5.000');
+    expect(mostrarTotalResultados('contador', 0, 0)).toBe('0 registro(s) · $0');
   });
 });

@@ -1,98 +1,208 @@
-import { desdeCentavos } from '../../contabilidad/dinero.js';
-import { poblarSelect, limpiarErrores, mostrarError } from './comun.js';
+import { aCentavosSeguro } from '../../contabilidad/dinero.js';
 
-function qs(id) {
-  return document.getElementById(id);
+function nodo(selector) {
+  if (typeof document === 'undefined') return null;
+  return document.querySelector(selector);
 }
 
-const ERRORES = [
-  'error-pago-date',
-  'error-pago-fecha-vencimiento',
-  'error-pago-amount',
-  'error-pago-tipo',
-  'error-pago-method',
-  'error-pago-entity',
-  'error-pago-asiento',
-  'error-pago-series',
-  'error-pago-folio',
-  'error-pago-status'
-];
-
-export function poblarEntidadesPago(entidades = [], valor = '') {
-  poblarSelect(qs('pago-entity'), entidades.map((e) => ({
-    value: e.entity_id,
-    label: `${e.name} — ${e.code}`
-  })), { placeholder: '-- Selecciona un cliente o proveedor --', valor });
+function poner(selector, contenido) {
+  const elemento = nodo(selector);
+  if (!elemento) return;
+  elemento.value = contenido === null || contenido === undefined ? '' : String(contenido);
 }
 
-export function poblarAsientosPago(asientos = [], valor = '') {
-  poblarSelect(qs('pago-asiento'), asientos.map((a) => ({
-    value: a.id,
-    label: `${a.series || ''}-${a.folio} · ${a.concept}`
-  })), { placeholder: '-- Sin asiento --', valor });
+function texto(valor) {
+  return String(valor ?? '').trim();
 }
 
-export function clearPagoForm({ entidades = [], asientos = [] } = {}) {
-  qs('pago-id').value = '';
-  qs('pago-date').value = '';
-  qs('pago-fecha-vencimiento').value = '';
-  qs('pago-amount').value = '';
-  qs('pago-tipo').value = 'pago';
-  qs('pago-method').value = '';
-  qs('pago-series').value = '';
-  qs('pago-folio').value = '';
-  qs('pago-status').value = 'pendiente';
-  qs('pago-notes').value = '';
-  poblarEntidadesPago(entidades);
-  poblarAsientosPago(asientos);
-  limpiarErrores(ERRORES);
-  qs('pago-cancel-edit').hidden = true;
-  qs('pago-submit').textContent = 'Guardar pago';
+function centavosDe(valor) {
+  if (Number.isSafeInteger(valor)) return valor;
+  if (typeof valor === 'string') {
+    const limpio = valor.trim().replace(/[\s\u00a0\u202f]/g, '');
+    if (/^-?\d+$/.test(limpio)) return Number(limpio);
+    return aCentavosSeguro(limpio) ?? 0;
+  }
+  if (typeof valor === 'number' && Number.isFinite(valor)) return Math.round(valor);
+  return 0;
 }
 
-export function startPagoEdit(pago, { entidades = [], asientos = [] } = {}) {
-  qs('pago-id').value = pago.id;
-  qs('pago-date').value = pago.date || '';
-  qs('pago-fecha-vencimiento').value = pago.fechaVencimiento || '';
-  qs('pago-amount').value = pago.amount === undefined ? '' : desdeCentavos(pago.amount);
-  qs('pago-tipo').value = pago.tipo || 'pago';
-  qs('pago-method').value = pago.method || '';
-  qs('pago-series').value = pago.series || '';
-  qs('pago-folio').value = pago.folio === undefined ? '' : pago.folio;
-  qs('pago-status').value = pago.status || 'pendiente';
-  qs('pago-notes').value = pago.notes || '';
-  poblarEntidadesPago(entidades, pago.entity_id || '');
-  poblarAsientosPago(asientos, pago.asiento_id || '');
-  limpiarErrores(ERRORES);
-  qs('pago-cancel-edit').hidden = false;
-  qs('pago-submit').textContent = 'Actualizar pago';
+function limpiarErrores(formulario) {
+  if (!formulario) return;
+  for (const nodoError of formulario.querySelectorAll('[data-error]')) nodoError.remove();
+  for (const control of formulario.querySelectorAll('[aria-invalid="true"]')) control.removeAttribute('aria-invalid');
+  const monto = nodo('#error-pago-amount');
+  if (monto) {
+    monto.textContent = '';
+    monto.hidden = true;
+  }
 }
 
-export function collectPagoPayload() {
+function colocarError(formulario, clave, mensaje) {
+  if (!formulario || !mensaje) return;
+  let parrafo = null;
+  for (const candidato of formulario.querySelectorAll('[data-error]')) {
+    if (candidato.dataset.error === clave) parrafo = candidato;
+  }
+  if (!parrafo) {
+    parrafo = document.createElement('p');
+    parrafo.className = 'error-campo';
+    parrafo.dataset.error = clave;
+    parrafo.id = `error-pago-${clave}`;
+    parrafo.setAttribute('role', 'alert');
+    const selector = clave === 'fecha' ? '#pago-fecha'
+      : clave === 'vencimiento' ? '#pago-vencimiento'
+        : clave === 'cuentaId' ? '#pago-cuenta'
+          : clave === 'entidadId' ? '#pago-entidad'
+            : '';
+    const control = selector ? nodo(selector) : null;
+    if (control) {
+      control.after(parrafo);
+      control.setAttribute('aria-invalid', 'true');
+    } else {
+      formulario.append(parrafo);
+    }
+  }
+  parrafo.textContent = String(mensaje);
+  parrafo.hidden = false;
+}
+
+function llenarEntidades(entidades, seleccion) {
+  const select = nodo('#pago-entidad');
+  if (!select) return;
+  select.replaceChildren();
+  const inicial = document.createElement('option');
+  inicial.value = '';
+  inicial.textContent = 'Seleccione un tercero';
+  select.append(inicial);
+  for (const entidad of Array.isArray(entidades) ? entidades : []) {
+    const opcion = document.createElement('option');
+    opcion.value = texto(entidad?.id);
+    opcion.dataset.entidadTipo = texto(entidad?.tipo ?? entidad?.tipoEntidad);
+    opcion.textContent = texto(entidad?.nombre) || texto(entidad?.id);
+    select.append(opcion);
+  }
+  select.value = texto(seleccion);
+}
+
+function llenarCuentas(cuentas, seleccion) {
+  const select = nodo('#pago-cuenta');
+  if (!select) return;
+  select.replaceChildren();
+  const inicial = document.createElement('option');
+  inicial.value = '';
+  inicial.textContent = 'Seleccione una cuenta';
+  select.append(inicial);
+  for (const cuenta of Array.isArray(cuentas) ? cuentas : []) {
+    const opcion = document.createElement('option');
+    opcion.value = texto(cuenta?.id);
+    opcion.textContent = texto(cuenta?.codigo) === ''
+      ? texto(cuenta?.nombre)
+      : `${cuenta.codigo} - ${cuenta.nombre}`;
+    opcion.disabled = cuenta?.activa === false;
+    select.append(opcion);
+  }
+  select.value = texto(seleccion);
+}
+
+function entidadSeleccionada() {
+  const select = nodo('#pago-entidad');
+  if (!select || select.value === '') return null;
+  const opcion = select.selectedOptions?.[0]
+    || [...select.options].find((entrada) => entrada.value === select.value);
+  return opcion ?? null;
+}
+
+export function renderizarFormularioPago(datos = {}, entidades = [], cuentas = []) {
+  if (typeof document === 'undefined') return null;
+  const formulario = nodo('#pago-form');
+  if (!formulario) return null;
+  const origen = datos && typeof datos === 'object' ? datos : {};
+  llenarEntidades(entidades, origen.entidadId);
+  llenarCuentas(cuentas, origen.cuentaId);
+
+  poner('#pago-tipo', origen.tipo ?? 'pago');
+  poner('#pago-fecha', origen.fecha ?? '');
+  poner('#pago-vencimiento', origen.vencimiento ?? '');
+  poner('#pago-metodo', origen.metodo ?? 'transferencia');
+  poner('#pago-monto', origen.montoCentavos ?? origen.monto ?? '');
+  poner('#pago-notas', origen.notas ?? '');
+  const confirmacion = nodo('#mensaje-confirmacion');
+  if (confirmacion) {
+    confirmacion.textContent = '';
+    confirmacion.hidden = true;
+  }
+  limpiarErrores(formulario);
+  formulario.dataset.pagoId = texto(origen.id);
+  return formulario;
+}
+
+export function leerFormularioPago() {
+  if (typeof document === 'undefined') return null;
+  const formulario = nodo('#pago-form');
+  if (!formulario) return null;
+  const entidad = entidadSeleccionada();
+  const centavos = centavosDe(nodo('#pago-monto')?.value ?? 0);
   return {
-    date: qs('pago-date').value,
-    fechaVencimiento: qs('pago-fecha-vencimiento').value,
-    amount: qs('pago-amount').value,
-    tipo: qs('pago-tipo').value,
-    method: qs('pago-method').value,
-    entity_id: qs('pago-entity').value,
-    asiento_id: qs('pago-asiento').value || null,
-    series: qs('pago-series').value,
-    folio: qs('pago-folio').value,
-    status: qs('pago-status').value,
-    notes: qs('pago-notes').value
+    id: formulario.dataset.pagoId || undefined,
+    tipo: nodo('#pago-tipo')?.value ?? '',
+    fecha: nodo('#pago-fecha')?.value ?? '',
+    vencimiento: nodo('#pago-vencimiento')?.value ?? '',
+    entidadTipo: entidad?.dataset.entidadTipo ?? '',
+    entidadId: nodo('#pago-entidad')?.value ?? '',
+    entidadNombre: entidad?.textContent ?? '',
+    cuentaId: nodo('#pago-cuenta')?.value ?? '',
+    metodo: nodo('#pago-metodo')?.value ?? '',
+    montoCentavos: centavos,
+    monto: centavos,
+    notas: (nodo('#pago-notas')?.value ?? '').trim()
   };
 }
 
-export function showPagoErrors(errores = {}) {
-  mostrarError('error-pago-date', errores.date || errores.periodo || errores.period_id);
-  mostrarError('error-pago-fecha-vencimiento', errores.fechaVencimiento);
-  mostrarError('error-pago-amount', errores.amount);
-  mostrarError('error-pago-tipo', errores.tipo);
-  mostrarError('error-pago-method', errores.method);
-  mostrarError('error-pago-entity', errores.entity_id);
-  mostrarError('error-pago-asiento', errores.asiento_id);
-  mostrarError('error-pago-series', errores.series || errores.numero);
-  mostrarError('error-pago-folio', errores.folio);
-  mostrarError('error-pago-status', errores.status);
+export function limpiarFormularioPago() {
+  if (typeof document === 'undefined') return null;
+  const formulario = nodo('#pago-form');
+  if (!formulario) return null;
+  poner('#pago-tipo', 'pago');
+  poner('#pago-fecha', '');
+  poner('#pago-vencimiento', '');
+  poner('#pago-metodo', 'transferencia');
+  poner('#pago-monto', '');
+  poner('#pago-notas', '');
+  if (nodo('#pago-entidad')) nodo('#pago-entidad').value = '';
+  if (nodo('#pago-cuenta')) nodo('#pago-cuenta').value = '';
+  const confirmacion = nodo('#mensaje-confirmacion');
+  if (confirmacion) {
+    confirmacion.textContent = '';
+    confirmacion.hidden = true;
+  }
+  limpiarErrores(formulario);
+  formulario.dataset.pagoId = '';
+  return formulario;
+}
+
+export function mostrarErroresPago(errores = {}) {
+  if (typeof document === 'undefined') return null;
+  const formulario = nodo('#pago-form');
+  if (!formulario) return null;
+  limpiarErrores(formulario);
+  const fuente = errores && typeof errores === 'object' ? errores : {};
+  const montos = new Set(['monto', 'montoCentavos', 'amount', 'importeCentavos']);
+  for (const [clave, mensaje] of Object.entries(fuente)) {
+    if (!mensaje) continue;
+    if (montos.has(clave)) {
+      const destino = nodo('#error-pago-amount');
+      if (destino) {
+        destino.textContent = String(mensaje);
+        destino.hidden = false;
+        nodo('#pago-monto')?.setAttribute('aria-invalid', 'true');
+      }
+      continue;
+    }
+    let destino = clave;
+    if (clave === 'periodo' || clave === 'periodoId') destino = 'fecha';
+    if (clave === 'entidadTipo' || clave === 'tercero') destino = 'entidadId';
+    if (clave === 'cuenta') destino = 'cuentaId';
+    colocarError(formulario, destino, mensaje);
+  }
+  return formulario;
 }

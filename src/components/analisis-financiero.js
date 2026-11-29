@@ -1,267 +1,381 @@
-import { asientosAprobadosDelPeriodo, calcularGastosPorCuenta, calcularResumen, periodosDisponibles } from '../contabilidad/reportes.js';
-import { formatearCLP, formatearCLPCompacto, sumarCentavos } from '../contabilidad/dinero.js';
-import { escapeHtml } from './contabilidad/comun.js';
+import { formatearCLP, numeroCompacto, sumarCentavos } from '../contabilidad/dinero.js';
+import { calcularGastosPorCuenta, calcularResumen, asientosAprobadosDelPeriodo } from '../contabilidad/reportes.js';
 
-const PALETA_GASTOS = ['#0f4c5c', '#1b6070', '#287484', '#358896', '#429ca8', '#4fb0bb', '#5cc4cf', '#0b3946'];
-const PORCENTAJE = new Intl.NumberFormat('es-CL', { style: 'percent', maximumFractionDigits: 1 });
-const numeroCompacto = formatearCLPCompacto;
+const ESPACIO_SVG = 'http://www.w3.org/2000/svg';
+const COLORES_DONA = ['var(--primario)', 'var(--informacion)', 'var(--exito)', 'var(--advertencia)', 'var(--error)', 'var(--texto-suave)'];
 
-function calcularEscala(minimo, maximo, pasos = 4){
-  let min = Math.min(0, minimo);
-  let max = Math.max(0, maximo);
-  if(max === min) max = min + 100;
-
-  const pasoBruto = (max - min) / pasos;
-  const potencia = Math.pow(10, Math.floor(Math.log10(pasoBruto)));
-  const residuo = pasoBruto / potencia;
-  let paso = potencia;
-  if(residuo > 5) paso = 10 * potencia;
-  else if(residuo > 2) paso = 5 * potencia;
-  else if(residuo > 1) paso = 2 * potencia;
-
-  min = Math.floor(min / paso) * paso;
-  max = Math.ceil(max / paso) * paso;
-  if(max === min) max = min + paso;
-
-  const ticks = [];
-  for(let valor = min; valor <= max + paso * 0.5; valor += paso) ticks.push(valor);
-  return { min, max, ticks };
+function documentoActivo() {
+  return typeof document === 'undefined' ? null : document;
 }
 
-function mostrarVacio(contenedor, mensaje){
-  if(!contenedor) return;
-  contenedor.innerHTML = `<p class="empty chart-empty" role="status">${escapeHtml(mensaje)}</p>`;
+function texto(valor) {
+  return valor === null || valor === undefined ? '' : String(valor);
 }
 
-function sinMovimientosAprobados(series){
-  return series.length > 0 && series.every(({ resumen }) => Number(resumen.movimientos) === 0);
+function numero(valor) {
+  const resultado = Number(valor);
+  return Number.isFinite(resultado) ? resultado : 0;
 }
 
-function renderGraficoBarras(contenedor, series){
-  if(!contenedor) return;
-  if(series.length === 0){
-    mostrarVacio(contenedor, 'No hay periodos contables registrados.');
-    return;
-  }
-  if(sinMovimientosAprobados(series)){
-    mostrarVacio(contenedor, 'No hay movimientos aprobados para las gráficas.');
-    return;
-  }
-
-  const ancho = 720;
-  const alto = 280;
-  const margenIzq = 72;
-  const margenDer = 16;
-  const margenSup = 20;
-  const margenInf = 42;
-  const areaAncho = ancho - margenIzq - margenDer;
-  const areaAlto = alto - margenSup - margenInf;
-
-  const valores = series.flatMap(({ resumen }) => [resumen.ingresos, resumen.gastos]);
-  const escala = calcularEscala(Math.min(...valores), Math.max(...valores));
-  const y = (valor) => margenSup + ((escala.max - valor) / (escala.max - escala.min)) * areaAlto;
-  const ceroY = y(0);
-  const grupo = areaAncho / series.length;
-  const barra = Math.max(5, Math.min(30, grupo * 0.26));
-  const separacion = Math.max(2, barra * 0.2);
-  const saltoEtiqueta = Math.ceil(series.length / 8);
-
-  const rejilla = escala.ticks.map((valor) => {
-    const posicion = y(valor);
-    return `<line class="chart-grid-line" x1="${margenIzq}" y1="${posicion.toFixed(1)}" x2="${ancho - margenDer}" y2="${posicion.toFixed(1)}"></line>
-      <text class="chart-axis-label" x="${margenIzq - 10}" y="${(posicion + 3).toFixed(1)}" text-anchor="end">${escapeHtml(numeroCompacto(valor))}</text>`;
-  }).join('');
-
-  const barras = series.map(({ periodo, resumen }, indice) => {
-    const centro = margenIzq + grupo * (indice + 0.5);
-    const xIngresos = centro - barra - separacion / 2;
-    const xGastos = centro + separacion / 2;
-    const yIngresos = y(resumen.ingresos);
-    const yGastos = y(resumen.gastos);
-    const etiqueta = indice % saltoEtiqueta === 0
-      ? `<text class="chart-axis-label" x="${centro.toFixed(1)}" y="${alto - 16}" text-anchor="middle">${escapeHtml(periodo.name)}</text>`
-      : '';
-    return `<rect class="chart-bar chart-bar-ingresos" x="${xIngresos.toFixed(1)}" y="${Math.min(yIngresos, ceroY).toFixed(1)}" width="${barra.toFixed(1)}" height="${Math.abs(yIngresos - ceroY).toFixed(1)}" rx="2">
-        <title>${escapeHtml(`${periodo.name} — Ingresos: ${formatearCLP(resumen.ingresos)}`)}</title>
-      </rect>
-      <rect class="chart-bar chart-bar-gastos" x="${xGastos.toFixed(1)}" y="${Math.min(yGastos, ceroY).toFixed(1)}" width="${barra.toFixed(1)}" height="${Math.abs(yGastos - ceroY).toFixed(1)}" rx="2">
-        <title>${escapeHtml(`${periodo.name} — Gastos: ${formatearCLP(resumen.gastos)}`)}</title>
-      </rect>
-      ${etiqueta}`;
-  }).join('');
-
-  contenedor.innerHTML = `<svg viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="Comparación de ingresos y gastos por periodo">${rejilla}${barras}</svg>`;
+function centavos(valor) {
+  return Math.trunc(numero(valor));
 }
 
-function renderGraficoResultado(contenedor, series){
-  if(!contenedor) return;
-  if(series.length === 0){
-    mostrarVacio(contenedor, 'No hay periodos contables registrados.');
-    return;
+function arreglo(valor) {
+  return Array.isArray(valor) ? valor : [];
+}
+
+function crearElemento(etiqueta, atributos = {}, contenido = '') {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const nodo = doc.createElement(etiqueta);
+  for (const [clave, valor] of Object.entries(atributos)) {
+    if (valor !== null && valor !== undefined && valor !== false) nodo.setAttribute(clave, String(valor));
   }
-  if(sinMovimientosAprobados(series)){
-    mostrarVacio(contenedor, 'No hay movimientos aprobados para las gráficas.');
-    return;
+  if (contenido !== '') nodo.textContent = texto(contenido);
+  return nodo;
+}
+
+function crearSVG(etiqueta, atributos = {}) {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const nodo = doc.createElementNS(ESPACIO_SVG, etiqueta);
+  for (const [clave, valor] of Object.entries(atributos)) {
+    if (valor !== null && valor !== undefined && valor !== false) nodo.setAttribute(clave, String(valor));
   }
+  return nodo;
+}
 
-  const ancho = 720;
-  const alto = 280;
-  const margenIzq = 72;
-  const margenDer = 16;
-  const margenSup = 20;
-  const margenInf = 42;
-  const areaAncho = ancho - margenIzq - margenDer;
-  const areaAlto = alto - margenSup - margenInf;
+function tituloSVG(textoDelTitulo) {
+  const titulo = crearSVG('title');
+  if (titulo) titulo.textContent = textoDelTitulo;
+  return titulo;
+}
 
-  const valores = series.map(({ resumen }) => resumen.resultado);
-  const escala = calcularEscala(Math.min(...valores), Math.max(...valores));
-  const y = (valor) => margenSup + ((escala.max - valor) / (escala.max - escala.min)) * areaAlto;
-  const x = (indice) => series.length === 1
-    ? margenIzq + areaAncho / 2
-    : margenIzq + (areaAncho / (series.length - 1)) * indice;
-  const saltoEtiqueta = Math.ceil(series.length / 8);
+function acortar(valor, limite = 14) {
+  const contenido = texto(valor);
+  return contenido.length > limite ? `${contenido.slice(0, limite - 1)}…` : contenido;
+}
 
-  const rejilla = escala.ticks.map((valor) => {
-    const posicion = y(valor);
-    return `<line class="chart-grid-line" x1="${margenIzq}" y1="${posicion.toFixed(1)}" x2="${ancho - margenDer}" y2="${posicion.toFixed(1)}"></line>
-      <text class="chart-axis-label" x="${margenIzq - 10}" y="${(posicion + 3).toFixed(1)}" text-anchor="end">${escapeHtml(numeroCompacto(valor))}</text>`;
-  }).join('');
+function etiquetaPunto(punto) {
+  return texto(punto?.etiqueta ?? punto?.nombre ?? punto?.periodoId ?? '');
+}
 
-  const puntos = series.map(({ resumen }, indice) => ({
-    x: x(indice),
-    y: y(resumen.resultado)
+function centavosPunto(punto, campo) {
+  return centavos(punto?.[`${campo}Centavos`] ?? punto?.[campo]);
+}
+
+function limites(valores) {
+  const lista = valores.map((valor) => centavos(valor));
+  const minimo = Math.min(0, ...lista);
+  const maximo = Math.max(0, ...lista);
+  return { minimo, maximo, rango: maximo - minimo || 1 };
+}
+
+export function obtenerPuntosResumen(resumen) {
+  const origen = Array.isArray(resumen) ? resumen : (resumen?.puntos ?? []);
+  return arreglo(origen).map((punto) => ({
+    periodoId: punto?.periodoId ?? punto?.periodo ?? punto?.id ?? null,
+    etiqueta: texto(punto?.etiqueta ?? punto?.nombre ?? punto?.periodoId ?? punto?.periodo),
+    ingresosCentavos: centavos(punto?.ingresosCentavos ?? punto?.ingresos),
+    gastosCentavos: centavos(punto?.gastosCentavos ?? punto?.gastos),
+    resultadoCentavos: centavos(punto?.resultadoCentavos ?? punto?.resultado)
   }));
-  const ruta = puntos.map((punto, indice) => `${indice === 0 ? 'M' : 'L'} ${punto.x.toFixed(1)} ${punto.y.toFixed(1)}`).join(' ');
-  const linea = series.length > 1 ? `<path class="chart-line" d="${ruta}"></path>` : '';
-
-  const nodos = series.map(({ periodo, resumen }, indice) => {
-    const punto = puntos[indice];
-    const negativo = resumen.resultado < 0;
-    const etiqueta = indice % saltoEtiqueta === 0
-      ? `<text class="chart-axis-label" x="${punto.x.toFixed(1)}" y="${alto - 16}" text-anchor="middle">${escapeHtml(periodo.name)}</text>`
-      : '';
-    return `<circle class="chart-dot${negativo ? ' chart-dot-negative' : ''}" cx="${punto.x.toFixed(1)}" cy="${punto.y.toFixed(1)}" r="4">
-        <title>${escapeHtml(`${periodo.name} — Resultado: ${formatearCLP(resumen.resultado)}`)}</title>
-      </circle>
-      ${etiqueta}`;
-  }).join('');
-
-  contenedor.innerHTML = `<svg viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="Resultado financiero por periodo">${rejilla}${linea}${nodos}</svg>`;
 }
 
-function renderGraficoGastos(contenedor, leyenda, cuentas, periodo){
-  if(!contenedor) return;
-  if(leyenda) leyenda.innerHTML = '';
-
-  if(cuentas.length === 0){
-    mostrarVacio(contenedor, periodo
-      ? 'Sin gastos registrados en el periodo seleccionado.'
-      : 'No hay periodos contables registrados.');
-    return;
+export function crearGraficaBarras(puntos) {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const lista = obtenerPuntosResumen(puntos);
+  if (lista.length === 0) return null;
+  const ancho = 640;
+  const alto = 280;
+  const izquierda = 58;
+  const derecha = 18;
+  const arriba = 22;
+  const abajo = 58;
+  const area = ancho - izquierda - derecha;
+  const altura = alto - arriba - abajo;
+  const maximo = Math.max(100, ...lista.flatMap((punto) => [punto.ingresosCentavos, punto.gastosCentavos]));
+  const svg = crearSVG('svg', {
+    viewBox: `0 0 ${ancho} ${alto}`,
+    class: 'grafica-barras',
+    role: 'img',
+    'aria-label': 'Gráfica de barras de ingresos y gastos por periodo'
+  });
+  if (!svg) return null;
+  for (let indice = 0; indice <= 4; indice += 1) {
+    const valor = Math.round((maximo * indice) / 4);
+    const y = arriba + altura - (altura * indice) / 4;
+    svg.appendChild(crearSVG('line', {
+      x1: izquierda,
+      y1: y,
+      x2: ancho - derecha,
+      y2: y,
+      stroke: 'var(--borde)',
+      'stroke-width': 1
+    }));
+    const etiqueta = crearSVG('text', { x: izquierda - 6, y: y + 4, 'text-anchor': 'end' });
+    if (etiqueta) etiqueta.textContent = numeroCompacto(valor);
+    svg.appendChild(etiqueta);
   }
+  const paso = area / lista.length;
+  const anchoBarra = Math.max(6, Math.min(24, paso / 3));
+  lista.forEach((punto, indice) => {
+    const centro = izquierda + paso * indice + paso / 2;
+    const series = [
+      { clave: 'ingresos', valor: punto.ingresosCentavos, nombre: 'Ingresos', color: 'var(--exito)' },
+      { clave: 'gastos', valor: punto.gastosCentavos, nombre: 'Gastos', color: 'var(--error)' }
+    ];
+    series.forEach((serie, desplazamiento) => {
+      const alturaBarra = Math.max(0, (serie.valor / maximo) * altura);
+      const barra = crearSVG('rect', {
+        x: centro - anchoBarra + desplazamiento * anchoBarra,
+        y: arriba + altura - alturaBarra,
+        width: anchoBarra,
+        height: alturaBarra,
+        rx: 3,
+        fill: serie.color,
+        'data-periodo': punto.periodoId,
+        'data-serie': serie.clave,
+        'data-valor-centavos': serie.valor
+      });
+      const titulo = tituloSVG(`${etiquetaPunto(punto)} — ${serie.nombre}: ${formatearCLP(serie.valor)}`);
+      if (barra && titulo) barra.appendChild(titulo);
+      svg.appendChild(barra);
+    });
+    const etiquetaEje = crearSVG('text', { x: centro, y: alto - 32, 'text-anchor': 'middle' });
+    if (etiquetaEje) etiquetaEje.textContent = acortar(etiquetaPunto(punto));
+    svg.appendChild(etiquetaEje);
+  });
+  const leyenda = crearSVG('text', { x: ancho / 2, y: alto - 8, 'text-anchor': 'middle' });
+  if (leyenda) leyenda.textContent = 'Verde: ingresos · Rojo: gastos';
+  svg.appendChild(leyenda);
+  return svg;
+}
 
-  const total = sumarCentavos(cuentas.map((cuenta) => cuenta.total));
-  const centro = 100;
-  const radio = 70;
-  const grosor = 26;
+export function crearGraficaLinea(puntos) {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const lista = obtenerPuntosResumen(puntos);
+  if (lista.length === 0) return null;
+  const ancho = 640;
+  const alto = 280;
+  const izquierda = 58;
+  const derecha = 18;
+  const arriba = 22;
+  const abajo = 58;
+  const area = ancho - izquierda - derecha;
+  const altura = alto - arriba - abajo;
+  const escala = limites(lista.map((punto) => punto.resultadoCentavos));
+  const coordenadaY = (valor) => arriba + ((escala.maximo - centavos(valor)) / escala.rango) * altura;
+  const svg = crearSVG('svg', {
+    viewBox: `0 0 ${ancho} ${alto}`,
+    class: 'grafica-linea',
+    role: 'img',
+    'aria-label': 'Gráfica de línea de evolución del resultado'
+  });
+  if (!svg) return null;
+  for (let indice = 0; indice <= 4; indice += 1) {
+    const valor = escala.minimo + ((escala.maximo - escala.minimo) * indice) / 4;
+    const y = coordenadaY(valor);
+    svg.appendChild(crearSVG('line', {
+      x1: izquierda,
+      y1: y,
+      x2: ancho - derecha,
+      y2: y,
+      stroke: 'var(--borde)',
+      'stroke-width': 1
+    }));
+    const etiqueta = crearSVG('text', { x: izquierda - 6, y: y + 4, 'text-anchor': 'end' });
+    if (etiqueta) etiqueta.textContent = numeroCompacto(valor);
+    svg.appendChild(etiqueta);
+  }
+  const coordenadaX = (indice) => (lista.length === 1
+    ? izquierda + area / 2
+    : izquierda + (area * indice) / (lista.length - 1));
+  const puntosPolilinea = lista.map((punto, indice) => `${coordenadaX(indice)},${coordenadaY(punto.resultadoCentavos)}`).join(' ');
+  svg.appendChild(crearSVG('polyline', {
+    points: puntosPolilinea,
+    fill: 'none',
+    stroke: 'var(--primario)',
+    'stroke-width': 3,
+    'stroke-linejoin': 'round',
+    'stroke-linecap': 'round'
+  }));
+  lista.forEach((punto, indice) => {
+    const circulo = crearSVG('circle', {
+      cx: coordenadaX(indice),
+      cy: coordenadaY(punto.resultadoCentavos),
+      r: 5,
+      fill: 'var(--primario)',
+      'data-periodo': punto.periodoId,
+      'data-valor-centavos': punto.resultadoCentavos
+    });
+    const titulo = tituloSVG(`${etiquetaPunto(punto)} — Resultado: ${formatearCLP(punto.resultadoCentavos)}`);
+    if (circulo && titulo) circulo.appendChild(titulo);
+    svg.appendChild(circulo);
+    const etiquetaEje = crearSVG('text', { x: coordenadaX(indice), y: alto - 32, 'text-anchor': 'middle' });
+    if (etiquetaEje) etiquetaEje.textContent = acortar(etiquetaPunto(punto));
+    svg.appendChild(etiquetaEje);
+  });
+  return svg;
+}
+
+export function crearGraficaDona(datos) {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const lista = arreglo(datos).filter((entrada) => centavos(entrada?.gastoCentavos ?? entrada?.montoCentavos ?? entrada?.monto) > 0);
+  if (lista.length === 0) return null;
+  const total = sumarCentavos(lista.map((entrada) => centavos(entrada?.gastoCentavos ?? entrada?.montoCentavos ?? entrada?.monto)));
+  if (total <= 0) return null;
+  const radio = 82;
   const circunferencia = 2 * Math.PI * radio;
+  const svg = crearSVG('svg', {
+    viewBox: '0 0 260 260',
+    class: 'grafica-dona',
+    role: 'img',
+    'aria-label': 'Gráfica de dona de distribución de gastos por cuenta'
+  });
+  if (!svg) return null;
   let acumulado = 0;
+  lista.forEach((entrada, indice) => {
+    const valor = centavos(entrada?.gastoCentavos ?? entrada?.montoCentavos ?? entrada?.monto);
+    const fraccion = valor / total;
+    const porcentaje = numero(entrada?.porcentaje ?? (fraccion * 100));
+    const segmento = crearSVG('circle', {
+      cx: 130,
+      cy: 130,
+      r: radio,
+      fill: 'none',
+      stroke: COLORES_DONA[indice % COLORES_DONA.length],
+      'stroke-width': 34,
+      'stroke-dasharray': `${fraccion * circunferencia} ${circunferencia}`,
+      'stroke-dashoffset': -acumulado * circunferencia,
+      transform: 'rotate(-90 130 130)',
+      'data-cuenta-id': entrada?.cuentaId ?? entrada?.id ?? '',
+      'data-valor-centavos': valor
+    });
+    const nombre = texto(entrada?.nombre ?? entrada?.codigo ?? 'Cuenta');
+    const titulo = tituloSVG(`${nombre}: ${formatearCLP(valor)} (${porcentaje.toFixed(1).replace('.', ',')}%)`);
+    if (segmento && titulo) segmento.appendChild(titulo);
+    svg.appendChild(segmento);
+    acumulado += fraccion;
+  });
+  const totalTexto = crearSVG('text', { x: 130, y: 126, 'text-anchor': 'middle', class: 'dona-total' });
+  if (totalTexto) totalTexto.textContent = numeroCompacto(total);
+  svg.appendChild(totalTexto);
+  const etiquetaTotal = crearSVG('text', { x: 130, y: 148, 'text-anchor': 'middle' });
+  if (etiquetaTotal) etiquetaTotal.textContent = 'Total de gastos';
+  svg.appendChild(etiquetaTotal);
+  return svg;
+}
 
-  const segmentos = cuentas.map((cuenta, indice) => {
-    const fraccion = total > 0 ? cuenta.total / total : 0;
-    const longitud = fraccion * circunferencia;
-    const desplazamiento = -acumulado;
-    acumulado += longitud;
-    const color = PALETA_GASTOS[indice % PALETA_GASTOS.length];
-    return `<circle class="chart-donut-segment" cx="${centro}" cy="${centro}" r="${radio}" stroke="${color}" stroke-width="${grosor}" stroke-dasharray="${longitud.toFixed(2)} ${(circunferencia - longitud).toFixed(2)}" stroke-dashoffset="${desplazamiento.toFixed(2)}" transform="rotate(-90 ${centro} ${centro})">
-      <title>${escapeHtml(`${cuenta.code} — ${cuenta.name}: ${formatearCLP(cuenta.total)} (${PORCENTAJE.format(fraccion)})`)}</title>
-    </circle>`;
-  }).join('');
-
-  contenedor.innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="Distribución de gastos por cuenta del periodo seleccionado">
-    <circle class="chart-donut-track" cx="${centro}" cy="${centro}" r="${radio}" stroke-width="${grosor}"></circle>
-    ${segmentos}
-    <text class="chart-donut-total" x="${centro}" y="${centro - 2}" text-anchor="middle">${escapeHtml(numeroCompacto(total))}</text>
-    <text class="chart-donut-label" x="${centro}" y="${centro + 14}" text-anchor="middle">Total</text>
-  </svg>`;
-
-  if(leyenda){
-    leyenda.innerHTML = cuentas.map((cuenta, indice) => {
-      const color = PALETA_GASTOS[indice % PALETA_GASTOS.length];
-      const fraccion = total > 0 ? cuenta.total / total : 0;
-      const etiqueta = `${cuenta.code} — ${cuenta.name}`;
-      return `<li>
-        <i class="chart-swatch" style="background:${color}" aria-hidden="true"></i>
-        <span class="chart-legend-text" title="${escapeHtml(etiqueta)}">${escapeHtml(etiqueta)}</span>
-        <span class="chart-legend-value">${formatearCLP(cuenta.total)} · ${PORCENTAJE.format(fraccion)}</span>
-      </li>`;
-    }).join('');
+export function mostrarEstadoVacio(contenedor, mensaje = '') {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  let destino = null;
+  let contenido = texto(mensaje);
+  if (contenedor === null || contenedor === undefined || typeof contenedor === 'string') {
+    contenido = typeof contenedor === 'string' && texto(contenedor) !== '' ? texto(contenedor) : contenido;
+  } else if (typeof contenedor === 'object') {
+    destino = contenedor;
+  } else {
+    contenido = texto(contenedor);
   }
+  if (contenido === '') contenido = 'No hay datos para mostrar.';
+  const nodo = crearElemento('p', { class: 'estado-vista', role: 'status' }, contenido);
+  if (destino && typeof destino.replaceChildren === 'function') {
+    destino.replaceChildren(nodo);
+    return nodo;
+  }
+  return nodo;
 }
 
-export function plantillaAnalisisFinanciero(){
-  return `
-    <div class="chart-grid">
-      <section class="chart-card chart-card-wide" aria-labelledby="chart-ingresos-heading">
-        <div class="chart-header">
-          <h3 id="chart-ingresos-heading">Ingresos vs gastos por periodo</h3>
-          <div class="chart-legend" aria-hidden="true">
-            <span><i class="chart-swatch chart-swatch-ingresos"></i>Ingresos</span>
-            <span><i class="chart-swatch chart-swatch-gastos"></i>Gastos</span>
-          </div>
-        </div>
-        <div id="chart-ingresos-gastos" class="chart-canvas" data-grafica="ingresos-gastos"></div>
-      </section>
-
-      <section class="chart-card" aria-labelledby="chart-gastos-heading">
-        <h3 id="chart-gastos-heading">Gastos por cuenta <span id="chart-gastos-periodo" class="muted"></span></h3>
-        <div class="chart-donut">
-          <div id="chart-gastos-cuenta" class="chart-canvas chart-canvas-donut" data-grafica="gastos-cuenta"></div>
-          <ul id="chart-gastos-leyenda" class="chart-legend-list"></ul>
-        </div>
-      </section>
-
-      <section class="chart-card" aria-labelledby="chart-resultado-heading">
-        <div class="chart-header">
-          <h3 id="chart-resultado-heading">Resultado financiero por periodo</h3>
-          <div class="chart-legend" aria-hidden="true">
-            <span><i class="chart-swatch chart-swatch-resultado"></i>Resultado</span>
-          </div>
-        </div>
-        <div id="chart-resultado" class="chart-canvas" data-grafica="resultado"></div>
-      </section>
-    </div>`;
+function montarGrafica(contenedor, svg, mensaje) {
+  if (!contenedor) return null;
+  if (svg) {
+    contenedor.replaceChildren(svg);
+    return svg;
+  }
+  return mostrarEstadoVacio(contenedor, mensaje);
 }
 
-function elegirPeriodo(periodos, preferido = ''){
-  if(preferido && periodos.some((periodo) => periodo.id === preferido)) return preferido;
-  const asientos = asientosAprobadosDelPeriodo();
-  const conMovimientos = [...periodos].reverse().find((periodo) => asientos.some((asiento) => asiento.period_id === periodo.id));
-  const elegido = conMovimientos || periodos[0];
-  return elegido ? elegido.id : '';
+function gastosDelContexto(contexto) {
+  if (Array.isArray(contexto?.gastosPorCuenta) && contexto.gastosPorCuenta.length > 0) return contexto.gastosPorCuenta;
+  const cuentas = arreglo(contexto?.cuentas);
+  if (cuentas.length === 0) return [];
+  const asientos = arreglo(contexto?.asientos);
+  const seleccionados = contexto?.periodoSeleccionado
+    ? asientosAprobadosDelPeriodo(contexto.periodoSeleccionado, asientos)
+    : asientos;
+  return calcularGastosPorCuenta(cuentas, seleccionados);
 }
 
-export function renderAnalisisFinanciero({ periodoId = '', periodos = [] } = {}){
-  const raiz = document.querySelector('[data-panel-seccion="analisis-financiero"]');
-  if(!raiz) return;
-  const listaPeriodos = periodos.length > 0 ? periodos : periodosDisponibles();
-  const id = elegirPeriodo(listaPeriodos, periodoId);
-  const series = listaPeriodos.map((periodo) => ({ periodo, resumen: calcularResumen(periodo.id) }));
-  const periodoActual = listaPeriodos.find((periodo) => periodo.id === id) || null;
-  const gastosPorCuenta = calcularGastosPorCuenta(id).map((fila) => ({
-    code: fila.codigo,
-    name: fila.nombre,
-    total: fila.gastoCentavos
-  }));
+function puntosDelContexto(contexto) {
+  const puntos = obtenerPuntosResumen(contexto?.resumen ?? contexto?.puntos);
+  if (puntos.length > 0) return puntos;
+  const periodos = arreglo(contexto?.periodos);
+  if (periodos.length === 0) return [];
+  return obtenerPuntosResumen(calcularResumen(periodos, contexto?.cuentas, contexto?.asientos, contexto?.pagos));
+}
 
-  const etiqueta = raiz.querySelector('#chart-gastos-periodo');
-  if(etiqueta) etiqueta.textContent = periodoActual ? periodoActual.name : '';
-  renderGraficoBarras(raiz.querySelector('[data-grafica="ingresos-gastos"]'), series);
-  renderGraficoGastos(
-    raiz.querySelector('[data-grafica="gastos-cuenta"]'),
-    raiz.querySelector('#chart-gastos-leyenda'),
-    gastosPorCuenta,
-    periodoActual
-  );
-  renderGraficoResultado(raiz.querySelector('[data-grafica="resultado"]'), series);
+export function renderizarAnalisisFinanciero(contexto = {}) {
+  const doc = documentoActivo();
+  if (!doc) return null;
+  const existente = doc.querySelector('[data-analisis-financiero]');
+  if (existente) existente.replaceChildren();
+  const seccion = existente || crearElemento('section', {
+    class: 'tarjeta analisis-financiero',
+    'data-analisis-financiero': '',
+    'aria-labelledby': 'titulo-analisis-financiero'
+  });
+  if (!seccion) return null;
+  seccion.className = 'tarjeta analisis-financiero';
+  seccion.dataset.analisisFinanciero = '';
+  const titulo = crearElemento('h3', { id: 'titulo-analisis-financiero' }, 'Análisis financiero');
+  const puntos = puntosDelContexto(contexto);
+  const gastos = gastosDelContexto(contexto);
+  const periodo = arreglo(contexto?.periodos).find((entrada) => (
+    (entrada?.id ?? null) === (contexto?.periodoSeleccionado ?? null)
+  ));
+  const etiquetaPeriodo = texto(periodo?.nombre ?? contexto?.periodoSeleccionado);
+  seccion.replaceChildren(titulo);
+  const definiciones = [
+    {
+      clave: 'ingresos-gastos',
+      titulo: 'Ingresos vs gastos por periodo',
+      svg: crearGraficaBarras(puntos),
+      mensaje: 'No hay datos de movimientos aprobados para mostrar.'
+    },
+    {
+      clave: 'resultado',
+      titulo: 'Resultado financiero por periodo',
+      svg: crearGraficaLinea(puntos),
+      mensaje: 'No hay datos de movimientos aprobados para mostrar.'
+    },
+    {
+      clave: 'gastos-cuenta',
+      titulo: 'Gastos por cuenta',
+      svg: crearGraficaDona(gastos),
+      mensaje: 'No hay gastos registrados en el periodo seleccionado.'
+    }
+  ];
+  for (const definicion of definiciones) {
+    const articulo = crearElemento('article', { class: 'tarjeta-grafica' });
+    const encabezado = crearElemento('h4', {}, definicion.titulo);
+    const area = crearElemento('div', {
+      class: 'grafica',
+      'data-grafica': definicion.clave,
+      role: 'img',
+      'aria-label': definicion.titulo
+    });
+    if (definicion.clave === 'gastos-cuenta' && etiquetaPeriodo !== '' && definicion.svg) {
+      definicion.svg.setAttribute('aria-label', `Gráfica de dona de distribución de gastos por cuenta del periodo ${etiquetaPeriodo}`);
+    }
+    montarGrafica(area, definicion.svg, definicion.mensaje);
+    articulo.append(encabezado, area);
+    seccion.appendChild(articulo);
+  }
+  return seccion;
 }

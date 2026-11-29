@@ -1,150 +1,192 @@
-﻿import { aCentavos, normalizarImporte, sumarCentavos } from './dinero.js';
+import { aCentavosSeguro, formatearCLP, sumarCentavos } from './dinero.js';
+import { compararFechas, validarFechaISO } from './fechas.js';
 
-function normalizarTexto(valor) {
+function arreglo(valor) {
+  return Array.isArray(valor) ? valor : [];
+}
+
+function suma(valores) {
+  return sumarCentavos(valores);
+}
+
+function centavosFiltro(valor) {
+  if (valor === null || valor === undefined || valor === '') return null;
+  if (typeof valor === 'number' && Number.isSafeInteger(valor)) return valor;
+  if (typeof valor === 'number' && Number.isFinite(valor)) return aCentavosSeguro(valor.toFixed(2));
+  return aCentavosSeguro(valor);
+}
+
+function textoNormalizado(valor) {
   return String(valor ?? '')
     .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
 }
 
-function esFechaISOValida(valor) {
-  const texto = String(valor || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto)) return false;
-  const [anio, mes, dia] = texto.split('-').map(Number);
-  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
-  return fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia;
+function coincideTexto(valores, texto) {
+  const busqueda = textoNormalizado(texto);
+  if (!busqueda) return true;
+  return valores.some((valor) => textoNormalizado(valor).includes(busqueda));
 }
 
-function montoCentavosRegistro(registro) {
-  if (Number.isFinite(registro?.montoCentavos)) return Math.round(registro.montoCentavos);
-  if (Number.isFinite(registro?.monto_centavos)) return Math.round(registro.monto_centavos);
-  if (Number.isFinite(registro?.totalCentavos)) return Math.round(registro.totalCentavos);
-  if (Number.isFinite(registro?.totalDebit)) return Math.round(registro.totalDebit);
-  if (Number.isFinite(registro?.amount)) return Math.round(registro.amount);
-  if (Array.isArray(registro?.lineas)) {
-    return sumarCentavos(registro.lineas.map((l) => Math.abs(Number(
-      l.montoCentavos ?? l.monto_centavos ?? l.debit ?? l.credit ?? aCentavos(l.monto || 0)
-    )) || 0));
-  }
-  return aCentavos(registro?.monto ?? registro?.total ?? 0);
+function totalAsiento(asiento) {
+  return suma(arreglo(asiento?.lineas).map((linea) => (
+    Number.isSafeInteger(linea?.debeCentavos) ? linea.debeCentavos : linea?.debe ?? 0
+  )));
 }
 
-function fechaRegistro(registro) {
-  return String(registro?.fecha || registro?.date || registro?.fechaContable || registro?.fecha_contable || '').slice(0, 10);
-}
-
-function estadoRegistro(registro) {
-  return normalizarTexto(registro?.estado || registro?.status || '');
-}
-
-function cuentaIdsRegistro(registro) {
-  const ids = [];
-  if (registro?.asientoCuentaId) ids.push(registro.asientoCuentaId);
-  if (Array.isArray(registro?.cuentaIds)) ids.push(...registro.cuentaIds);
-  if (Array.isArray(registro?.lineas)) {
-    for (const l of registro.lineas) {
-      if (l?.cuentaId) ids.push(l.cuentaId);
-      if (l?.cuenta_id) ids.push(l.cuenta_id);
-    }
-  }
-  return ids.filter(Boolean);
+function montoPago(pago) {
+  const valor = pago?.montoCentavos ?? pago?.monto ?? 0;
+  return Number.isSafeInteger(valor) ? valor : 0;
 }
 
 export function limpiarFiltros() {
-  return {};
+  return {
+    fechaDesde: null,
+    fechaHasta: null,
+    cuentaId: null,
+    montoDesde: null,
+    montoHasta: null,
+    montoMin: null,
+    montoMax: null,
+    estado: 'todos',
+    texto: null,
+    tipoPago: null,
+    entidadId: null
+  };
 }
 
-export function validarFiltro(filtro = {}) {
-  const errores = {};
-  const desde = String(filtro.fechaDesde || '').slice(0, 10);
-  const hasta = String(filtro.fechaHasta || '').slice(0, 10);
-  const fechasInvalidas = (desde && !esFechaISOValida(desde)) || (hasta && !esFechaISOValida(hasta));
-  if (fechasInvalidas) errores.fecha = 'Las fechas deben ser válidas en formato ISO (YYYY-MM-DD).';
-  else if (desde && hasta && desde > hasta) errores.fecha = 'La fecha desde no puede ser mayor que la fecha hasta.';
+function normalizarFiltro(filtro) {
+  const base = limpiarFiltros();
+  const entrada = filtro && typeof filtro === 'object' ? filtro : {};
+  const normalizado = { ...base, ...entrada };
+  normalizado.montoDesde = entrada.montoDesde ?? entrada.montoMin ?? null;
+  normalizado.montoHasta = entrada.montoHasta ?? entrada.montoMax ?? null;
+  normalizado.estado = entrada.estado || 'todos';
+  normalizado.texto = entrada.texto ?? '';
+  normalizado.tipoPago = entrada.tipoPago ?? '';
+  normalizado.entidadId = entrada.entidadId ?? '';
+  return normalizado;
+}
 
-  const min = filtro.montoMin ?? filtro.montoDesde;
-  const max = filtro.montoMax ?? filtro.montoHasta;
-  const minRevision = min === '' || min === null || min === undefined ? null : normalizarImporte(min);
-  const maxRevision = max === '' || max === null || max === undefined ? null : normalizarImporte(max);
-  if (minRevision && (!minRevision.valido || minRevision.centavos < 0)) errores.monto = 'El monto mínimo no es válido.';
-  if (maxRevision && (!maxRevision.valido || maxRevision.centavos < 0)) errores.monto = 'El monto máximo no es válido.';
-  if (minRevision?.valido && maxRevision?.valido && minRevision.centavos > maxRevision.centavos) {
-    errores.monto = 'El monto mínimo no puede ser mayor que el monto máximo.';
+export function validarFiltro(filtro) {
+  const errores = {};
+  const entrada = normalizarFiltro(filtro);
+  const desde = centavosFiltro(entrada.montoDesde);
+  const hasta = centavosFiltro(entrada.montoHasta);
+  if (entrada.fechaDesde && !validarFechaISO(entrada.fechaDesde)) {
+    errores.fechaDesde = 'La fecha desde no es válida.';
   }
+  if (entrada.fechaHasta && !validarFechaISO(entrada.fechaHasta)) {
+    errores.fechaHasta = 'La fecha hasta no es válida.';
+  }
+  if (!errores.fechaDesde && !errores.fechaHasta
+    && entrada.fechaDesde && entrada.fechaHasta
+    && compararFechas(entrada.fechaDesde, entrada.fechaHasta) > 0) {
+    errores.rangoFechas = 'El rango de fechas es inverso.';
+  }
+  if (entrada.montoDesde !== null && desde === null) {
+    errores.montoDesde = 'El monto mínimo no es válido.';
+  }
+  if (entrada.montoHasta !== null && hasta === null) {
+    errores.montoHasta = 'El monto máximo no es válido.';
+  }
+  if (!errores.montoDesde && !errores.montoHasta
+    && desde !== null && hasta !== null && desde > hasta) {
+    errores.rangoMontos = 'El rango de montos es inverso.';
+  }
+  if (desde !== null && desde < 0) errores.montoDesde = 'El monto mínimo no puede ser negativo.';
+  if (hasta !== null && hasta < 0) errores.montoHasta = 'El monto máximo no puede ser negativo.';
   return { valido: Object.keys(errores).length === 0, errores };
 }
 
-function filtrarLista(registros, filtro = {}, tipo) {
-  const lista = Array.isArray(registros) ? registros : [];
-  const validacion = validarFiltro(filtro);
-  if (!validacion.valido) {
-    return {
-      registros: lista,
-      errores: validacion.errores,
-      totalCentavos: sumarCentavos(lista.map(montoCentavosRegistro)),
-      sinResultados: lista.length === 0
-    };
-  }
-  const desde = String(filtro.fechaDesde || '').slice(0, 10);
-  const hasta = String(filtro.fechaHasta || '').slice(0, 10);
-  const cuentaId = String(filtro.cuentaId || filtro.cuenta || '').trim();
-  const estado = normalizarTexto(filtro.estado || 'todos');
-  const texto = normalizarTexto(filtro.texto || filtro.q || '');
-  const min = filtro.montoMin ?? filtro.montoDesde;
-  const max = filtro.montoMax ?? filtro.montoHasta;
-  const minCent = min === '' || min === null || min === undefined ? null : aCentavos(min);
-  const maxCent = max === '' || max === null || max === undefined ? null : aCentavos(max);
-
-  const resultado = lista.filter((registro) => {
-    const fecha = fechaRegistro(registro);
-    if (desde && (!fecha || fecha < desde)) return false;
-    if (hasta && (!fecha || fecha > hasta)) return false;
-    if (cuentaId) {
-      const cuentas = cuentaIdsRegistro(registro);
-      if (!cuentas.includes(cuentaId)) return false;
-    }
-    if (estado && estado !== 'todos') {
-      if (estadoRegistro(registro) !== estado) return false;
-    }
-    if (minCent !== null && montoCentavosRegistro(registro) < minCent) return false;
-    if (maxCent !== null && montoCentavosRegistro(registro) > maxCent) return false;
-    if (texto) {
-      const campos = [registro.concepto, registro.concept, registro.descripcion, registro.numero, registro.folio, registro.entidadNombre, registro.nombreEntidad, registro.referencia, registro.notas, registro.notes]
-        .filter(Boolean).map(normalizarTexto).join(' ');
-      if (!campos.includes(texto)) return false;
-    }
-    return true;
-  });
-  const totalCentavos = sumarCentavos(resultado.map(montoCentavosRegistro));
-  return { registros: resultado, errores: {}, totalCentavos, sinResultados: resultado.length === 0 };
-}
-
-export function filtrarAsientos(asientos, filtro = {}) {
-  return filtrarLista(asientos, filtro, 'asiento').registros;
-}
-
-export function filtrarPagos(pagos, filtro = {}) {
-  return filtrarLista(pagos, filtro, 'pago').registros;
+function resultado(registros, errores, totales, filtroInvalido = false) {
+  return {
+    registros,
+    errores,
+    totalCentavos: suma(totales),
+    sinResultados: !filtroInvalido && registros.length === 0
+  };
 }
 
 export function filtrarAsientosDetallado(asientos, filtro = {}) {
-  return filtrarLista(asientos, filtro, 'asiento');
-}
-
-export function filtrarPagosDetallado(pagos, filtro = {}) {
-  return filtrarLista(pagos, filtro, 'pago');
-}
-
-export function ordenarPorColumna(registros, columna, sentido = 'asc', tipo = 'texto') {
-  const dir = sentido === 'desc' ? -1 : 1;
-  const copia = [...(Array.isArray(registros) ? registros : [])];
-  copia.sort((a, b) => {
-    let va = a?.[columna];
-    let vb = b?.[columna];
-    if (tipo === 'numero') return ((Number(va) || 0) - (Number(vb) || 0)) * dir;
-    if (tipo === 'fecha') return String(va || '').localeCompare(String(vb || '')) * dir;
-    return normalizarTexto(va).localeCompare(normalizarTexto(vb), 'es', { sensitivity: 'base' }) * dir;
+  const comprobacion = validarFiltro(filtro);
+  const lista = arreglo(asientos);
+  if (!comprobacion.valido) {
+    return resultado(lista, comprobacion.errores, lista.map(totalAsiento), true);
+  }
+  const entrada = normalizarFiltro(filtro);
+  const desde = centavosFiltro(entrada.montoDesde);
+  const hasta = centavosFiltro(entrada.montoHasta);
+  const registros = lista.filter((asiento) => {
+    if (entrada.fechaDesde && compararFechas(asiento?.fecha, entrada.fechaDesde) < 0) return false;
+    if (entrada.fechaHasta && compararFechas(asiento?.fecha, entrada.fechaHasta) > 0) return false;
+    if (entrada.cuentaId && !arreglo(asiento?.lineas).some((linea) => (
+      linea?.cuentaId === entrada.cuentaId
+    ))) return false;
+    const total = totalAsiento(asiento);
+    if (desde !== null && total < desde) return false;
+    if (hasta !== null && total > hasta) return false;
+    if (entrada.estado && entrada.estado !== 'todos' && asiento?.estado !== entrada.estado) return false;
+    if (entrada.texto && !coincideTexto([
+      asiento?.numero,
+      asiento?.concepto,
+      ...arreglo(asiento?.lineas).map((linea) => linea?.descripcion)
+    ], entrada.texto)) return false;
+    return true;
   });
-  return copia;
+  return resultado(registros, comprobacion.errores, registros.map(totalAsiento));
+}
+
+export function filtrarPagosDetallado(pagos, filtro = {}, asientos = []) {
+  const comprobacion = validarFiltro(filtro);
+  const lista = arreglo(pagos);
+  if (!comprobacion.valido) {
+    return resultado(lista, comprobacion.errores, lista.map(montoPago), true);
+  }
+  const entrada = normalizarFiltro(filtro);
+  const desde = centavosFiltro(entrada.montoDesde);
+  const hasta = centavosFiltro(entrada.montoHasta);
+  const registros = lista.filter((pago) => {
+    if (entrada.fechaDesde && compararFechas(pago?.fecha, entrada.fechaDesde) < 0) return false;
+    if (entrada.fechaHasta && compararFechas(pago?.fecha, entrada.fechaHasta) > 0) return false;
+    if (entrada.cuentaId) {
+      const relacionado = arreglo(asientos).find((asiento) => asiento?.id === pago?.asientoId);
+      const cuentaCoincide = pago?.cuentaId === entrada.cuentaId
+        || arreglo(relacionado?.lineas).some((linea) => linea?.cuentaId === entrada.cuentaId);
+      if (!cuentaCoincide) return false;
+    }
+    const monto = montoPago(pago);
+    if (desde !== null && monto < desde) return false;
+    if (hasta !== null && monto > hasta) return false;
+    if (entrada.estado && entrada.estado !== 'todos' && pago?.estado !== entrada.estado) return false;
+    if (entrada.tipoPago && pago?.tipo !== entrada.tipoPago) return false;
+    if (entrada.entidadId && pago?.entidadId !== entrada.entidadId) return false;
+    if (entrada.texto && !coincideTexto([
+      pago?.numero,
+      pago?.metodo,
+      pago?.notas,
+      pago?.entidadNombre
+    ], entrada.texto)) return false;
+    return true;
+  });
+  return resultado(registros, comprobacion.errores, registros.map(montoPago));
+}
+
+export function filtrarAsientos(asientos, filtro = {}) {
+  return filtrarAsientosDetallado(asientos, filtro).registros;
+}
+
+export function filtrarPagos(pagos, filtro = {}, asientos = []) {
+  return filtrarPagosDetallado(pagos, filtro, asientos).registros;
+}
+
+export function mostrarTotalResultados(id, cantidad, totalCentavos) {
+  const texto = `${cantidad} registro(s) · ${formatearCLP(totalCentavos || 0)}`;
+  if (id && typeof document !== 'undefined') {
+    const elemento = typeof id === 'string' ? document.getElementById(id) : id;
+    if (elemento) elemento.textContent = texto;
+  }
+  return texto;
 }

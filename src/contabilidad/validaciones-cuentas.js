@@ -1,69 +1,47 @@
-export const TIPOS_CUENTA = Object.freeze(['activo', 'pasivo', 'patrimonio', 'ingreso', 'gasto']);
-export const ESTADOS_CUENTA = Object.freeze(['activa', 'inactiva']);
+const TIPOS_VALIDOS = ['activo', 'pasivo', 'patrimonio', 'ingreso', 'gasto'];
+const NATURALEZAS_VALIDAS = ['deudora', 'acreedora'];
 
-export function saldoNormalPara(tipo) {
-  return tipo === 'activo' || tipo === 'gasto' ? 'debit' : 'credit';
-}
+const NATURALEZA_POR_TIPO = Object.freeze({
+  activo: 'deudora',
+  pasivo: 'acreedora',
+  patrimonio: 'acreedora',
+  ingreso: 'acreedora',
+  gasto: 'deudora'
+});
 
 function texto(valor) {
-  return typeof valor === 'string' ? valor.trim() : '';
+  return String(valor ?? '').trim();
 }
 
-export function normalizarDescripcionCuenta(valor) {
-  return texto(valor);
+function listaSegura(cuentas) {
+  return Array.isArray(cuentas) ? cuentas : [];
 }
 
-export function validarCuenta(payload = {}, { cuentas = [], id = null } = {}) {
+function codigoRepetido(codigo, cuentas, id) {
+  const excluir = id !== null && id !== undefined && id !== '';
+  return cuentas.some((cuenta) => {
+    if (texto(cuenta?.codigo) !== codigo) return false;
+    return !(excluir && String(cuenta?.id ?? '') === String(id));
+  });
+}
+
+export function validarCuenta(cuenta, cuentas = []) {
   const errores = {};
-  const code = texto(payload.code);
-  const name = texto(payload.name);
-  const type = texto(payload.type);
-  const parentId = texto(payload.parent_id) || null;
-  const status = texto(payload.status) || 'activa';
+  const codigo = texto(cuenta?.codigo);
+  const nombre = texto(cuenta?.nombre);
+  const tipo = texto(cuenta?.tipo);
+  const naturaleza = texto(cuenta?.naturaleza);
 
-  if (!code) errores.code = 'El código es obligatorio';
-  else if (cuentas.some((c) => c.id !== id && texto(c.code) === code)) {
-    errores.code = 'Ya existe una cuenta con ese código';
+  if (codigo === '') errores.codigo = 'Ingresa el código de la cuenta.';
+  else if (codigoRepetido(codigo, listaSegura(cuentas), cuenta?.id)) {
+    errores.codigo = 'El código de la cuenta ya está registrado.';
   }
 
-  if (!name) errores.name = 'El nombre es obligatorio';
-
-  if (!TIPOS_CUENTA.includes(type)) {
-    errores.type = `El tipo debe ser uno de: ${TIPOS_CUENTA.join(', ')}`;
-  }
-
-  if (!ESTADOS_CUENTA.includes(status)) {
-    errores.status = `El estado debe ser uno de: ${ESTADOS_CUENTA.join(', ')}`;
-  }
-
-  if (normalizarDescripcionCuenta(payload.description).length > 500) {
-    errores.description = 'La descripción no puede superar 500 caracteres';
-  }
-
-  if (parentId) {
-    if (parentId === id) {
-      errores.parent_id = 'Una cuenta no puede ser su propia cuenta padre';
-    } else {
-      const porId = new Map(cuentas.map((c) => [c.id, c]));
-      const padre = porId.get(parentId);
-      if (!padre) {
-        errores.parent_id = 'La cuenta padre seleccionada no existe';
-      } else {
-        const visitadas = new Set();
-        let actual = padre;
-        while (actual && actual.parent_id) {
-          if (actual.id === id || visitadas.has(actual.id)) {
-            errores.parent_id = 'La relación jerárquica no puede formar ciclos';
-            break;
-          }
-          visitadas.add(actual.id);
-          actual = porId.get(actual.parent_id);
-        }
-        if (!errores.parent_id && actual && actual.id === id) {
-          errores.parent_id = 'La relación jerárquica no puede formar ciclos';
-        }
-      }
-    }
+  if (nombre === '') errores.nombre = 'Ingresa el nombre de la cuenta.';
+  if (!TIPOS_VALIDOS.includes(tipo)) errores.tipo = 'Selecciona un tipo de cuenta válido.';
+  if (!NATURALEZAS_VALIDAS.includes(naturaleza)) errores.naturaleza = 'Selecciona una naturaleza válida.';
+  else if (TIPOS_VALIDOS.includes(tipo) && NATURALEZA_POR_TIPO[tipo] !== naturaleza) {
+    errores.naturaleza = 'La naturaleza no corresponde al tipo de la cuenta.';
   }
 
   return { valido: Object.keys(errores).length === 0, errores };

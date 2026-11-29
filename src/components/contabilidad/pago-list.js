@@ -1,155 +1,95 @@
-import { formatoMoneda, formatoFecha, escapeHtml, insigniaEstado, filtrarYPaginar, encabezadoOrdenable } from './comun.js';
-import { calcularEstadoPago, filtrarPagos } from '../../contabilidad/resumen-pagos.js';
-import { calcularEstadoPago as estadoPago } from '../../contabilidad/pagos.js';
-import { renderizarHistorialMovimiento } from './registro-actividad.js';
+import { fechaHoyISO, formatearFecha } from '../../contabilidad/fechas.js';
+import { calcularEstadoPago } from '../../contabilidad/pagos.js';
+import { filtrarPagos } from '../../contabilidad/resumen-pagos.js';
+import { ordenarRegistros } from '../../contabilidad/interfaz-config.js';
+import { celdaMonto, estadoChip, renderizarEstados, textoVacio } from './comun.js';
 
-function nombreEntidad(entidades, entityId) {
-  const entidad = entidades.find((e) => e.entity_id === entityId);
-  return entidad ? entidad.name : 'Cliente o proveedor desconocido';
+function celda(contenido, clase = '') {
+  const nodo = document.createElement('td');
+  if (clase) nodo.className = clase;
+  nodo.textContent = contenido === null || contenido === undefined ? '' : String(contenido);
+  return nodo;
 }
 
-function acciones(pago, estado, permitirMarcar, puedeVerHistorial, puedeEditar, puedeAnular, eliminable = true) {
-  const id = escapeHtml(pago.id);
-  const menuId = `acciones-pago-${id}`;
-  const botones = [
-    `<button type="button" class="secondary" data-action="ver-pago" data-id="${id}">Detalle</button>`
-  ];
-  if (puedeVerHistorial) {
-    botones.push(`<button type="button" class="secondary" data-action="ver-historial-pago" data-id="${id}">Historial</button>`);
-  }
-  if (!pago.soloLectura && estado !== 'anulado' && estado !== 'pagado') {
-    if (puedeEditar) {
-      botones.push(`<button type="button" class="secondary" data-action="editar-pago" data-id="${id}">Editar</button>`);
-    }
-    if (permitirMarcar) {
-      botones.push(`<button type="button" class="secondary" data-action="marcar-pagado" data-id="${id}">Marcar pagado</button>`);
-    }
-    if (puedeAnular) {
-      if (eliminable && (estado === 'pendiente' || estado === 'vencido')) {
-        botones.push(`<button type="button" class="danger" data-action="eliminar-pago" data-confirmar-eliminacion data-id="${id}">Eliminar</button>`);
-      }
-      botones.push(`<button type="button" class="danger" data-action="cancelar-pago" data-confirmar-eliminacion data-id="${id}">Cancelar</button>`);
-    }
-  }
-  return `
-    <div class="acciones-menu">
-      <button type="button" class="secondary acciones-menu-toggle" data-acciones-menu="${id}" aria-expanded="false" aria-controls="${menuId}" aria-label="Acciones para ${escapeHtml(pago.numero)}">Acciones</button>
-      <div class="acciones-menu-lista" id="${menuId}" hidden>${botones.join('')}</div>
-    </div>`;
+function celdaFecha(valor) {
+  const nodo = document.createElement('td');
+  const tiempo = document.createElement('time');
+  tiempo.dateTime = String(valor ?? '');
+  tiempo.textContent = formatearFecha(valor) || String(valor ?? '');
+  nodo.append(tiempo);
+  return nodo;
 }
 
-export function renderPagoList(container, pagos, {
-  entidades = [],
-  tipo = '',
-  entityId = '',
-  estado = 'todos',
-  fechaActual = new Date(),
-  permitirMarcar = true,
-  puedeEditar = true,
-  puedeAnular = true,
-  eliminable = true,
-  texto = '',
-  pagina = 1,
-  tamano = 50,
-  orden = undefined,
-  puedeVerHistorial = true
-} = {}) {
-  if (!container) return false;
-  container.innerHTML = '';
-  const porEstado = filtrarPagos(pagos, estado, fechaActual);
-  const porContexto = porEstado.filter((p) => (!tipo || p.tipo === tipo) && (!entityId || p.entity_id === entityId));
-  const resultado = filtrarYPaginar(porContexto, texto, {
-    pagina,
-    tamano,
-    campos: ['numero', 'tipo', 'method', 'notes']
-  });
-  const filtrados = resultado.registros;
-  if (filtrados.length === 0) return false;
-  const tabla = document.createElement('table');
-  tabla.className = 'tabla-financiera';
-  tabla.innerHTML = `
-    <thead>
-      <tr>
-        <th scope="col">Número</th>
-        ${encabezadoOrdenable('pagos', 'date', 'Fecha', 'date', orden)}
-        ${encabezadoOrdenable('pagos', 'fechaVencimiento', 'Vencimiento', 'date', orden)}
-        <th scope="col">Tipo</th>
-        <th scope="col">Cliente o proveedor</th>
-        ${encabezadoOrdenable('pagos', 'amount', 'Monto', 'amount', orden, 'num')}
-        <th scope="col">Método</th>
-        ${encabezadoOrdenable('pagos', 'estado', 'Estado', 'status', orden)}
-        <th scope="col">Acciones</th>
-      </tr>
-    </thead>
-    <tbody></tbody>`;
-  const cuerpo = tabla.querySelector('tbody');
-  for (const pago of filtrados) {
-    const estadoPagoCalculado = calcularEstadoPago(pago, fechaActual);
+function boton(accion, etiqueta, id) {
+  const nodo = document.createElement('button');
+  nodo.type = 'button';
+  nodo.className = 'boton-enlace';
+  nodo.dataset.accion = accion;
+  nodo.dataset.pagoId = String(id ?? '');
+  nodo.textContent = etiqueta;
+  nodo.setAttribute('aria-label', `${etiqueta} pago ${id ?? ''}`);
+  return nodo;
+}
+
+export function renderizarListaPagos(pagos, filtro = {}, fechaActual = fechaHoyISO()) {
+  if (typeof document === 'undefined') return null;
+  const tbody = document.querySelector('#lista-pagos');
+  if (!tbody) return null;
+  const total = document.querySelector('#pagos-total-resultados');
+  const referencia = fechaHoyISO(fechaActual);
+  const filtroBase = filtro && typeof filtro === 'object' && !Array.isArray(filtro)
+    ? { ...filtro }
+    : filtro;
+  let entidadTipo = '';
+  if (filtroBase && typeof filtroBase === 'object') {
+    entidadTipo = String(filtroBase.entidad ?? filtroBase.entidadTipo ?? '');
+    delete filtroBase.entidad;
+    if (String(filtroBase.tipo ?? '') === 'todos') filtroBase.tipo = '';
+    if (String(filtroBase.estado ?? '') === 'todos') filtroBase.estado = '';
+  }
+  const filtrados = filtrarPagos(pagos, filtroBase, referencia).filter((pago) => (
+    entidadTipo === '' || entidadTipo === 'todas' || String(pago?.entidadTipo ?? '') === entidadTipo
+  ));
+  const filas = ordenarRegistros(filtrados, 'fecha', 'desc');
+  tbody.replaceChildren();
+
+  for (const pago of filas) {
+    const estado = calcularEstadoPago(pago, referencia);
     const fila = document.createElement('tr');
-    fila.dataset.pagoId = pago.id;
-    fila.dataset.estadoPago = estadoPagoCalculado;
-    fila.innerHTML = `
-      <td>${escapeHtml(pago.numero)}</td>
-      <td>${formatoFecha(pago.date)}</td>
-      <td>${formatoFecha(pago.fechaVencimiento)}</td>
-      <td><span class="tipo-badge tipo-${escapeHtml(pago.tipo)}">${escapeHtml(pago.tipo)}</span></td>
-      <td>${escapeHtml(nombreEntidad(entidades, pago.entity_id))}</td>
-      <td class="num">${formatoMoneda(pago.amount)}</td>
-      <td>${escapeHtml(pago.method || '—')}</td>
-      <td>${insigniaEstado(estadoPagoCalculado)}</td>
-      <td class="acciones">${acciones(pago, estadoPagoCalculado, permitirMarcar, puedeVerHistorial, puedeEditar, puedeAnular, eliminable)}</td>`;
-    cuerpo.appendChild(fila);
-  }
-  container.appendChild(tabla);
-  container.querySelectorAll('[data-acciones-menu]').forEach((toggle) => {
-    toggle.addEventListener('click', () => {
-      const menu = document.getElementById(toggle.getAttribute('aria-controls'));
-      if (!menu) return;
-      const abierto = toggle.getAttribute('aria-expanded') === 'true';
-      toggle.setAttribute('aria-expanded', String(!abierto));
-      menu.hidden = abierto;
-    });
-  });
-  container.querySelectorAll('.acciones-menu-lista [data-action]').forEach((boton) => {
-    boton.addEventListener('click', () => {
-      const menu = boton.closest('.acciones-menu-lista');
-      const toggle = menu?.previousElementSibling;
-      if (!toggle || !menu) return;
-      toggle.setAttribute('aria-expanded', 'false');
-      menu.hidden = true;
-    });
-  });
-  container.dataset.paginaActual = String(resultado.pagina);
-  container.dataset.totalPaginas = String(resultado.totalPaginas);
-  container.dataset.totalRegistros = String(resultado.total);
-  return true;
-}
+    fila.dataset.registro = 'true';
+    fila.dataset.pagoId = String(pago?.id ?? '');
+    fila.dataset.estadoPago = estado;
+    fila.dataset.tipo = String(pago?.tipo ?? '');
+    fila.dataset.entidadTipo = String(pago?.entidadTipo ?? '');
+    fila.dataset.centavos = String(pago?.montoCentavos ?? pago?.monto ?? 0);
+    fila.dataset.fecha = String(pago?.fecha ?? '');
+    fila.dataset.vencimiento = String(pago?.vencimiento ?? '');
 
-export function renderPagoDetalle(container, pago, { entidades = [], asientos = [], eventos = [], puedeVerHistorial = true } = {}) {
-  if (!container) return;
-  if (!pago) {
-    container.innerHTML = '';
-    container.hidden = true;
-    delete container.dataset.movimientoId;
-    return;
+    fila.append(celda(pago?.numero), celda(pago?.tipo));
+    fila.append(celdaFecha(pago?.fecha), celdaFecha(pago?.vencimiento));
+    fila.append(celda(pago?.entidadNombre));
+    fila.append(celdaMonto(pago?.montoCentavos ?? pago?.monto ?? 0));
+    const estadoCelda = document.createElement('td');
+    estadoCelda.append(estadoChip(estado));
+    fila.append(estadoCelda);
+
+    const acciones = document.createElement('td');
+    acciones.append(
+      boton('editar-pago', 'Editar', pago?.id),
+      boton('marcar-pagado-pago', 'Marcar pagado', pago?.id),
+      boton('anular-pago', 'Anular', pago?.id),
+      boton('eliminar-pago', 'Eliminar', pago?.id),
+      boton('ver-historial-pago', 'Historial', pago?.id)
+    );
+    fila.append(acciones);
+    tbody.append(fila);
   }
-  const asiento = asientos.find((a) => a.id === pago.asiento_id);
-  container.hidden = false;
-  container.dataset.movimientoId = pago.id;
-  container.innerHTML = `
-    <h3>Detalle del pago ${escapeHtml(pago.numero)}</h3>
-    <dl class="detalle-pago">
-      <div><dt>Tipo</dt><dd>${escapeHtml(pago.tipo)}</dd></div>
-      <div><dt>Fecha</dt><dd>${formatoFecha(pago.date)}</dd></div>
-      <div><dt>Cliente o proveedor</dt><dd>${escapeHtml(nombreEntidad(entidades, pago.entity_id))}</dd></div>
-      <div><dt>Monto</dt><dd class="num">${formatoMoneda(pago.amount)}</dd></div>
-      <div><dt>Método</dt><dd>${escapeHtml(pago.method || '—')}</dd></div>
-      <div><dt>Estado</dt><dd>${insigniaEstado(estadoPago(pago))}</dd></div>
-      <div><dt>Asiento</dt><dd>${asiento ? escapeHtml(`${asiento.series || ''}-${asiento.folio}`) : '—'}</dd></div>
-      <div><dt>Notas</dt><dd>${escapeHtml(pago.notes || '—')}</dd></div>
-    </dl>
-    ${puedeVerHistorial ? '<h4>Historial de auditoría</h4><div data-historial-detalle="pago"></div>' : ''}`;
-  if (puedeVerHistorial) {
-    renderizarHistorialMovimiento(container.querySelector('[data-historial-detalle]'), eventos, { visible: true });
+
+  if (filas.length === 0) tbody.append(textoVacio('No hay pagos o cobros para mostrar.', 8));
+  if (total) {
+    total.textContent = `${filas.length} ${filas.length === 1 ? 'resultado' : 'resultados'}`;
+    total.dataset.resultados = String(filas.length);
   }
+  renderizarEstados(document.querySelector('#vista-pagos') || tbody);
+  return tbody;
 }

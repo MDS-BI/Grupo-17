@@ -1,53 +1,39 @@
-import { limpiarErrores, mostrarError } from './comun.js';
-
-function qs(id) {
-  return document.getElementById(id);
+function formulario() {
+  if (typeof document === 'undefined') return null;
+  return document.querySelector('#periodo-form');
 }
 
-const ERRORES = ['error-periodo-name', 'error-periodo-start', 'error-periodo-end', 'error-periodo-status'];
-
-function opcionAbierto() {
-  return [...qs('periodo-status').options].find((opcion) => opcion.value === 'abierto');
+function poner(selector, contenido) {
+  if (typeof document === 'undefined') return;
+  const nodo = document.querySelector(selector);
+  if (!nodo) return;
+  nodo.value = contenido === null || contenido === undefined ? '' : String(contenido);
 }
 
-export function clearPeriodoForm() {
-  qs('periodo-id').value = '';
-  qs('periodo-name').value = '';
-  qs('periodo-start').value = '';
-  qs('periodo-end').value = '';
-  qs('periodo-status').value = 'abierto';
-  const abierto = opcionAbierto();
-  if (abierto) abierto.disabled = false;
-  limpiarErrores(ERRORES);
-  qs('periodo-cancel-edit').hidden = true;
-  qs('periodo-submit').textContent = 'Guardar periodo';
+export function renderizarFormularioPeriodo(periodo = null) {
+  const nodo = formulario();
+  if (!nodo) return null;
+  const datos = periodo && typeof periodo === 'object' ? periodo : {};
+  poner('#periodo-nombre', datos.nombre ?? '');
+  poner('#periodo-fecha-inicio', datos.fechaInicio ?? '');
+  poner('#periodo-fecha-fin', datos.fechaFin ?? '');
+  nodo.dataset.periodoId = datos.id ?? '';
+  nodo.dataset.estado = datos.estado ?? '';
+  return nodo;
 }
 
-export function startPeriodoEdit(periodo) {
-  qs('periodo-id').value = periodo.id;
-  qs('periodo-name').value = periodo.name || '';
-  qs('periodo-start').value = periodo.startDate || '';
-  qs('periodo-end').value = periodo.endDate || '';
-  qs('periodo-status').value = periodo.status || 'abierto';
-  const abierto = opcionAbierto();
-  if (abierto) abierto.disabled = periodo.status === 'cerrado';
-  limpiarErrores(ERRORES);
-  qs('periodo-cancel-edit').hidden = false;
-  qs('periodo-submit').textContent = 'Actualizar periodo';
-}
-
-export function collectPeriodoPayload() {
+export function leerFormularioPeriodo() {
+  if (typeof document === 'undefined') return null;
+  const nodo = formulario();
+  if (!nodo) return null;
   return {
-    name: qs('periodo-name').value,
-    startDate: qs('periodo-start').value,
-    endDate: qs('periodo-end').value,
-    status: qs('periodo-status').value
+    id: nodo.dataset.periodoId || undefined,
+    nombre: document.querySelector('#periodo-nombre')?.value.trim() ?? '',
+    fechaInicio: document.querySelector('#periodo-fecha-inicio')?.value ?? '',
+    fechaFin: document.querySelector('#periodo-fecha-fin')?.value ?? ''
   };
 }
 
-export function showPeriodoErrors(errores = {}) {
-  mostrarError('error-periodo-name', errores.name);
-  mostrarError('error-periodo-start', errores.startDate);
-  mostrarError('error-periodo-end', errores.endDate);
-  mostrarError('error-periodo-status', errores.status);
+export function limpiarFormularioPeriodo() {
+  return renderizarFormularioPeriodo(null);
 }

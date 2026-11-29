@@ -1,324 +1,209 @@
-import { loadPagos, savePagos, loadAsientos, loadPeriodos, loadCuentas, loadSesion } from './almacenamiento.js';
-import { loadEntities, loadDocuments } from '../storage.js';
-import { validarPago } from './validaciones-pagos.js';
-import { desdeCentavos, sumarCentavos } from './dinero.js';
-import { fechaHoyISO } from './fechas.js';
-import { registrarEvento, calcularCambios, historialPorMovimiento } from './auditoria.js';
-import { asegurarEscrituraPeriodo, MENSAJE_PERIODO_CERRADO } from './validaciones-periodos.js';
-
-export const ESTADOS_PAGO_DERIVADOS = Object.freeze(['anulado', 'pagado', 'vencido', 'pendiente']);
-
-function generarId() {
-  return `pag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function ahora() {
-  return new Date().toISOString();
-}
+import { compararFechas, fechaHoyISO, validarFechaISO } from './fechas.js';
+import {
+  estadoPersistidoDe,
+  fechaVencimientoDe,
+  mensajesPagos,
+  montoCentavosDe,
+  validarPago,
+  validarPeriodoEditable
+} from './validaciones-pagos.js';
 
 function texto(valor) {
-  return typeof valor === 'string' ? valor.trim() : '';
+  return String(valor ?? '').trim();
 }
 
-function serieDe(series, tipo) {
-  return texto(series) || (tipo === 'cobro' ? 'COB' : 'PAG');
+function copiar(pago) {
+  return pago && typeof pago === 'object' ? { ...pago } : pago;
 }
 
-function fechaDe(valor) {
-  if (valor instanceof Date && !Number.isNaN(valor.getTime())) return valor.toISOString().slice(0, 10);
-  return texto(valor).slice(0, 10);
+function valorDe(datos, nombres) {
+  for (const nombre of nombres) {
+    if (datos[nombre] !== undefined) return datos[nombre];
+  }
+  return undefined;
 }
 
-function sesionDe(opciones = {}) {
-  if (opciones.sesion !== undefined) return opciones.sesion;
-  const actual = loadSesion();
-  return actual && (!actual.estado || actual.estado === 'autenticada') ? actual : null;
+function numeroDe(datos) {
+  if (texto(datos.numero) !== '') return texto(datos.numero);
+  const serie = texto(datos.serie);
+  const folio = datos.folio;
+  if (serie !== '' || folio !== undefined) return [serie, texto(folio)].filter((parte) => parte !== '').join('-');
+  return '';
 }
 
-function esAnulado(pago) {
-  return Boolean(pago && (pago.anulado || texto(pago.status) === 'cancelado'));
+function aplicarCambios(destino, datos) {
+  const campos = [
+    ['numero', ['numero']],
+    ['tipo', ['tipo']],
+    ['fecha', ['fecha', 'date']],
+    ['vencimiento', ['vencimiento', 'fechaVencimiento']],
+    ['entidadTipo', ['entidadTipo', 'tipoEntidad']],
+    ['entidadId', ['entidadId', 'entidad_id', 'entityId', 'entity_id']],
+    ['entidadNombre', ['entidadNombre', 'nombreEntidad', 'entityName']],
+    ['cuentaId', ['cuentaId', 'cuenta_id', 'accountId']],
+    ['metodo', ['metodo', 'method']],
+    ['montoCentavos', ['montoCentavos', 'monto', 'amount']],
+    ['notas', ['notas']],
+    ['estado', ['estado', 'status']],
+    ['asientoId', ['asientoId', 'asiento_id']]
+  ];
+  for (const [clave, nombres] of campos) {
+    const valor = valorDe(datos, nombres);
+    if (valor !== undefined) destino[clave] = valor;
+  }
 }
 
-function estadoBase(pago) {
-  if (esAnulado(pago)) return 'anulado';
-  const estado = texto(pago && pago.status);
-  if (estado === 'pagado' || estado === 'aplicado') return 'pagado';
-  return 'pendiente';
+function finalizar(destino, referencia) {
+  destino.monto = montoCentavosDe(destino);
+  destino.montoCentavos = destino.monto;
+  destino.estado = estadoPersistidoDe(destino);
+  destino.actualizadoEn = referencia;
+  return destino;
+}
+
+function resolverContexto(fechaActual, periodos) {
+  if (Array.isArray(fechaActual)) return { referencia: fechaHoyISO(), periodos: fechaActual };
+  return { referencia: fechaHoyISO(fechaActual), periodos: Array.isArray(periodos) ? periodos : [] };
+}
+
+function siguienteId(pagos) {
+  let mayor = 0;
+  for (const pago of Array.isArray(pagos) ? pagos : []) {
+    const coincidencia = /^pag-(\d+)$/.exec(texto(pago?.id));
+    if (coincidencia) mayor = Math.max(mayor, Number(coincidencia[1]));
+  }
+  return `pag-${String(mayor + 1).padStart(4, '0')}`;
+}
+
+function siguienteNumero(pagos, tipo) {
+  const prefijo = tipo === 'cobro' ? 'COB' : 'PAG';
+  let mayor = 1000;
+  for (const pago of Array.isArray(pagos) ? pagos : []) {
+    const coincidencia = /^(?:COB|PAG)-(\d+)$/.exec(texto(pago?.numero));
+    if (coincidencia) mayor = Math.max(mayor, Number(coincidencia[1]));
+  }
+  return `${prefijo}-${mayor + 1}`;
+}
+
+function idExiste(id, pagos) {
+  return (Array.isArray(pagos) ? pagos : []).some((pago) => texto(pago?.id) === id);
+}
+
+function numeroExiste(numero, pagos, idExcluido = '') {
+  return (Array.isArray(pagos) ? pagos : [])
+    .some((pago) => texto(pago?.id) !== idExcluido && texto(pago?.numero) === numero);
+}
+
+export function obtenerPago(id, pagos = []) {
+  const pago = (Array.isArray(pagos) ? pagos : []).find((item) => texto(item?.id) === texto(id));
+  return pago ? copiar(pago) : null;
+}
+
+export function listarPagos(pagos = []) {
+  return (Array.isArray(pagos) ? pagos : []).map(copiar);
+}
+
+export function crearPago(datos = {}, pagos = [], cuentas = [], periodos = [], fechaActual = fechaHoyISO(), usuarioRut = '') {
+  const origen = datos && typeof datos === 'object' ? datos : {};
+  const referencia = fechaHoyISO(fechaActual) || '';
+  const tipo = texto(valorDe(origen, ['tipo'])) || 'pago';
+  const pago = {
+    id: texto(origen.id) || siguienteId(pagos),
+    numero: numeroDe(origen) || siguienteNumero(pagos, tipo),
+    tipo,
+    fecha: '',
+    vencimiento: '',
+    entidadTipo: 'otro',
+    entidadId: '',
+    entidadNombre: '',
+    cuentaId: '',
+    metodo: 'transferencia',
+    montoCentavos: 0,
+    notas: '',
+    estado: 'pendiente',
+    asientoId: null,
+    creadoPor: usuarioRut,
+    creadoEn: referencia,
+    actualizadoEn: referencia
+  };
+  aplicarCambios(pago, origen);
+  finalizar(pago, referencia);
+
+  const errores = {};
+  if (idExiste(pago.id, pagos)) errores.id = 'El identificador del pago o cobro ya está registrado.';
+  if (numeroExiste(pago.numero, pagos)) errores.numero = mensajesPagos.numeroDuplicado;
+  Object.assign(errores, validarPago(pago, cuentas, periodos, referencia).errores);
+  if (Object.keys(errores).length > 0) return { pago: null, errores };
+  return { pago, errores: {} };
+}
+
+export function actualizarPago(id, datos = {}, pagos = [], cuentas = [], periodos = [], fechaActual = fechaHoyISO()) {
+  const { referencia, periodos: periodosValidos } = resolverContexto(fechaActual, periodos);
+  const anterior = obtenerPago(id, pagos);
+  if (!anterior) return { pago: null, errores: { id: mensajesPagos.pagoInexistente } };
+
+  const origen = datos && typeof datos === 'object' ? datos : {};
+  const actualizado = { ...anterior };
+  const numero = numeroDe(origen);
+  if (numero !== '') actualizado.numero = numero;
+  aplicarCambios(actualizado, origen);
+  finalizar(actualizado, referencia);
+  actualizado.id = anterior.id;
+  actualizado.creadoPor = anterior.creadoPor ?? '';
+  actualizado.creadoEn = anterior.creadoEn ?? '';
+
+  const errores = {};
+  if (numeroExiste(actualizado.numero, pagos, anterior.id)) errores.numero = mensajesPagos.numeroDuplicado;
+  const errorPeriodo = validarPeriodoEditable(anterior, periodosValidos);
+  if (errorPeriodo) errores.periodo = errorPeriodo;
+  Object.assign(errores, validarPago(actualizado, cuentas, periodosValidos, referencia).errores);
+  if (Object.keys(errores).length > 0) return { pago: null, errores };
+  return { pago: actualizado, errores: {} };
+}
+
+export function eliminarPago(id, pagos = [], fechaActual = fechaHoyISO(), periodos = []) {
+  const { periodos: periodosValidos } = resolverContexto(fechaActual, periodos);
+  const pago = obtenerPago(id, pagos);
+  const actuales = listarPagos(pagos);
+  if (!pago) return { pago: null, pagos: actuales, errores: { id: mensajesPagos.pagoInexistente } };
+  const errorPeriodo = validarPeriodoEditable(pago, periodosValidos);
+  if (errorPeriodo) return { pago: null, pagos: actuales, errores: { periodo: errorPeriodo } };
+  return { pago, pagos: actuales.filter((item) => item.id !== pago.id), errores: {} };
+}
+
+function cambiarEstado(id, estado, pagos, fechaActual, periodos) {
+  const { referencia, periodos: periodosValidos } = resolverContexto(fechaActual, periodos);
+  const pago = obtenerPago(id, pagos);
+  const actuales = listarPagos(pagos);
+  if (!pago) return { pago: null, pagos: actuales, errores: { id: mensajesPagos.pagoInexistente } };
+  if (estadoPersistidoDe(pago) === 'anulado' && estado !== 'anulado') {
+    return { pago: null, pagos: actuales, errores: { estado: 'No se puede modificar un pago o cobro anulado.' } };
+  }
+  const errorPeriodo = validarPeriodoEditable(pago, periodosValidos);
+  if (errorPeriodo) return { pago: null, pagos: actuales, errores: { periodo: errorPeriodo } };
+  const actualizado = { ...pago, estado, actualizadoEn: referencia };
+  return {
+    pago: actualizado,
+    pagos: actuales.map((item) => (item.id === actualizado.id ? copiar(actualizado) : item)),
+    errores: {}
+  };
+}
+
+export function marcarPagado(id, pagos = [], fechaActual = fechaHoyISO(), periodos = []) {
+  return cambiarEstado(id, 'pagado', pagos, fechaActual, periodos);
+}
+
+export function anularPago(id, pagos = [], fechaActual = fechaHoyISO(), periodos = []) {
+  return cambiarEstado(id, 'anulado', pagos, fechaActual, periodos);
 }
 
 export function calcularEstadoPago(pago, fechaActual = fechaHoyISO()) {
-  const base = estadoBase(pago);
-  if (base !== 'pendiente') return base;
-  const vencimiento = fechaDe(pago && pago.fechaVencimiento) || fechaDe(pago && pago.date);
-  const hoy = fechaDe(fechaActual);
-  return vencimiento && vencimiento < hoy ? 'vencido' : 'pendiente';
-}
-
-export function esPagoVigente(pago, fechaActual = fechaHoyISO()) {
-  return calcularEstadoPago(pago, fechaActual) !== 'anulado';
-}
-
-export function resumirEstadosPago(pagos = [], fechaActual = fechaHoyISO()) {
-  const resumen = {};
-  const importes = {};
-  for (const estado of ESTADOS_PAGO_DERIVADOS) {
-    resumen[estado] = { cantidad: 0, totalCentavos: 0 };
-    importes[estado] = [];
+  const estado = estadoPersistidoDe(pago);
+  if (estado !== 'pendiente') return estado;
+  const vencimiento = fechaVencimientoDe(pago);
+  const referencia = fechaHoyISO(fechaActual);
+  if (validarFechaISO(vencimiento) && validarFechaISO(referencia) && compararFechas(vencimiento, referencia) < 0) {
+    return 'vencido';
   }
-  for (const pago of pagos) {
-    const estado = calcularEstadoPago(pago, fechaActual);
-    resumen[estado].cantidad += 1;
-    importes[estado].push(pago.amount);
-  }
-  for (const estado of ESTADOS_PAGO_DERIVADOS) {
-    resumen[estado].totalCentavos = sumarCentavos(importes[estado]);
-  }
-  return resumen;
+  return 'pendiente';
 }
-
-export function listarPagos() {
-  return [...loadPagos()].sort((a, b) => {
-    const porFecha = String(b.date).localeCompare(String(a.date));
-    if (porFecha !== 0) return porFecha;
-    return String(a.numero).localeCompare(String(b.numero));
-  });
-}
-
-export function obtenerPago(id) {
-  return loadPagos().find((p) => p.id === id) || null;
-}
-
-export function siguienteFolio(series = '', tipo = 'pago') {
-  const serie = serieDe(series, tipo);
-  const folios = loadPagos()
-    .filter((p) => serieDe(p.series, p.tipo) === serie)
-    .map((p) => Number(p.folio))
-    .filter(Number.isInteger);
-  return folios.length === 0 ? 1001 : Math.max(...folios) + 1;
-}
-
-function dependencias() {
-  return {
-    entidades: loadEntities(),
-    documentos: loadDocuments(),
-    asientos: loadAsientos()
-  };
-}
-
-function banderaAnulacion(pago, marca = ahora()) {
-  const anulado = esAnulado(pago);
-  return {
-    anulado,
-    anuladoEn: anulado ? texto(pago.anuladoEn) || marca : undefined
-  };
-}
-
-function auditarPago({ accion, antes, despues, sesion, cambios = [], descripcion }) {
-  const movimiento = despues || antes || {};
-  registrarEvento({
-    accion,
-    modulo: 'pagos',
-    tipoMovimiento: 'pago',
-    entidad: 'pago',
-    entidadId: movimiento.id,
-    numero: movimiento.numero,
-    sesion,
-    cambios,
-    descripcion
-  });
-}
-
-function cambiosDePago(antes, despues) {
-  const cambios = calcularCambios(antes, despues, [
-    'date', 'fechaVencimiento', 'entity_id', 'asiento_id',
-    'amount', 'status', 'anulado', 'anuladoEn', 'method', 'notes'
-  ]);
-  if (cambios.some((cambio) => cambio.campo === 'status' || cambio.campo === 'anulado')) {
-    return [
-      {
-        campo: 'estado',
-        valorAnterior: calcularEstadoPago(antes),
-        valorNuevo: calcularEstadoPago(despues)
-      },
-      ...cambios.filter((cambio) => cambio.campo !== 'status' && cambio.campo !== 'anulado')
-    ];
-  }
-  return cambios;
-}
-
-export function crearPago(payload = {}, opciones = {}) {
-  const tipo = texto(payload.tipo) || 'pago';
-  const series = serieDe(payload.series, tipo);
-  const folio = payload.folio === undefined || payload.folio === null || payload.folio === ''
-    ? siguienteFolio(series, tipo)
-    : Number(payload.folio);
-  const numero = texto(payload.numero) || `${series}-${folio}`;
-  const pagos = loadPagos();
-  asegurarEscrituraPeriodo(null, payload.date, loadPeriodos());
-  const { entidades, documentos, asientos } = dependencias();
-  const datos = {
-    ...payload,
-    tipo,
-    series,
-    folio,
-    numero,
-    currency: 'CLP',
-    status: payload.status || 'pendiente'
-  };
-  const revision = validarPago(datos, { pagos, entidades, documentos, asientos });
-  if (!revision.valido) throw new Error(Object.values(revision.errores)[0]);
-  const marca = ahora();
-  const anulacion = banderaAnulacion({ ...datos, status: revision.status }, marca);
-  const pago = {
-    id: generarId(),
-    numero: revision.numero,
-    series,
-    folio,
-    tipo,
-    date: payload.date,
-    fechaVencimiento: texto(payload.fechaVencimiento),
-    entity_id: texto(payload.entity_id),
-    asiento_id: texto(payload.asiento_id) || null,
-    amount: revision.centavos,
-    currency: 'CLP',
-    method: texto(payload.method) || null,
-    status: revision.status,
-    ...anulacion,
-    notes: texto(payload.notes),
-    createdAt: marca,
-    updatedAt: marca
-  };
-  savePagos([...pagos, pago]);
-  auditarPago({
-    accion: 'crear',
-    despues: pago,
-    sesion: sesionDe(opciones),
-    descripcion: `Creó el ${pago.tipo} ${pago.numero}`
-  });
-  return pago;
-}
-
-export function actualizarPago(id, cambios = {}, opciones = {}) {
-  const pagos = loadPagos();
-  const indice = pagos.findIndex((p) => p.id === id);
-  if (indice === -1) throw new Error('Pago no encontrado');
-  const actual = pagos[indice];
-  const fusionado = { ...actual, ...cambios };
-  asegurarEscrituraPeriodo(actual.date, fusionado.date, loadPeriodos());
-  if (esAnulado(actual) && !cambios.anular) {
-    throw new Error('Los pagos anulados solo pueden consultarse');
-  }
-  if (estadoBase(actual) === 'pagado' && !cambios.anular && texto(cambios.status) !== 'cancelado') {
-    throw new Error('Los pagos pagados solo pueden consultarse');
-  }
-  const series = serieDe(fusionado.series, fusionado.tipo || actual.tipo);
-  const folio = Number(fusionado.folio);
-  const numero = texto(fusionado.numero) || `${series}-${folio}`;
-  const { entidades, documentos, asientos } = dependencias();
-  const monto = cambios.amount !== undefined
-    ? cambios.amount
-    : (actual.amount === undefined ? '' : desdeCentavos(actual.amount));
-  const datos = { ...fusionado, series, folio, numero, amount: monto, currency: 'CLP' };
-  const revision = validarPago(datos, { pagos, entidades, documentos, asientos, id });
-  if (!revision.valido) throw new Error(Object.values(revision.errores)[0]);
-  const marca = ahora();
-  const actualizado = {
-    ...actual,
-    numero: revision.numero,
-    series,
-    folio,
-    tipo: texto(fusionado.tipo) || actual.tipo,
-    date: fusionado.date,
-    fechaVencimiento: texto(fusionado.fechaVencimiento),
-    entity_id: texto(fusionado.entity_id),
-    asiento_id: texto(fusionado.asiento_id) || null,
-    amount: revision.centavos,
-    currency: 'CLP',
-    method: texto(fusionado.method) || null,
-    status: revision.status,
-    ...banderaAnulacion({ ...fusionado, status: revision.status }, marca),
-    notes: texto(fusionado.notes),
-    updatedAt: marca
-  };
-  const cambiosDetectados = cambiosDePago(actual, actualizado);
-  const lista = [...pagos];
-  lista[indice] = actualizado;
-  savePagos(lista);
-  if (cambiosDetectados.length > 0) {
-    auditarPago({
-      accion: opciones.accionAuditoria || (esAnulado(actualizado) ? 'anular' : 'editar'),
-      antes: actual,
-      despues: actualizado,
-      sesion: sesionDe(opciones),
-      cambios: cambiosDetectados,
-      descripcion: opciones.descripcionAuditoria
-        || `Editó el ${actualizado.tipo} ${actualizado.numero}`
-    });
-  }
-  return actualizado;
-}
-
-export function cancelarPago(id, opciones = {}) {
-  const actual = obtenerPago(id);
-  if (!actual) throw new Error('Pago no encontrado');
-  if (esAnulado(actual)) return actual;
-  return actualizarPago(id, { status: 'cancelado' }, {
-    ...opciones,
-    accionAuditoria: 'anular',
-    descripcionAuditoria: `Anuló el ${actual.tipo} ${actual.numero}`
-  });
-}
-
-export function marcarPagado(id, opciones = {}) {
-  const actual = obtenerPago(id);
-  if (!actual) throw new Error('Pago no encontrado');
-  if (esAnulado(actual)) throw new Error('Los pagos anulados solo pueden consultarse');
-  if (estadoBase(actual) === 'pagado') throw new Error('Los pagos pagados solo pueden consultarse');
-  return actualizarPago(id, { status: 'pagado' }, {
-    ...opciones,
-    accionAuditoria: 'editar',
-    descripcionAuditoria: `Marcó como pagado el ${actual.tipo} ${actual.numero}`
-  });
-}
-
-export function normalizarEstadosHeredados() {
-  const pagos = loadPagos();
-  const normalizados = pagos.map((pago) => {
-    const status = pago.status === 'aplicado' ? 'pagado' : texto(pago.status);
-    const anulacion = banderaAnulacion({ ...pago, status });
-    return {
-      ...pago,
-      status,
-      ...anulacion,
-      updatedAt: pago.status === status && pago.anulado === anulacion.anulado
-        ? pago.updatedAt
-        : ahora()
-    };
-  });
-  if (pagos.some((pago, indice) => pago.status !== normalizados[indice].status
-    || Boolean(pago.anulado) !== normalizados[indice].anulado)) {
-    savePagos(normalizados);
-    return true;
-  }
-  return false;
-}
-
-export function eliminarPago(id, opciones = {}) {
-  const pagos = loadPagos();
-  const pago = pagos.find((p) => p.id === id);
-  if (!pago) throw new Error('Pago no encontrado');
-  asegurarEscrituraPeriodo(pago.date, pago.date, loadPeriodos());
-  if (esAnulado(pago)) throw new Error('Los pagos anulados solo pueden consultarse');
-  if (estadoBase(pago) === 'pagado') throw new Error('Los pagos pagados solo pueden consultarse');
-  if (texto(pago.status) !== 'pendiente') {
-    throw new Error('Solo se pueden eliminar pagos pendientes; los demás se anulan lógicamente');
-  }
-  if (historialPorMovimiento('pago', id).length > 0) {
-    const anulado = cancelarPago(id, opciones);
-    return { eliminado: false, anulado: true, pago: anulado };
-  }
-  savePagos(pagos.filter((p) => p.id !== id));
-  return { eliminado: true };
-}
-
-export { MENSAJE_PERIODO_CERRADO };

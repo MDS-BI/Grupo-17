@@ -1,74 +1,113 @@
-﻿import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { crearDom } from '../../setup/contabilidad.js';
+import { describe, it, expect } from 'vitest';
 import {
-  IDENTIDAD_EMPRESA,
   NOMBRE_EMPRESA,
-  PALETA_ESTADOS,
+  IDENTIDAD_EMPRESA,
   paleta,
+  PALETA_ESTADOS,
+  iconoSeccion,
+  ordenarRegistros,
   confirmarEliminacion,
-  mostrarMensaje,
   obtenerOpcionesMenu
 } from '../../../src/contabilidad/interfaz-config.js';
-import { claseEstado } from '../../../src/components/contabilidad/comun.js';
 
-const ADMIN = { rolId: 'administrador' };
-const TESORERO = { rolId: 'tesorero' };
-
-describe('interfaz-config', () => {
-  let dom;
-
-  beforeEach(() => {
-    dom = crearDom();
-  });
-
-  afterEach(() => {
-    dom.window.close();
-  });
-
-  it('mantiene la identidad corporativa inmutable', () => {
-    expect(Object.isFrozen(IDENTIDAD_EMPRESA)).toBe(true);
+describe('identidad y paleta compartidas', () => {
+  it('fija el nombre y la identidad corporativa', () => {
+    expect(NOMBRE_EMPRESA).toBe('Comercial Los Andes SpA');
     expect(IDENTIDAD_EMPRESA.nombre).toBe(NOMBRE_EMPRESA);
-    expect(IDENTIDAD_EMPRESA.nombre).toBe('Comercial Los Andes SpA');
-    expect(IDENTIDAD_EMPRESA.logotipo).toBe('svg-en-linea');
+    expect(IDENTIDAD_EMPRESA.ariaLabel).toBe('Logo de Comercial Los Andes SpA');
   });
 
-  it('expone la paleta contractual y la reutilizan las insignias de estado', () => {
-    expect(Object.keys(paleta)).toEqual(expect.arrayContaining([
-      'primario', 'exito', 'error', 'advertencia', 'informacion', 'texto', 'fondo'
-    ]));
-    expect(claseEstado('pagado')).toBe(PALETA_ESTADOS.pagado);
-    expect(claseEstado('pendiente')).toBe(PALETA_ESTADOS.pendiente);
-    expect(claseEstado('vencido')).toBe(PALETA_ESTADOS.vencido);
+  it('define tokens semánticos y clases de estado', () => {
+    expect(paleta.exito).toBe('#16794c');
+    expect(paleta.error).toBe('#b42318');
+    expect(PALETA_ESTADOS.aprobado).toBe('estado-ok');
+    expect(PALETA_ESTADOS.vencido).toBe('estado-error');
+    expect(iconoSeccion('cuentas')).toBe('☰');
+  });
+});
+
+describe('ordenación de registros', () => {
+  const registros = [
+    { id: 1, fecha: '2026-12-01', montoCentavos: 3000, estado: 'aprobado', nombre: 'Álvarez' },
+    { id: 2, fecha: '2026-10-01', montoCentavos: -1500, estado: 'borrador', nombre: 'beta' },
+    { id: 3, fecha: '2026-11-01', montoCentavos: 2000, estado: 'pendiente', nombre: 'zeta' }
+  ];
+
+  it('ordena fechas ISO en ambos sentidos sin mutar la entrada', () => {
+    const original = [...registros];
+    expect(ordenarRegistros(registros, 'fecha').map((registro) => registro.id)).toEqual([2, 3, 1]);
+    expect(ordenarRegistros(registros, 'fecha', 'desc').map((registro) => registro.id)).toEqual([1, 3, 2]);
+    expect(registros).toEqual(original);
+    expect(ordenarRegistros(registros, 'fecha')[0]).not.toBe(registros[0]);
   });
 
-  it('confirma eliminaciones a través del diálogo del navegador', () => {
-    globalThis.confirm = vi.fn(() => false);
-    dom.window.confirm = globalThis.confirm;
-    expect(confirmarEliminacion('¿Eliminar?')).toBe(false);
-    expect(globalThis.confirm).toHaveBeenCalledWith('¿Eliminar?');
+  it('ordena montos en centavos y estados por su jerarquía', () => {
+    expect(ordenarRegistros(registros, 'montoCentavos').map((registro) => registro.id)).toEqual([2, 3, 1]);
+    expect(ordenarRegistros(registros, 'montoCentavos', 'desc').map((registro) => registro.id)).toEqual([1, 3, 2]);
+    expect(ordenarRegistros(registros, 'estado').map((registro) => registro.id)).toEqual([2, 3, 1]);
+    expect(ordenarRegistros(registros, 'estado', 'desc').map((registro) => registro.id)).toEqual([1, 3, 2]);
   });
 
-  it('muestra mensajes con el token semántico compartido', () => {
-    const contenedor = document.querySelector('[data-mensaje="global"]');
-    expect(contenedor).not.toBeNull();
+  it('ordena texto ignorando tildes y conserva el orden estable de equivalentes', () => {
+    expect(ordenarRegistros(registros, 'nombre').map((registro) => registro.id)).toEqual([1, 2, 3]);
+    const empatados = [{ id: 'a', nombre: 'Ana' }, { id: 'b', nombre: 'ana' }];
+    expect(ordenarRegistros(empatados, 'nombre').map((registro) => registro.id)).toEqual(['a', 'b']);
+  });
+});
 
-    mostrarMensaje('exito', 'Guardado correctamente.');
-    expect(contenedor.textContent).toBe('Guardado correctamente.');
-    expect(contenedor.dataset.tipo).toBe('exito');
-    expect(contenedor.hidden).toBe(false);
+describe('opciones de menú', () => {
+  const permisos = [
+    { seccion: 'pagos', acceso: 'escritura', acciones: ['crear'], visibleEnMenu: true },
+    { seccion: 'reportes', acceso: 'lectura', acciones: [], visibleEnMenu: true },
+    { seccion: 'cuentas', acceso: 'lectura', acciones: [], visibleEnMenu: false },
+    { seccion: 'auditoria', acceso: 'lectura', acciones: [], visibleEnMenu: true }
+  ];
 
-    mostrarMensaje('error', '');
-    expect(contenedor.hidden).toBe(true);
+  it('deriva las secciones permitidas y excluye las ocultas', () => {
+    const opciones = obtenerOpcionesMenu(permisos, 'auditor');
+    expect(opciones.map((opcion) => opcion.seccion)).toEqual(['pagos', 'reportes', 'auditoria']);
+    expect(opciones[0].etiqueta).toBe('Pagos y cobros');
+    expect(opciones[0].pantalla).toBe('pagos');
+    expect(opciones[0].acciones).toEqual(['crear']);
+    expect(opciones.every((opcion) => opcion.rolId === 'auditor')).toBe(true);
   });
 
-  it('deriva las mismas opciones para menú amplio y drawer móvil', () => {
-    const amplio = obtenerOpcionesMenu(ADMIN, 1280).map((opcion) => opcion.pantalla);
-    const movil = obtenerOpcionesMenu(ADMIN, 640).map((opcion) => opcion.pantalla);
-    expect(amplio).toEqual(movil);
-    expect(amplio).toEqual(expect.arrayContaining(['dashboard', 'cuentas', 'asientos', 'pagos', 'periodos', 'reportes']));
+  it('produce las mismas opciones desde permisos de sesión y con distinto orden de entrada', () => {
+    const opciones = obtenerOpcionesMenu(permisos, 'auditor');
+    const desdeSesion = obtenerOpcionesMenu({ permisos, rolId: 'auditor' }, 'auditor');
+    const reordenados = obtenerOpcionesMenu([...permisos].reverse(), 'auditor');
+    expect(desdeSesion).toEqual(opciones);
+    expect(reordenados).toEqual(opciones);
+  });
 
-    const tesorero = obtenerOpcionesMenu(TESORERO, 640).map((opcion) => opcion.pantalla);
-    expect(tesorero).toContain('pagos');
-    expect(tesorero).not.toContain('cuentas');
+  it('devuelve una lista vacía cuando no hay accesos visibles', () => {
+    expect(obtenerOpcionesMenu([], 'contador')).toEqual([]);
+    expect(obtenerOpcionesMenu(null, 'contador')).toEqual([]);
+  });
+});
+
+describe('confirmación de eliminación', () => {
+  it('usa la confirmación del entorno y respeta cancelación', () => {
+    const ventanaOriginal = globalThis.window;
+    try {
+      globalThis.window = { confirm: (mensaje) => mensaje.includes('Cuenta de ejemplo') };
+      expect(confirmarEliminacion('Cuenta de ejemplo')).toBe(true);
+      expect(confirmarEliminacion('Otra cuenta')).toBe(false);
+    } finally {
+      globalThis.window = ventanaOriginal;
+    }
+  });
+
+  it('devuelve falto si no hay confirmación disponible', () => {
+    const ventanaOriginal = globalThis.window;
+    const confirmacionOriginal = globalThis.confirm;
+    try {
+      globalThis.window = undefined;
+      globalThis.confirm = undefined;
+      expect(confirmarEliminacion('Cuenta de ejemplo')).toBe(false);
+    } finally {
+      globalThis.window = ventanaOriginal;
+      globalThis.confirm = confirmacionOriginal;
+    }
   });
 });
