@@ -5,13 +5,12 @@
 **Estado**: Borrador  
 **Entrada**: Descripción del usuario: "Desarrollar un módulo de Contabilidad y Finanzas para un sistema ERP, que permita gestionar cuentas contables, registrar asientos contables, administrar pagos y cobros, gestionar periodos contables y consultar reportes financieros."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar historia de usuario 8: inicio de sesión con RUT y contraseña. Roles: Administrador financiero, Contador, Tesorero y Auditor. Crear un usuario de prueba ficticio por rol. Cada rol ve un panel de inicio distinto. Mostrar error si el RUT o la contraseña son incorrectos. Botón de cerrar sesión."
-**Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar historia de usuario 9: permisos por rol. Administrador financiero hace todo y abre o cierra periodos. Contador gestiona cuentas y asientos. Tesorero registra pagos y cobros. Auditor solo consulta reportes. El menú oculta lo que el rol no puede usar."
-**Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar historia de usuario 10: botón visible en el panel para cargar datos de ejemplo de al menos 4 periodos (cuentas, asientos y pagos) y botón para restablecer datos."
+**Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar historia de usuario 9: permisos por rol. Administrador financiero hace todo, consulta y cierra periodos. Contador gestiona cuentas y asientos. Tesorero registra pagos y cobros. Auditor solo consulta reportes. El menú oculta lo que el rol no puede usar."
+**Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar historia de usuario 10: botón visible en el panel para cargar datos de ejemplo de cinco periodos (2026-07 a 2026-11, con cuentas, asientos y pagos) y botón para restablecer datos."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar historia de usuario 11: quitar del menú Entidades, Documentos y Búsqueda. Que no haya dos botones que lleven a la misma pantalla."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar historia de usuario 12: resumen de pagos por estado (pendiente, pagado, vencido) con filtro por estado."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas: eliminar del menú lateral Entidades, Documentos y Búsqueda porque no pertenecen al módulo. El menú lateral solo se muestra después de iniciar sesión y solo con las secciones que el rol puede usar."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar una nueva historia de usuario: como Contador, quiero generar Libro Mayor, Balance de Comprobación, Estado de Resultados y Balance General por periodo, para conocer la situación financiera de la empresa."
-**Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar una nueva historia de usuario: como Administrador financiero, quiero cerrar un periodo contable para que nadie pueda registrar ni modificar asientos o pagos en ese periodo."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar una nueva historia de usuario: como Administrador financiero, quiero cerrar un periodo contable para que nadie pueda registrar ni modificar asientos o pagos en ese periodo."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar una nueva historia de usuario: como Auditor, quiero ver un registro de quién creó, editó o anuló cada asiento y pago, con fecha y hora, para controlar riesgos."
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar una nueva historia de usuario: como Tesorero, quiero ver en el panel alertas de pagos vencidos y de pagos que vencen esta semana."
@@ -40,7 +39,7 @@ La implementación inicial se enfocará en una interfaz frontend funcional que p
 
 - Q: ¿El alcance MVP debe incluir el registro y la consulta de pagos y cobros descritos en la Historia de Usuario 4? (FR-013–FR-016) → A: Incluir pagos y cobros en el MVP (registro, listado y detalle).
 - Q: ¿El MVP debe incluir un ciclo de estados para los asientos contables (borrador → aprobado → cancelado) con bloqueo de edición una vez aprobados? → A: Incluir el ciclo completo: borrador, aprobado y cancelado, con bloqueo de edición tras aprobar.
-- Q: Cuando se elimina un Documento que tiene asientos contables asociados, ¿qué comportamiento debe aplicar el sistema? → A: RESTRICT: impedir borrar el documento mientras existan asientos asociados.
+- Q: ¿Cómo se conserva la trazabilidad de un asiento originado en un Documento? → A: Mediante `sourceDocumentId`; la gestión de documentos queda fuera del MVP.
 - Q: ¿El sistema debe permitir que existan periodos contables con fechas superpuestas? → A: Prohibir cualquier solapamiento entre periodos, abiertos o cerrados.
 - Q: ¿El módulo manejará una sola moneda o registrará operaciones en varias monedas? → A: Una sola moneda (CLP) para todo el módulo, sin conversión.
 
@@ -99,9 +98,9 @@ Como contador, quiero registrar asientos contables indicando las cuentas involuc
 
 ### Historia de Usuario 4 - Registrar y consultar pagos (Prioridad: P1)
 
-Como encargado de tesorería, quiero registrar y consultar los pagos y cobros realizados por la empresa, para mantener un control de los movimientos de dinero y su relación con las entidades y documentos correspondientes.
+Como encargado de tesorería, quiero registrar y consultar los pagos y cobros realizados por la empresa, para mantener un control de los movimientos de dinero y su relación con las entidades y el asiento contable correspondiente, cuando existe.
 
-**Por qué esta prioridad**: El registro de pagos y cobros permite realizar un seguimiento de las operaciones financieras y mantener relacionada la información de los movimientos de dinero con clientes, proveedores y documentos asociados.
+**Por qué esta prioridad**: El registro de pagos y cobros permite realizar un seguimiento de las operaciones financieras y mantener relacionada la información de los movimientos de dinero con clientes, proveedores y asientos contables asociados.
 
 **Prueba Independiente**: Un usuario puede registrar un pago o cobro indicando su monto, fecha, tipo y entidad relacionada, y posteriormente visualizarlo en el listado de pagos.
 
@@ -109,7 +108,7 @@ Como encargado de tesorería, quiero registrar y consultar los pagos y cobros re
 
 1. **Dado** que el usuario se encuentra en la sección de pagos, **cuando** registra un nuevo pago o cobro ingresando la fecha, monto, tipo y entidad relacionada, **entonces** el sistema guarda el registro y lo muestra en el listado.
 2. **Dado** que el usuario está registrando un pago, **cuando** selecciona una entidad existente, **entonces** el pago queda asociado a dicha entidad
-3. **Dado** que el usuario registra un pago relacionado con un documento, **cuando** selecciona el documento correspondiente, **entonces** el sistema mantiene la relación entre ambos registros.
+3. **Dado** que existe un pago con asiento contable generado, **cuando** el usuario consulta su detalle, **entonces** puede ver el asiento vinculado y no se ofrece ningún documento asociado al pago.
 4. **Dada** una lista de pagos registrados, **cuando** el usuario selecciona uno de ellos, **entonces** puede consultar sus detalles
 5. **Dado** que el usuario intenta registrar un pago sin completar los campos obligatorios, **cuando** confirma el registro, **entonces** el sistema impide guardar y muestra un mensaje indicando la información faltante.
 
@@ -121,7 +120,7 @@ Como administrador contable, quiero crear, consultar y gestionar los periodos co
 
 **Por qué esta prioridad**: La gestión de periodos permite organizar cronológicamente las operaciones contables y evitar que se registren nuevos movimientos en periodos que ya fueron cerrados.
 
-**Prueba Independiente**: Un usuario puede crear un periodo contable indicando su fecha de inicio y término, visualizarlo en un listado y cambiar su estado entre abierto y cerrado.
+**Prueba Independiente**: Un usuario puede crear un periodo contable indicando su fecha de inicio y término, visualizarlo en un listado, consultar su estado y cerrarlo cuando esté abierto.
 
 **Escenarios de Aceptación**:
 
@@ -184,7 +183,7 @@ Como administrador financiero, contador, tesorero o auditor, quiero acceder al m
 1. **Dado** que un usuario de prueba se encuentra en la pantalla de acceso, **cuando** ingresa su RUT y contraseña correctos, **entonces** el sistema lo reconoce y muestra el panel de inicio correspondiente a su rol.
 2. **Dado** que el usuario autenticado es el Administrador financiero, **cuando** carga su panel, **entonces** ve un resumen integral de la situación financiera, el estado de los periodos y los asuntos que requieren su atención.
 3. **Dado** que el usuario autenticado es el Contador, **cuando** carga su panel, **entonces** ve el plan de cuentas, los asientos pendientes y los reportes contables disponibles.
-4. **Dado** que el usuario autenticado es el Tesorero, **cuando** carga su panel, **entonces** ve los pagos y cobros recientes, el flujo de efectivo y las entidades o documentos relacionados.
+4. **Dado** que el usuario autenticado es el Tesorero, **cuando** carga su panel, **entonces** ve los pagos y cobros recientes, el flujo de efectivo y las entidades y asientos vinculados.
 5. **Dado** que el usuario autenticado es el Auditor, **cuando** carga su panel, **entonces** ve la trazabilidad de movimientos, los reportes emitidos y el historial de cambios disponible para consulta.
 6. **Dado** que un usuario ingresa un RUT que no corresponde a un usuario de prueba, **cuando** confirma el acceso, **entonces** el sistema muestra el mensaje "RUT o contraseña incorrectos" y no abre ningún panel.
 7. **Dado** que un usuario ingresa una contraseña incorrecta para un RUT válido, **cuando** confirma el acceso, **entonces** el sistema muestra el mismo mensaje de error y no abre ningún panel.
@@ -225,13 +224,13 @@ Como usuario autenticado del módulo, quiero que el menú muestre únicamente la
 
 **Escenarios de Aceptación**:
 
-1. **Dado** que inicia sesión el Administrador financiero, **cuando** se carga el menú, **entonces** ve todas las secciones del módulo, incluida la gestión de periodos con la acción de abrir o cerrar cada periodo.
+1. **Dado** que inicia sesión el Administrador financiero, **cuando** se carga el menú, **entonces** ve todas las secciones del módulo, incluida la gestión de periodos con consulta de estados y cierre de periodos abiertos.
 2. **Dado** que inicia sesión el Contador, **cuando** se carga el menú, **entonces** ve Cuentas contables, Asientos contables y Reportes, y no ve Pagos y cobros ni Gestión de periodos.
 3. **Dado** que inicia sesión el Tesorero, **cuando** se carga el menú, **entonces** ve Pagos y cobros, y no ve Cuentas contables, Asientos contables, Gestión de periodos ni Reportes.
 4. **Dado** que inicia sesión el Auditor, **cuando** se carga el menú, **entonces** ve únicamente Reportes en modo de consulta y no ve opciones para crear, editar, eliminar ni cambiar estados.
 5. **Dado** que un usuario intenta abrir una sección que su rol no puede usar, **cuando** realiza la acción, **entonces** el sistema muestra un mensaje de acceso no disponible y no presenta la información de esa sección.
 6. **Dado** que el Contador registra un asiento, **cuando** necesita seleccionar el periodo, **entonces** puede elegir un periodo abierto sin que se muestre la opción de cambiar su estado.
-7. **Dado** que el Tesorero consulta un pago, **cuando** revisa sus relaciones, **entonces** puede ver la entidad asociada sin acceder a la gestión de esa estructura; la consulta de documentos asociados a pagos queda fuera del MVP.
+7. **Dado** que el Tesorero consulta un pago, **cuando** revisa sus relaciones, **entonces** puede ver la entidad asociada y, cuando existe, el asiento vinculado, sin acceder a la gestión de esas estructuras; los pagos no se asocian a documentos.
 8. **Dado** que el Auditor consulta un reporte, **cuando** revisa la información, **entonces** puede filtrar por periodo pero no encuentra acciones de modificación sobre movimientos ni periodos.
 
 **Matriz de acceso por rol**:
@@ -242,7 +241,7 @@ Como usuario autenticado del módulo, quiero que el menú muestre únicamente la
 | Cuentas contables | Gestionar | Gestionar | No disponible | No disponible |
 | Asientos contables | Gestionar | Gestionar | No disponible | No disponible |
 | Pagos y cobros | Gestionar | No disponible | Registrar y consultar | No disponible |
-| Periodos contables | Gestionar y abrir/cerrar | No disponible | No disponible | No disponible |
+| Periodos contables | Gestionar, consultar y cerrar | No disponible | No disponible | No disponible |
 | Reportes financieros | Consultar | Consultar | No disponible | Consultar |
 | Entidades | No disponible | No disponible | No disponible | No disponible |
 | Documentos | No disponible | No disponible | No disponible | No disponible |
@@ -256,12 +255,12 @@ Como Administrador financiero, quiero tener en mi panel un botón para cargar da
 
 **Por qué esta prioridad**: El módulo se demuestra con información ficticia. Contar con acciones visibles permite iniciar cada prueba desde un estado conocido y recuperarse después de haber modificado la información durante una demostración.
 
-**Prueba Independiente**: El Administrador financiero carga la semilla, verifica la presencia de al menos cuatro periodos con cuentas, asientos y pagos, y luego restablece los datos para comprobar que el módulo vuelve a su estado inicial.
+**Prueba Independiente**: El Administrador financiero carga la semilla, verifica los periodos 2026-07 a 2026-11 con cuentas, asientos y pagos, y luego restablece los datos para comprobar que el módulo vuelve a su estado inicial.
 
 **Escenarios de Aceptación**:
 
 1. **Dado** que el Administrador financiero abre su panel, **cuando** revisa las acciones disponibles, **entonces** ve de forma visible los botones "Cargar datos de ejemplo" y "Restablecer datos".
-2. **Dado** que no existen datos financieros cargados, **cuando** el Administrador selecciona "Cargar datos de ejemplo", **entonces** el sistema carga una semilla determinista con al menos cuatro periodos contables no superpuestos y cerrados en orden cronológico, al menos ocho cuentas contables, al menos ocho asientos contables aprobados contablemente correctos y al menos cuatro pagos o cobros con vencimiento no anterior a su fecha, con al menos un asiento y un pago por periodo.
+2. **Dado** que no existen datos financieros cargados, **cuando** el Administrador selecciona "Cargar datos de ejemplo", **entonces** el sistema reemplaza el conjunto de demostración con una semilla determinista que incluye los periodos 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos y los periodos 2026-10 y 2026-11 abiertos con movimientos, sin solapamientos, al menos ocho cuentas contables, al menos ocho asientos contables aprobados contablemente correctos y al menos cinco pagos o cobros, al menos uno por periodo, con vencimiento no anterior a su fecha. La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; cargar o restablecer datos de demostración reemplaza el conjunto completo, incluidos los periodos cerrados.
 3. **Dado** que ya existen datos de ejemplo o registros creados, **cuando** el Administrador selecciona "Cargar datos de ejemplo" y confirma la acción, **entonces** el sistema reemplaza el conjunto anterior por la semilla sin duplicar periodos, cuentas, asientos ni pagos.
 4. **Dado** que la semilla fue cargada, **cuando** el Administrador consulta periodos, cuentas, asientos, pagos, reportes y gráficas, **entonces** todos muestran información coherente con los datos cargados.
 5. **Dado** que se carga la semilla en dos ocasiones distintas, **cuando** se comparan los resultados, **entonces** periodos, importes, fechas y cantidades son idénticos.
@@ -284,7 +283,7 @@ Como usuario del módulo, quiero que el menú no muestre Entidades, Documentos n
 
 1. **Dado** que inicia sesión cualquiera de los cuatro roles, **cuando** se carga el menú, **entonces** no se muestran las opciones "Entidades", "Documentos" ni "Búsqueda".
 2. **Dado** que un usuario revisa su panel de inicio, **cuando** busca accesos a esas tres áreas, **entonces** no encuentra botones ni enlaces que lleven a ellas.
-3. **Dado** que el Tesorero registra un pago, **cuando** necesita una entidad o un documento, **entonces** puede seleccionarlo dentro del formulario sin que exista una sección independiente para administrarlo.
+3. **Dado** que el Tesorero registra un pago, **cuando** necesita una entidad, **entonces** puede seleccionarla dentro del formulario sin que exista una sección independiente para administrarla; el asiento vinculado es opcional y se genera desde el pago.
 4. **Dado** que un usuario necesita localizar un registro, **cuando** utiliza una sección permitida, **entonces** aplica los filtros disponibles en esa sección sin una pantalla global de "Búsqueda".
 5. **Dado** que se revisan todos los controles visibles de menú y panel, **cuando** se comparan sus destinos, **entonces** cada pantalla tiene un único control que la abre.
 6. **Dado** que dos controles con etiquetas distintas apuntan a la misma pantalla, **cuando** se aplica esta historia, **entonces** se conserva una sola opción coherente con la matriz de permisos y se elimina la otra.
@@ -390,30 +389,7 @@ Como Administrador financiero, quiero cerrar un periodo contable para que nadie 
 15. **Dado** que un rol distinto del Administrador financiero intenta cerrar un periodo directamente, **cuando** realiza la acción, **entonces** el sistema bloquea la operación y muestra un mensaje de acceso no disponible.
 16. **Dado** que se cierra un periodo, **cuando** se revisan otros periodos, **entonces** sus estados y operaciones permanecen sin cambios.
 17. **Dado** que no existe un periodo seleccionado para cerrar, **cuando** se intenta aplicar el cierre, **entonces** el sistema no realiza cambios y muestra un mensaje claro.
-
----
-
-### Historia de Usuario 15 - Cerrar un periodo contable para bloquear movimientos (Prioridad: P1)
-
-Como Administrador financiero, quiero cerrar un periodo contable para que nadie pueda registrar ni modificar asientos o pagos en ese periodo.
-
-**Por qué esta prioridad**: Refuerza la integridad financiera al congelar un intervalo ya finalizado y evitar que cambios posteriores alteren saldos, resúmenes y reportes previamente consultados.
-
-**Prueba Independiente**: El Administrador financiero cierra un periodo abierto y se comprueba que los asientos y pagos de ese periodo no puedan crearse, editarse, eliminarse ni cambiar de estado, mientras la consulta y los reportes permanezcan disponibles.
-
-**Escenarios de Aceptación**:
-
-1. **Dado** que existe un periodo abierto, **cuando** el Administrador financiero confirma su cierre, **entonces** el periodo queda marcado como cerrado y se muestra claramente en el listado.
-2. **Dado** que el cierre se cancela, **cuando** se cierra la confirmación, **entonces** el periodo permanece abierto y sin cambios.
-3. **Dado** que un periodo ya está cerrado, **cuando** se intenta cerrarlo nuevamente, **entonces** el sistema rechaza la acción y muestra un mensaje claro.
-4. **Dado** que un periodo está cerrado, **cuando** cualquier rol intenta registrar un asiento con fecha de ese periodo, **entonces** el sistema bloquea el registro y muestra el mensaje de periodo cerrado.
-5. **Dado** que existe un asiento en un periodo cerrado, **cuando** cualquier rol intenta editarlo, eliminarlo o cambiar su estado, **entonces** el sistema bloquea la acción y conserva el registro original.
-6. **Dado** que un periodo está cerrado, **cuando** cualquier rol intenta registrar un pago o cobro con fecha de ese periodo, **entonces** el sistema bloquea el registro y muestra el mensaje de periodo cerrado.
-7. **Dado** que existe un pago o cobro en un periodo cerrado, **cuando** cualquier rol intenta editarlo, marcarlo como pagado o eliminarlo, **entonces** el sistema bloquea la acción y conserva el registro original.
-8. **Dado** que un asiento o pago está en un periodo abierto, **cuando** se intenta cambiar su fecha a un periodo cerrado, **entonces** el sistema bloquea el cambio.
-9. **Dado** que un asiento o pago estaba abierto para edición antes del cierre, **cuando** se intenta guardar después del cierre, **entonces** el sistema rechaza el guardado y muestra el mensaje de periodo cerrado.
-10. **Dado** que un periodo cerrado tiene movimientos, **cuando** un usuario autorizado consulta listados o reportes, **entonces** puede ver la información sin encontrar acciones de modificación.
-11. **Dado** que inicia sesión un rol distinto del Administrador financiero, **cuando** revisa la gestión de periodos, **entonces** no ve la acción de cierre y su acceso directo es bloqueado.
+18. **Dado** que existe un periodo anterior abierto, **cuando** el Administrador financiero intenta cerrar un periodo posterior, **entonces** el sistema bloquea el cierre y muestra un mensaje claro.
 
 ---
 
@@ -466,7 +442,7 @@ Como Tesorero, quiero ver en el panel alertas de pagos vencidos y de pagos que v
 10. **Dado** que no existen pagos que cumplan una condición, **cuando** se consulta el panel, **entonces** se muestra un estado sin alertas o la alerta se oculta sin cifras engañosas.
 11. **Dado** que se revisa el menú lateral, **cuando** se comparan sus opciones con el panel, **entonces** las alertas no crean una nueva opción ni un acceso duplicado a "Pagos y cobros".
 12. **Dado** que inicia sesión un rol distinto del Tesorero, **cuando** revisa su panel, **entonces** no ve las alertas de vencimientos de pagos.
-13. **Dado** que se cargan datos de ejemplo dos veces con la misma fecha de referencia, **cuando** se comparan las alertas, **entonces** cantidades, totales y montos son idénticos.
+13. **Dado** que se cargan datos de ejemplo dos veces con la misma fecha actual del sistema, **cuando** se comparan las alertas, **entonces** cantidades, totales y montos son idénticos.
 14. **Dado** que se restablecen datos, **cuando** el Tesorero consulta su panel, **entonces** las alertas vuelven a su estado inicial coherente con la semilla.
 
 ---
@@ -781,7 +757,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - ¿Qué ocurre cuando un usuario intenta crear un periodo contable cuya fecha de término es anterior a la fecha de inicio?
 - Se rechaza la creación de un periodo contable cuyas fechas se superpongan con otro periodo existente, abierto o cerrado.
 - ¿Qué ocurre cuando un usuario intenta registrar un pago sin indicar su monto, fecha o entidad relacionada?
-- ¿Qué ocurre cuando se intenta asociar un pago a un documento que no existe?
+- ¿Qué ocurre cuando se intenta asociar un pago a un asiento que no existe?
 - ¿Qué ocurre cuando un usuario consulta un reporte financiero para un periodo sin movimientos registrados?
 - ¿Qué ocurre cuando existen movimientos contables, pero los totales de débitos y créditos no coinciden?
 - ¿Qué ocurre cuando el usuario cambia el periodo seleccionado mientras está consultando un reporte?
@@ -808,7 +784,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - ¿Qué ocurre cuando un usuario intenta abrir una sección que no aparece en su menú?
 - ¿Qué ocurre cuando el Auditor encuentra una acción de modificación dentro de un reporte?
 - ¿Qué ocurre cuando el Contador intenta cambiar el estado de un periodo desde el formulario de asientos?
-- ¿Qué ocurre cuando el Tesorero necesita seleccionar una entidad o un documento para registrar un pago?
+- ¿Qué ocurre cuando el Tesorero necesita seleccionar una entidad para registrar un pago?
 - ¿Qué ocurre cuando el rol asignado a un usuario de prueba cambia mientras la sesión está abierta?
 - ¿Qué ocurre cuando se carga la semilla mientras ya existen periodos creados manualmente?
 - ¿Qué ocurre cuando el Administrador cancela la confirmación de carga o restablecimiento?
@@ -955,7 +931,6 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-029**: El sistema DEBE permitir visualizar los registros contables mediante listados organizados y formularios de consulta.
 - **FR-030**: El sistema DEBE utilizar datos de ejemplo para representar las operaciones del módulo durante la implementación frontend, sin requerir una conexión real a una base de datos.
 - **FR-031**: El sistema DEBE manejar los estados `borrador`, `aprobado` y `cancelado` en los asientos contables, impidiendo modificar o eliminar las líneas de un asiento aprobado y conservando los asientos cancelados para auditoría.
-- **FR-032**: El sistema DEBE impedir eliminar un documento que tenga asientos contables asociados, conservando la referencia al documento de origen.
 - **FR-033**: El sistema DEBE impedir crear un periodo contable cuyas fechas se superpongan con las de otro periodo existente, independientemente de su estado.
 - **FR-034**: El sistema DEBE operar con una sola moneda (CLP) y NO DEBE realizar conversiones de moneda durante el MVP.
 - **FR-035**: El sistema DEBE mostrar en la sección "Análisis financiero" del Panel del Administrador financiero, ubicada entre "Estado de periodos" y los botones "Cargar datos de ejemplo" y "Restablecer datos", la gráfica "Ingresos vs gastos por periodo", con barras para cada periodo contable y colores diferentes e inequívocos para cada serie.
@@ -986,25 +961,25 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-060**: El Auditor NO DEBE ver acciones para crear, editar, eliminar ni cambiar el estado de la información.
 - **FR-061**: El sistema DEBE bloquear el acceso a una sección no permitida y mostrar un mensaje de acceso no disponible.
 - **FR-062**: El Contador DEBE poder seleccionar un periodo contable abierto al registrar un asiento sin acceder a la gestión de periodos.
-- **FR-063**: El Tesorero DEBE poder consultar la entidad asociada a un pago o cobro sin acceder a la gestión de esa estructura; la consulta de documentos asociados a pagos queda fuera del MVP.
+- **FR-063**: El Tesorero DEBE poder consultar la entidad asociada a un pago o cobro y el asiento vinculado cuando exista, sin acceder a la gestión de esas estructuras; los pagos no ofrecen documentos asociados.
 - **FR-064**: Los permisos DEBEN aplicarse de inmediato después de la autenticación y dejar de aplicarse al cerrar sesión.
 - **FR-065**: El menú presentado a cada rol DEBE ser coherente con el panel de inicio definido en la Historia de Usuario 8.
 - **FR-066**: El panel del Administrador financiero DEBE mostrar de forma visible el botón "Cargar datos de ejemplo".
 - **FR-067**: El panel del Administrador financiero DEBE mostrar de forma visible el botón "Restablecer datos".
 - **FR-068**: Los roles Contador, Tesorero y Auditor NO DEBEN ver los botones de carga ni de restablecimiento.
 - **FR-069**: El sistema DEBE cargar una semilla determinista que cumpla las reglas vigentes del módulo cuando el Administrador seleccione "Cargar datos de ejemplo".
-- **FR-070**: La semilla DEBE incluir al menos cuatro periodos contables no superpuestos y cerrados en orden cronológico, al menos ocho cuentas contables, al menos ocho asientos contables aprobados contablemente correctos y al menos cuatro pagos o cobros con vencimiento no anterior a su fecha, con al menos un asiento y un pago por periodo y al menos un pago en cada estado: pendiente, pagado y vencido.
+- **FR-070**: La semilla DEBE incluir los periodos 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos y los periodos 2026-10 y 2026-11 abiertos con movimientos, sin solapamientos, al menos ocho cuentas contables, al menos ocho asientos contables aprobados contablemente correctos y al menos cinco pagos o cobros, al menos uno por periodo, con vencimiento no anterior a su fecha, con estados persistidos `pendiente`, `pagado` o `anulado`, un pago en cada estado visible `pendiente`, `pagado` y `vencido`, y un pago pendiente con vencimiento `2026-12-04` para la alerta semanal. Cargar o restablecer datos de demostración DEBE reemplazar el conjunto completo, incluidos los periodos cerrados; la regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario.
 - **FR-071**: Los asientos de la semilla DEBEN cumplir la igualdad entre débitos y créditos.
 - **FR-072**: La carga de datos DEBE reemplazar cualquier conjunto previo para evitar duplicados de periodos, cuentas, asientos o pagos.
 - **FR-073**: Después de cargar la semilla, los paneles, listados, reportes y gráficas DEBEN reflejar de inmediato la información cargada.
 - **FR-074**: Cargar la semilla dos veces DEBE producir idénticos periodos, importes, fechas y cantidades.
 - **FR-075**: El sistema DEBE devolver el módulo a un estado inicial válido, sin registros financieros y conservando los usuarios de prueba, cuando el Administrador seleccione "Restablecer datos".
-- **FR-076**: El restablecimiento DEBE eliminar las relaciones entre asientos, pagos, documentos y entidades sin dejar referencias rotas.
+- **FR-076**: El restablecimiento DEBE eliminar todas las colecciones financieras de demostración, incluidos los periodos cerrados y las relaciones entre asientos, pagos, documentos y entidades, sin dejar referencias rotas y conservando solo los usuarios de prueba.
 - **FR-077**: Ambas acciones DEBEN solicitar confirmación antes de modificar datos existentes.
 - **FR-078**: El sistema DEBE informar con un mensaje claro el resultado de la carga o del restablecimiento.
 - **FR-079**: El menú NO DEBE incluir las opciones "Entidades", "Documentos" ni "Búsqueda" para ningún rol.
 - **FR-080**: El panel de inicio NO DEBE incluir botones ni enlaces que abran Entidades, Documentos o Búsqueda.
-- **FR-081**: El sistema DEBE mantener la selección contextual de entidades y documentos dentro de las pantallas permitidas, sin crear una sección independiente para ellas.
+- **FR-081**: El sistema DEBE mantener la selección contextual de entidades dentro de las pantallas de pagos permitidas y la selección de documentos dentro de los asientos, sin crear una sección independiente para ellas; los pagos no ofrecen documentos.
 - **FR-082**: Cada pantalla permitida DEBE tener un único control visible que la abra.
 - **FR-083**: El sistema NO DEBE mostrar dos controles visibles, con igual o distinta etiqueta, que abran la misma pantalla.
 - **FR-084**: Las acciones de cargar datos, restablecer datos y cerrar sesión NO DEBEN considerarse accesos a pantallas ni duplicar entradas del menú.
@@ -1015,9 +990,9 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-089**: El sistema DEBE ofrecer un filtro por estado con las opciones "Todos", "Pendiente", "Pagado" y "Vencido".
 - **FR-090**: El filtro por estado DEBE actualizar el listado de pagos y cobros de forma inmediata.
 - **FR-091**: El resumen DEBE destacar el estado seleccionado sin ocultar las cantidades ni los totales de los demás estados.
-- **FR-092**: Cada pago o cobro DEBE tener uno de los estados pendiente, pagado o vencido.
+- **FR-092**: Cada pago o cobro DEBE almacenar uno de los estados pendiente, pagado o anulado en un único campo de estado; el estado vencido es derivado y nunca se persiste.
 - **FR-093**: El sistema DEBE solicitar una fecha de vencimiento al registrar un pago o cobro. La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro; si se intenta registrar, el sistema debe rechazarla con el mensaje claro "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro."
-- **FR-094**: Un pago o cobro DEBE considerarse vencido automáticamente cuando está pendiente, no está anulado y su fecha de vencimiento es anterior a la fecha actual.
+- **FR-094**: Un pago o cobro DEBE considerarse vencido automáticamente cuando su único campo de estado es `pendiente` y su fecha de vencimiento es anterior a la fecha actual del sistema, inyectada como `fechaActual = fechaHoyISO()`.
 - **FR-095**: El sistema DEBE permitir marcar un pago o cobro como pagado y conservar el registro en el resumen.
 - **FR-096**: Todo cambio de estado DEBE reflejarse de inmediato en el resumen, en los totales y en el listado filtrado.
 - **FR-097**: El resumen y el filtro NO DEBEN crear una nueva opción de menú ni un botón duplicado que abra la misma pantalla.
@@ -1071,22 +1046,6 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-145**: Los usuarios autorizados DEBEN poder consultar asientos, pagos, cobros y reportes de un periodo cerrado sin acciones de modificación.
 - **FR-146**: La carga de datos de ejemplo NO DEBE registrar asientos ni pagos en periodos cerrados.
 - **FR-147**: El mensaje de bloqueo DEBE indicar que el periodo está cerrado y que no se pueden registrar ni modificar movimientos en ese periodo.
-- **FR-148**: El sistema DEBE permitir únicamente al Administrador financiero cerrar periodos contables abiertos.
-- **FR-149**: El sistema DEBE solicitar confirmación antes de cerrar un periodo y mantenerlo abierto si se cancela.
-- **FR-150**: El sistema DEBE identificar claramente los periodos cerrados en el listado de periodos.
-- **FR-151**: El sistema NO DEBE permitir cerrar un periodo ya cerrado ni aceptar un cierre sin periodo seleccionado.
-- **FR-152**: El sistema NO DEBE permitir registrar asientos cuya fecha corresponda a un periodo cerrado.
-- **FR-153**: El sistema NO DEBE permitir modificar, eliminar ni cambiar el estado de asientos en un periodo cerrado.
-- **FR-154**: El sistema NO DEBE permitir registrar pagos ni cobros cuya fecha corresponda a un periodo cerrado.
-- **FR-155**: El sistema NO DEBE permitir modificar, marcar como pagado ni eliminar pagos o cobros en un periodo cerrado.
-- **FR-156**: El sistema NO DEBE permitir cambiar la fecha de asientos o pagos desde o hacia un periodo cerrado.
-- **FR-157**: El sistema DEBE rechazar el guardado de un formulario abierto cuando su periodo haya sido cerrado antes de guardar.
-- **FR-158**: El bloqueo por periodo cerrado DEBE aplicarse a todos los roles, incluido el Administrador financiero.
-- **FR-159**: El sistema DEBE mostrar un mensaje claro de periodo cerrado ante cualquier intento de registro o modificación bloqueada.
-- **FR-160**: Los roles distintos del Administrador financiero NO DEBEN ver la acción de cierre y NO DEBEN poder ejecutarla directamente.
-- **FR-161**: El cierre de un periodo NO DEBE modificar los registros existentes ni afectar a otros periodos.
-- **FR-162**: Los usuarios autorizados DEBEN poder consultar listados y reportes de periodos cerrados sin acciones de modificación.
-- **FR-163**: La carga de datos de ejemplo NO DEBE crear asientos ni pagos en periodos cerrados.
 - **FR-164**: El sistema DEBE generar automáticamente eventos de auditoría al crear, editar o anular asientos contables.
 - **FR-165**: El sistema DEBE generar automáticamente eventos de auditoría al crear, editar o anular pagos y cobros.
 - **FR-166**: Cada evento de auditoría DEBE identificar al usuario responsable mediante nombre, rol y RUT de prueba.
@@ -1113,8 +1072,8 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-187**: Cargar datos de ejemplo dos veces DEBE producir historiales de auditoría idénticos.
 - **FR-188**: El restablecimiento de datos DEBE devolver el registro de auditoría a su estado inicial determinista sin eventos huérfanos.
 - **FR-189**: Cuando un movimiento no tenga eventos disponibles, el sistema DEBE informarlo sin mostrar datos incompletos ni inventar eventos.
-- **FR-190**: El panel del Tesorero DEBE mostrar una alerta de pagos vencidos cuando existan pagos pendientes cuya fecha de vencimiento sea anterior a la fecha de referencia.
-- **FR-191**: El panel del Tesorero DEBE mostrar una alerta de pagos que vencen esta semana cuando existan pagos pendientes cuya fecha de vencimiento esté entre la fecha de referencia y el domingo de la semana actual, inclusive.
+- **FR-190**: El panel del Tesorero DEBE mostrar una alerta de pagos vencidos cuando existan pagos pendientes cuya fecha de vencimiento sea anterior a la fecha actual del sistema.
+- **FR-191**: El panel del Tesorero DEBE mostrar una alerta de pagos que vencen esta semana cuando existan pagos pendientes cuya fecha de vencimiento esté entre la fecha actual del sistema y el domingo de la semana actual, inclusive.
 - **FR-192**: Cada alerta DEBE mostrar la cantidad de pagos que cumplen la condición.
 - **FR-193**: Cada alerta DEBE mostrar el total en CLP de los pagos que cumplen la condición, usando el mismo criterio de cálculo que el módulo.
 - **FR-194**: Cada alerta DEBE permitir identificar la entidad, el monto y la fecha de vencimiento de los pagos incluidos.
@@ -1130,11 +1089,11 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-204**: Las alertas NO DEBEN crear una nueva opción en el menú lateral.
 - **FR-205**: Las alertas NO DEBEN funcionar como acceso directo duplicado a la sección "Pagos y cobros".
 - **FR-206**: Las alertas DEBEN ser coherentes con la información mostrada en la sección "Pagos y cobros" para las mismas condiciones.
-- **FR-207**: La semana actual DEBE considerarse de lunes a domingo, usando la fecha de referencia definida para el panel.
+- **FR-207**: La semana actual DEBE considerarse de lunes a domingo, usando la fecha actual del sistema inyectada como `fechaReferencia = fechaHoyISO()`.
 - **FR-208**: Los importes de las alertas DEBEN expresarse en CLP y usar el formato consistente del módulo.
 - **FR-209**: Las fechas de vencimiento de las alertas DEBEN mostrarse con el formato consistente del módulo.
 - **FR-210**: Los datos de ejemplo DEBEN incluir pagos que permitan demostrar las alertas de forma determinista.
-- **FR-211**: Cargar datos de ejemplo dos veces con la misma fecha de referencia DEBE producir alertas idénticas.
+- **FR-211**: Cargar datos de ejemplo dos veces con la misma fecha actual del sistema DEBE producir alertas idénticas.
 - **FR-212**: El restablecimiento de datos DEBE dejar las alertas en su estado inicial coherente con la semilla.
 - **FR-213**: El sistema DEBE bloquear la visualización de las alertas para roles distintos del Tesorero.
 - **FR-214**: El encabezado del módulo DEBE mostrar el nombre exacto "Comercial Los Andes SpA".
@@ -1191,7 +1150,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-265**: En pagos y cobros, el filtro de monto DEBE aplicarse al monto del pago o cobro.
 - **FR-266**: Los montos del filtro DEBEN expresarse en CLP y usar el formato consistente del módulo.
 - **FR-267**: El filtro de estado en asientos DEBE ofrecer borrador, aprobado y cancelado.
-- **FR-268**: El filtro de estado en pagos y cobros DEBE ofrecer pendiente, pagado, vencido y anulado.
+- **FR-268**: El filtro de estado en pagos y cobros DEBE ofrecer pendiente, pagado, vencido y anulado; los tres primeros son estados visibles calculados desde el único campo persistido y anulado es el estado persistido de la anulación.
 - **FR-269**: La opción inicial del filtro de estado DEBE ser "Todos", que representa ausencia de filtro por estado.
 - **FR-270**: Los filtros aplicados DEBEN combinarse entre sí con criterio de coincidencia simultánea.
 - **FR-271**: El sistema DEBE mostrar cuántos resultados cumplen los filtros aplicados.
@@ -1314,13 +1273,14 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-388**: Cuando un usuario inactivo intente iniciar sesión con credenciales válidas, el sistema DEBE mostrar exactamente "Usuario inactivo. Contacta al administrador." y NO DEBE crear la sesión.
 - **FR-389**: Cuando las credenciales sean válidas pero el usuario no tenga un rol válido asignado, el sistema DEBE mostrar exactamente "El usuario no tiene un rol válido asignado." y NO DEBE crear la sesión.
 - **FR-390**: Los mensajes de usuario inactivo y rol inválido NO DEBEN sustituir el mensaje genérico "RUT o contraseña incorrectos" para RUT inexistente o contraseña incorrecta.
+- **FR-391**: Toda vista que lea datos DEBE mostrar el texto "Cargando…" mientras se leen los registros, un mensaje claro cuando no existan registros y un mensaje de error cuando falle la lectura; el estado vacío NO DEBE sustituir al error ni al estado de carga.
 
 ### Requisitos de Extensibilidad 
 
 El módulo de Contabilidad y Finanzas DEBE:
 - **XR-001**: Reutilizar las estructuras base Entity y Document del sistema ERP para relacionar las operaciones financieras con los registros generales de la empresa.
 - **XR-002**: Mantener las entidades específicas del módulo separadas de las estructuras centrales del ERP base.
-- **XR-003**: Permitir relacionar los pagos y cobros con entidades y documentos existentes.
+- **XR-003**: Permitir relacionar los pagos y cobros con entidades existentes y, opcionalmente, con el asiento contable generado; no se permite asociarlos a documentos.
 - **XR-004**: Mantener relaciones consistentes entre cuentas contables, asientos contables, líneas de asiento y periodos contables.
 - **XR-005**: Permitir incorporar futuras funcionalidades financieras sin modificar innecesariamente la estructura central del ERP.
 - **XR-006**: Mantener la compatibilidad con la estructura de datos definida por el módulo base.
@@ -1331,7 +1291,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **CuentaContable**: Representa una cuenta del plan contable de la empresa. Permite clasificar las operaciones financieras según su naturaleza y mantener una estructura jerárquica mediante cuentas principales y subcuentas.
 - **AsientoContable**: Representa el registro de una operación económica de la empresa. Contiene información como fecha, concepto, periodo contable, débitos y créditos.
 - **LineaAsiento**: Representa cada movimiento individual que forma parte de un asiento contable. Se relaciona con una cuenta contable y registra un monto correspondiente al debe o al haber.
-- **Pago**: Representa un movimiento de dinero correspondiente a un pago o cobro realizado por la empresa. Puede relacionarse con una entidad, un documento y un asiento contable. Posee una fecha de vencimiento y un estado pendiente, pagado, vencido o anulado.
+- **Pago**: Representa un movimiento de dinero correspondiente a un pago o cobro realizado por la empresa. Puede relacionarse con una entidad y, opcionalmente, con un asiento contable; no se asocia a documentos. Posee una fecha de vencimiento y un único campo de estado con valores pendiente, pagado o anulado; vencido es un estado visible derivado.
 - **PeriodoContable**: Representa un intervalo de tiempo utilizado para organizar las operaciones contables. Posee una fecha de inicio, una fecha de término y un estado que indica si está abierto o cerrado.
 - **Entity (Entidad)**: Estructura heredada del módulo base ERP que representa clientes, proveedores u otras entidades relacionadas con las operaciones financieras.
 - **Document (Documento)**: Estructura heredada del módulo base ERP que permite relacionar documentos comerciales o transaccionales con las operaciones del módulo financiero.
@@ -1344,7 +1304,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **EstadoInicial**: Situación válida sin registros financieros a la que vuelve el módulo al restablecer datos, conservando los usuarios de prueba.
 - **DestinoNavegacion**: Pantalla del módulo que debe tener un único acceso visible y estar disponible solo para los roles autorizados.
 - **ControlAccion**: Botón del panel que ejecuta una acción inmediata, como cargar datos, restablecer datos o cerrar sesión, sin abrir una pantalla de navegación.
-- **EstadoPago**: Clasificación de un pago o cobro como pendiente, pagado, vencido o anulado, según su confirmación, su fecha de vencimiento y su anulación conservando el registro.
+- **EstadoPago**: Clasificación visible de un pago o cobro como pendiente, pagado, vencido o anulado, derivada del único campo de estado persistido y de la fecha actual del sistema; vencido no se almacena.
 - **ResumenPagos**: Agrupación de pagos y cobros por estado que presenta la cantidad de registros y el total en CLP de cada grupo.
 - **ReporteFinanciero**: Consulta por periodo que presenta el Libro Mayor, el Balance de Comprobación, el Estado de Resultados o el Balance General a partir de asientos aprobados.
 - **SaldoContable**: Resultado de agregar los movimientos aprobados de una cuenta hasta una fecha determinada, utilizado para los reportes financieros.
@@ -1415,9 +1375,9 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-015**: Un usuario autenticado puede cerrar sesión en un solo paso y, al intentar volver a su panel, debe autenticarse nuevamente en el 100% de las pruebas.
 - **SC-016**: El 100% de los usuarios de prueba ve exactamente las opciones de menú definidas para su rol, sin secciones adicionales ni ausentes.
 - **SC-017**: El 100% de los intentos de acceso a secciones no permitidas muestra un mensaje de acceso no disponible y no revela información de esas secciones.
-- **SC-018**: El Administrador financiero puede abrir o cerrar un periodo contable sin intervención de otro rol durante una misma sesión de trabajo.
+- **SC-018**: El Administrador financiero puede consultar y cerrar un periodo contable abierto sin intervención de otro rol durante una misma sesión de trabajo.
 - **SC-019**: Al menos el 95% de los usuarios de prueba identifica la acción principal de su rol en el menú en menos de 10 segundos durante pruebas de usabilidad.
-- **SC-020**: El 100% de las cargas de datos de ejemplo finaliza en menos de 10 segundos y produce al menos cuatro periodos con cuentas, asientos y pagos o cobros.
+- **SC-020**: El 100% de las cargas de datos de ejemplo finaliza en menos de 10 segundos y produce los periodos 2026-07 a 2026-11 con cuentas, asientos y pagos o cobros, incluidos movimientos históricos en los periodos cerrados; la regla de no modificar periodos cerrados se aplica solo a operaciones normales del usuario.
 - **SC-021**: El 100% de las cargas repetidas genera idénticos periodos, importes, fechas y cantidades.
 - **SC-022**: El 100% de los restablecimientos deja el módulo en un estado inicial válido, sin referencias rotas y con los usuarios de prueba disponibles.
 - **SC-023**: Al menos el 95% de los administradores financieros encuentra los botones de carga y restablecimiento en su panel sin ayuda en menos de 5 segundos.
@@ -1451,16 +1411,6 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-051**: El 100% de los usuarios autorizados puede consultar reportes de periodos cerrados sin encontrar acciones de modificación.
 - **SC-052**: El 100% de los periodos cerrados conserva sus registros después de cargar datos de ejemplo.
 - **SC-053**: El 95% de los Administradores financieros puede cerrar un periodo y explicar sus efectos en menos de 1 minuto durante una prueba de uso.
-- **SC-054**: El 100% de los periodos cerrados queda marcado como cerrado inmediatamente después de confirmar la acción.
-- **SC-055**: El 100% de los intentos de registrar o modificar asientos en periodos cerrados se bloquea con un mensaje claro.
-- **SC-056**: El 100% de los intentos de registrar o modificar pagos y cobros en periodos cerrados se bloquea con un mensaje claro.
-- **SC-057**: El 100% de los intentos de mover asientos o pagos desde o hacia periodos cerrados se bloquea.
-- **SC-058**: El 100% de los roles distintos del Administrador financiero no ve ni ejecuta la acción de cierre.
-- **SC-059**: El 100% de los registros existentes se conserva sin cambios después de cerrar el periodo correspondiente.
-- **SC-060**: El 100% de los usuarios autorizados puede consultar reportes de periodos cerrados sin encontrar acciones de modificación.
-- **SC-061**: El 100% de los cierres cancelados deja el periodo abierto y sin cambios.
-- **SC-062**: El 100% de los periodos cerrados conserva sus registros después de cargar datos de ejemplo.
-- **SC-063**: El 95% de los usuarios puede identificar un periodo cerrado en el listado sin ayuda en menos de 5 segundos.
 - **SC-064**: El 100% de las creaciones, ediciones y anulaciones de asientos genera un evento de auditoría completo.
 - **SC-065**: El 100% de las creaciones, ediciones y anulaciones de pagos y cobros genera un evento de auditoría completo.
 - **SC-066**: El 100% de los eventos muestra usuario, rol, acción, fecha y hora del momento en que ocurrió la acción.
@@ -1479,7 +1429,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-079**: El 100% de las alertas muestra importes en CLP y fechas con el formato consistente del módulo.
 - **SC-080**: El 100% de los cambios de estado o fecha de vencimiento se refleja en las alertas después de actualizar el panel.
 - **SC-081**: El 100% de los roles distintos del Tesorero no ve las alertas en su panel.
-- **SC-082**: El 100% de las pruebas con datos de ejemplo produce alertas idénticas para la misma fecha de referencia.
+- **SC-082**: El 100% de las pruebas con datos de ejemplo produce alertas idénticas para la misma fecha actual del sistema.
 - **SC-083**: El 100% de los restablecimientos deja las alertas coherentes con la semilla inicial.
 - **SC-084**: El Tesorero identifica los pagos vencidos y de la semana actual en menos de 10 segundos desde su panel en el 95% de las pruebas.
 - **SC-085**: Al menos el 90% de los Tesoreros encuestados indica que las alertas del panel le ayudan a priorizar los vencimientos.
@@ -1572,11 +1522,12 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-172**: El 100% de los intentos de acceso con un usuario inactivo muestra "Usuario inactivo. Contacta al administrador." y no crea sesión.
 - **SC-173**: El 100% de los intentos de acceso con credenciales válidas y rol inválido muestra "El usuario no tiene un rol válido asignado." y no crea sesión.
 - **SC-174**: El 100% de los intentos con RUT inexistente o contraseña incorrecta conserva el mensaje "RUT o contraseña incorrectos".
+- **SC-175**: El 100% de las vistas con lectura de datos muestra "Cargando…" durante la carga, un mensaje de lista vacía cuando no hay registros y un mensaje de error cuando la lectura falla, sin confundir estos tres estados.
 
 ## Suposiciones
 
 - El módulo de Contabilidad y Finanzas se desarrolla como una extensión del sistema ERP base proporcionado.
-- Las estructuras Entity y Document del módulo base se reutilizan para mantener la relación con clientes, proveedores y documentos asociados a las operaciones financieras.
+- Las estructuras Entity y Document del módulo base se reutilizan para mantener la relación con clientes, proveedores y con los documentos de origen de los asientos.
 - El módulo se enfoca en funcionalidades básicas de contabilidad y finanzas, sin implementar procesos avanzados de auditoría, tributación o conciliación bancaria; el registro de auditoría de la Historia de Usuario 16 se limita a trazabilidad básica de creación, edición y anulación.
 - Los asientos contables deben cumplir el principio de partida doble, por lo que la suma de débitos debe ser igual a la suma de créditos.
 - Cada asiento contable debe contener al menos dos líneas contables.
@@ -1586,7 +1537,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - No se permite que dos periodos contables tengan fechas superpuestas, sin importar su estado.
 - No se permite registrar nuevos asientos contables en periodos que se encuentren cerrados.
 - Los pagos y cobros forman parte del MVP y deben permitir registro, listado y consulta de detalle.
-- Los pagos y cobros pueden asociarse a entidades y, opcionalmente, a documentos existentes.
+- Los pagos y cobros pueden asociarse a entidades y, opcionalmente, a un asiento contable; no se asocian a documentos.
 - Los reportes financieros se generan utilizando los movimientos contables registrados en el módulo.
 - La implementación inicial corresponde a una solución frontend, por lo que se utilizarán datos de ejemplo para representar las operaciones.
 - No se contempla una conexión real a una base de datos ni la integración con sistemas bancarios externos durante esta etapa del proyecto.
@@ -1600,7 +1551,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - Los paneles de inicio son vistas de acceso y resumen; las reglas de permisos se detallan en la Historia de Usuario 9.
 - La Historia de Usuario 9 define el menú y los permisos vigentes y prevalece sobre menciones genéricas de roles en historias anteriores; una acción descrita para un rol solo se considera habilitada si su menú la incluye.
 - El Contador puede consultar reportes financieros como apoyo a la elaboración de informes contables, aunque no puede registrar pagos o cobros ni cambiar el estado de los periodos.
-- El Tesorero puede consultar el detalle de pagos y cobros y seleccionar entidades o documentos existentes, pero no administrar cuentas, asientos ni periodos.
+- El Tesorero puede consultar el detalle de pagos y cobros y seleccionar entidades existentes, pero no administrar cuentas, asientos ni periodos; cuando existe, puede consultar el asiento vinculado.
 - El Auditor tiene acceso de solo lectura a reportes; no puede crear, editar, eliminar ni cambiar estados en ninguna sección.
 - Para registrar un asiento, el Contador puede seleccionar un periodo abierto sin acceder a la opción de gestionar periodos.
 - Un cambio de rol requiere cerrar sesión y autenticarse nuevamente; no se contempla la reevaluación de permisos durante una sesión abierta.
@@ -1616,15 +1567,15 @@ El módulo de Contabilidad y Finanzas DEBE:
 - Ambas acciones requieren confirmación porque afectan a todo el contenido de demostración de la sesión.
 - Los datos de la semilla son ficticios y no representan operaciones financieras reales.
 - Entidades, Documentos y Búsqueda se eliminan de la navegación visible; las estructuras Entity y Document siguen existiendo para mantener las relaciones financieras.
-- La selección de entidades y documentos dentro de pagos y cobros se mantiene como apoyo contextual, sin convertirse en una sección navegable.
+- La selección de entidades dentro de pagos y cobros se mantiene como apoyo contextual, sin convertirse en una sección navegable; los documentos solo se referencian desde asientos.
 - Los filtros dentro de listados y reportes no se consideran una pantalla global de Búsqueda.
 - Los botones de cargar datos, restablecer datos y cerrar sesión son acciones, no accesos a pantallas, por lo que no cuentan como navegación duplicada.
 - La regla de un solo control por pantalla aplica a menú y panel; cuando exista un acceso directo en el panel a una sección ya presente en el menú, se elimina el duplicado.
 - La matriz de permisos de la Historia de Usuario 9 se actualiza con Entidades, Documentos y Búsqueda como "No disponible" para todos los roles.
 - El resumen de estados se muestra dentro de la pantalla existente "Pagos y cobros", sin crear una nueva sección de menú ni una pantalla adicional.
 - Solo el Administrador financiero y el Tesorero ven el resumen y el filtro, porque son los roles con acceso a pagos según la Historia de Usuario 9.
-- Todo pago o cobro registra una fecha de vencimiento igual o posterior a la fecha del pago o cobro; un registro pendiente, no anulado, cuya fecha de vencimiento ya pasó se considera vencido automáticamente.
-- El estado pagado se obtiene de la confirmación del movimiento y no elimina el registro del listado ni del resumen.
+- Todo pago o cobro registra una fecha de vencimiento igual o posterior a la fecha del pago o cobro; un registro con `status = pendiente` cuya fecha de vencimiento ya pasó respecto a la fecha actual del sistema se considera vencido automáticamente, sin persistir ese estado.
+- El estado pagado se obtiene de la confirmación del movimiento y no elimina el registro del listado ni del resumen; el estado anulado se persiste en el mismo campo `status` y excluye el pago de totales vigentes, resumen y alertas.
 - "Todos" es la selección inicial del filtro y representa la ausencia de filtro, no un estado adicional.
 - Los importes del resumen se expresan en CLP y utilizan las utilidades de formato compartidas del módulo.
 - El menú lateral es la navegación principal del módulo después del inicio de sesión; por eso solo se muestra cuando existe una sesión válida.
@@ -1632,7 +1583,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - Los reportes financieros se incorporan dentro de la sección existente "Reportes financieros", sin crear una nueva opción de menú ni una pantalla duplicada.
 - El Contador es el actor principal que solicita los reportes financieros; el Administrador financiero y el Auditor pueden consultarlos porque ya tienen acceso a "Reportes financieros", pero sin acciones de modificación.
 - Solo los asientos contables aprobados se consideran válidos para generar reportes; los asientos en borrador o cancelado se excluyen.
-- Los periodos cerrados pueden consultarse con fines históricos y su estado no cambia al generar reportes.
+- Los periodos cerrados pueden consultarse con fines históricos y su estado no cambia al generar reportes ni en operaciones normales del usuario; la carga o el restablecimiento de datos de demostración reemplaza el conjunto completo, incluidos los periodos cerrados.
 - El tipo de cuenta contable permite clasificar cada cuenta como activo, pasivo, patrimonio, ingreso o gasto para los reportes que lo requieren.
 - El saldo inicial de una cuenta se obtiene de los movimientos aprobados de periodos anteriores al periodo consultado; si no existen, el saldo inicial es cero.
 - El Balance de Comprobación incluye cuentas con saldo distinto de cero al cierre del periodo.
@@ -1649,7 +1600,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - El cierre no altera los registros existentes; solo cambia el estado del periodo y activa el bloqueo de operaciones posteriores.
 - El bloqueo se aplica a todos los roles, incluido el Administrador financiero, para garantizar la integridad de la información cerrada.
 - Los reportes financieros y las consultas de periodos cerrados permanecen disponibles para los roles autorizados.
-- Los periodos cerrados de la semilla conservan movimientos históricos sembrados y no reciben movimientos nuevos después de la carga. Si un periodo de la semilla está cerrado, todos los periodos anteriores también deben estar cerrados.
+- La semilla incluye movimientos históricos en los periodos cerrados 2026-07, 2026-08 y 2026-09, y mantiene abiertos con movimientos los periodos 2026-10 y 2026-11. Al cargar no se añaden movimientos nuevos a periodos cerrados. Si un periodo de la semilla está cerrado, todos los periodos anteriores también deben estar cerrados.
 - El restablecimiento de datos sigue siendo una acción administrativa independiente y devuelve el módulo a su estado inicial según las reglas ya definidas.
 - Los mensajes de bloqueo y de acceso no disponible se muestran en español y en un lenguaje comprensible para usuarios no técnicos.
 - El registro de auditoría es una consulta de solo lectura para el Auditor y se ofrece dentro de "Reportes financieros" y desde el detalle de cada movimiento, sin crear una nueva opción de menú.
@@ -1663,12 +1614,13 @@ El módulo de Contabilidad y Finanzas DEBE:
 - Cuando un movimiento no tenga eventos disponibles, se muestra un mensaje claro en español en lugar de información incompleta o eventos inventados.
 - Las alertas de pagos de la Historia de Usuario 17 se muestran únicamente en el panel del Tesorero.
 - Las alertas son informativas, no crean una nueva opción de menú ni un acceso directo duplicado a "Pagos y cobros".
-- Un pago vencido es un pago pendiente cuya fecha de vencimiento es anterior a la fecha de referencia del panel.
-- Un pago que vence esta semana es un pago pendiente cuya fecha de vencimiento cae entre la fecha de referencia y el domingo de la semana actual, inclusive.
+- La fecha de referencia del panel es siempre la fecha actual del sistema, obtenida con `fechaHoyISO()` y propagada como parámetro inyectable en resúmenes y alertas; no existe una fecha fija de semilla.
+- Un pago vencido es un pago con `status = pendiente` cuya fecha de vencimiento es anterior a la fecha actual del sistema.
+- Un pago que vence esta semana es un pago con `status = pendiente` cuya fecha de vencimiento cae entre la fecha actual del sistema y el domingo de la semana actual, inclusive.
 - La semana se entiende de lunes a domingo.
 - Las categorías de alerta son mutuamente excluyentes para evitar duplicar un mismo pago en ambas alertas.
-- Los pagos pagados y anulados se excluyen de ambas alertas.
-- Con la misma fecha de referencia, las alertas basadas en datos de ejemplo deben ser deterministas.
+- Los pagos con `status = pagado` o `status = anulado` se excluyen de ambas alertas.
+- Con la misma fecha actual del sistema, las alertas basadas en datos de ejemplo deben ser deterministas.
 - El detalle de cada alerta muestra una cantidad limitada de pagos e indica cuándo existen más, sin sustituir a la sección "Pagos y cobros".
 - La identidad corporativa se muestra en el encabezado principal del módulo una vez que existe una sesión válida.
 - La pantalla de inicio de sesión no forma parte del alcance de la Historia de Usuario 18.
@@ -1699,7 +1651,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - El filtro de cuenta en pagos y cobros busca coincidencias a través del asiento relacionado.
 - Los pagos sin asiento relacionado no coinciden cuando se filtra por una cuenta específica.
 - El filtro de monto se expresa como un rango en CLP con límites inclusivos.
-- Los estados disponibles son borrador, aprobado y cancelado para asientos, y pendiente, pagado, vencido y anulado para pagos y cobros.
+- Los estados disponibles son borrador, aprobado y cancelado para asientos; los estados persistidos de pagos y cobros son pendiente, pagado y anulado, mientras que vencido es un estado visible derivado de la fecha actual del sistema.
 - "Todos" es la selección inicial del filtro de estado y significa ausencia de filtro.
 - Los filtros son locales a cada listado y no constituyen una pantalla global de búsqueda.
 - El filtro de estado de pagos y cobros sustituye al control de estado existente para evitar duplicidad.

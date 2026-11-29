@@ -12,7 +12,7 @@ erDiagram
     Entity |o--o{ LineaAsiento : "auxiliar por línea (opcional)"
     Entity ||--o{ Pago : "tercero (obligatorio)"
     Document |o--o{ AsientoContable : "origina (sourceDocumentId)"
-    Document |o--o{ Pago : "se liquida (document_id)"
+    %% Document ← Pago: relación excluida del MVP por FR-015
     PeriodoContable ||--o{ AsientoContable : "pertenece"
     CuentaContable |o--o{ CuentaContable : "jerarquía padre/hijo"
     CuentaContable ||--o{ LineaAsiento : "afecta (cuenta hoja y activa)"
@@ -128,12 +128,9 @@ erDiagram
         string date
         string fechaVencimiento "vencido es derivado"
         string entity_id FK
-        string document_id FK
         string asiento_id FK "UK: 1:1 opcional"
         integer amount "centavos"
         string currency
         string method
-        string status "pendiente o pagado"
-        boolean anulado "anulación lógica"
-        string anuladoEn
+        string status "pendiente, pagado o anulado"
     }

@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Definir el cierre de periodos y el bloqueo transversal de escrituras para las Historias de Usuario 14 y 15 (FR-127 a FR-163, SC-044 a SC-063).
+Definir el cierre de periodos y el bloqueo transversal de escrituras para la Historia de Usuario 14 (FR-127 a FR-147, SC-044 a SC-053).
 
 ## Forma de los Datos
 
@@ -39,11 +39,12 @@ MensajePeriodoCerrado = "El periodo está cerrado y no permite registrar ni modi
 - La validación se ejecuta en la capa de escritura, no solo deshabilitando controles.
 - Un formulario abierto antes del cierre vuelve a validar al guardar.
 - Los listados y reportes históricos permanecen disponibles sin acciones de modificación.
-- No existe reapertura en este alcance; cerrar dos veces o sin periodo seleccionado muestra mensaje claro.
+- El estado cerrado es definitivo y solo se consulta; no existe reapertura en este alcance. Cerrar dos veces o sin periodo seleccionado muestra un mensaje claro.
 - Los periodos deben cerrarse en orden cronológico: no se puede cerrar un periodo si existe un periodo anterior abierto.
 
 ## Restricciones
 
 - El cierre no altera registros financieros ni totales.
-- La semilla no crea movimientos en periodos cerrados.
+- La semilla incluye movimientos históricos en 2026-07, 2026-08 y 2026-09 y mantiene abiertos con movimientos los periodos 2026-10 y 2026-11.
+- La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; "Cargar datos de ejemplo" y "Restablecer datos" reemplazan todo el conjunto de demostración, incluidos los periodos cerrados y sus movimientos históricos.
 - Sin nueva opción de menú derivada del cierre.

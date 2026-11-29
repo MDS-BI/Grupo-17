@@ -63,7 +63,7 @@ Categoría de acceso que determina el panel inicial, las opciones visibles del m
 |---|---|---|---|---|
 | seccion | string | — | Sección gobernada | Obligatoria: `panel`, `cuentas`, `asientos`, `pagos`, `periodos`, `reportes`, `entidades`, `documentos`, `busqueda`, `datosDemo` |
 | acceso | string | — | Nivel de acceso | Obligatorio: `gestionar`, `registrarConsultar`, `consultar`, `ver`, `noDisponible` |
-| acciones | string[] | — | Acciones habilitadas | Derivado de `acceso`: `crear`, `editar`, `eliminar`, `cambiarEstado`, `abrirCerrarPeriodo`. Vacío para `noDisponible`, `ver` y `consultar` |
+| acciones | string[] | — | Acciones habilitadas | Derivado de `acceso`: `crear`, `editar`, `eliminar`, `cambiarEstado`, `consultarCerrarPeriodo`. Vacío para `noDisponible`, `ver` y `consultar` |
 | visibleEnMenu | boolean | — | Indica si genera una `OpcionMenu` | Derivado: `false` para `noDisponible` y para las secciones excluidas `entidades`, `documentos`, `busqueda` |
 
 **Matriz resultante**:
@@ -74,7 +74,7 @@ Categoría de acceso que determina el panel inicial, las opciones visibles del m
 | Cuentas contables | Gestionar | Gestionar | No disponible | No disponible |
 | Asientos contables | Gestionar | Gestionar | No disponible | No disponible |
 | Pagos y cobros | Gestionar | No disponible | Registrar y consultar | No disponible |
-| Periodos contables | Gestionar y abrir/cerrar | No disponible | No disponible | No disponible |
+| Periodos contables | Gestionar, consultar y cerrar | No disponible | No disponible | No disponible |
 | Reportes financieros | Consultar | Consultar | No disponible | Consultar |
 | Entidades | No disponible | No disponible | No disponible | No disponible |
 | Documentos | No disponible | No disponible | No disponible | No disponible |
@@ -191,7 +191,7 @@ Movimiento individual de un asiento contra una cuenta del plan. Implementa la re
 
 ## Entidad: Pago (registro de cobro o desembolso) — MVP
 
-Movimiento financiero de dinero contra un tercero: cobro a un cliente o pago a un proveedor. Opcionalmente genera el asiento contable correspondiente. La Historia de Usuario 12 incorpora la fecha de vencimiento y el estado operativo `pendiente`/`pagado`, del que se deriva `vencido`.
+Movimiento financiero de dinero contra un tercero: cobro a un cliente o pago a un proveedor. Opcionalmente genera el asiento contable correspondiente y nunca se asocia a documentos. La Historia de Usuario 12 incorpora la fecha de vencimiento y un único campo de estado `pendiente`/`pagado`/`anulado`, del que se deriva el estado visible `vencido`.
 
 | Campo | Tipo | Clave | Descripción | Restricciones |
 |---|---|---|---|---|
@@ -203,19 +203,17 @@ Movimiento financiero de dinero contra un tercero: cobro a un cliente o pago a u
 | date | string | — | Fecha del pago en formato YYYY-MM-DD | Obligatorio, fecha de calendario válida |
 | fechaVencimiento | string | - | Fecha límite para considerar el movimiento como pagado | Obligatoria, fecha válida YYYY-MM-DD. No puede ser anterior a `date`; si es anterior, se rechaza con el mensaje claro "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro." Es la base para derivar `vencido` cuando el pago está pendiente y la fecha de vencimiento ya pasó |
 | entity_id | string | FK → Entity (`entity_id`) | Tercero pagado o que realiza el cobro | Obligatorio, debe referenciar una entidad existente; `RESTRICT` al eliminar la entidad |
-| ~~document_id~~ | — | — | No disponible en el MVP; los pagos no conservan documento asociado | Excluido por FR-015; no debe generarse ni validarse |
+| ~~document_id~~ | — | — | No aplica: los pagos no conservan documento asociado | Excluido por FR-015; no debe generarse ni validarse; solo existe el vínculo opcional a `asiento_id` |
 | asiento_id | string | FK, UK → AsientoContable (`id`) | Asiento generado por el pago (1:1 opcional) | Opcional, único; debe referenciar un asiento existente; SET NULL al eliminar el asiento |
 | amount | integer | — | Importe pagado en la moneda configurada, en centavos | Obligatorio, entero mayor que cero |
 | currency | string | — | Código de moneda; en el MVP siempre `CLP` | Obligatorio en el MVP; valor fijo `CLP` |
 | method | string | — | Medio de pago: `efectivo`, `transferencia`, `cheque`, `tarjeta` | Opcional, valor del conjunto cerrado |
-| status | string | — | Estado operativo: `pendiente`, `pagado` | Obligatorio en el MVP. `vencido` no se captura: se deriva en `EstadoPago` cuando un pendiente supera `fechaVencimiento` |
-| anulado | boolean | — | Indica anulación lógica conservando el registro | Obligatorio por defecto `false`. Un pago anulado se excluye de totales vigentes, resumen, alertas y reportes |
-| anuladoEn | string | — | Marca ISO de la anulación | Obligatoria cuando `anulado = true`; en caso contrario ausente |
+| status | string | — | Único campo de estado: `pendiente`, `pagado`, `anulado` | Obligatorio. `vencido` no se captura: se deriva en `EstadoPago` cuando un pendiente supera `fechaVencimiento` |
 | notes | string | — | Notas u observaciones libres | Opcional |
 | createdAt | string | — | Marca de tiempo de creación | Obligatorio |
 | updatedAt | string | — | Marca de última modificación | Obligatorio |
 
-> Migración de estados: los valores heredados `aplicado` se normalizan a `pagado` y los heredados `cancelado` se normalizan a `anulado: true` con `status` conservado. `vencido` nunca se persiste; se deriva para pagos pendientes no anulados. Un pago anulado permanece consultable pero se excluye de totales vigentes, resumen, alertas y filtros de estado operativo.
+> Migración de estados: los valores heredados `aplicado` se normalizan a `pagado`, y los heredados `cancelado` o `anulado = true` se normalizan a `status = anulado` en el mismo campo de estado. `vencido` nunca se persiste; se deriva para pagos con `status = pendiente`. Un pago con `status = anulado` permanece consultable pero se excluye de totales vigentes, resumen y alertas.
 
 ## Entidad: PeriodoContable (periodo fiscal) — MVP
 
@@ -292,12 +290,12 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 - `fechaVencimiento` debe ser una fecha válida YYYY-MM-DD igual o posterior a `date`; si es anterior, el sistema rechaza el registro con el mensaje "La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro."
 - `tipo` distingue cobros de pagos y debe pertenecer al conjunto `cobro`, `pago`; si no se envía, se asume `pago`.
 - Si no se envían `series` y `folio`, se generan automáticamente con la serie `COB` o `PAG` según `tipo` y el siguiente folio disponible.
-- `entity_id` y `asiento_id`, cuando existen, deben referenciar registros existentes; `document_id` no forma parte del pago en el MVP.
+- `entity_id` y `asiento_id`, cuando existen, deben referenciar registros existentes; no existe `document_id` en el pago: solo se admite el vínculo opcional a un asiento.
 - `numero` es único; `folio` es un entero positivo único en combinación `(series, folio)`, con `series` vacía normalizada a cadena vacía.
 - `asiento_id` es único: un pago genera o referencia como mucho un asiento y un asiento corresponde como mucho a un pago (1:1 opcional).
-- `status` solo admite `pendiente` o `pagado`. El estado visible `vencido` se asigna automáticamente en lectura cuando el pago o cobro está `pendiente`, no está anulado y su `fechaVencimiento` ya pasó respecto a la fecha de referencia; nunca se almacena como valor independiente para evitar desincronización.
-- Marcar un pago como pagado cambia `status` a `pagado` y conserva el registro en el resumen y en el listado.
-- Un pago no se elimina físicamente una vez confirmado; las operaciones de restablecimiento limpian la colección completa de forma atómica.
+- `status` es el único campo de estado y solo admite `pendiente`, `pagado` o `anulado`. El estado visible `vencido` se deriva en lectura cuando `status = pendiente` y su `fechaVencimiento` ya pasó respecto a la fecha actual del sistema; nunca se almacena como valor independiente para evitar desincronización.
+- Marcar un pago como pagado cambia `status` a `pagado` y conserva el registro en el resumen y en el listado. Marcarlo como anulado cambia `status` a `anulado` y lo excluye de totales vigentes, resumen y alertas.
+- Un pago no se elimina físicamente en operaciones normales; cargar o restablecer datos de demostración reemplaza la colección completa de forma atómica, incluidos los movimientos de periodos cerrados.
 
 ### Periodo contable
 
@@ -331,8 +329,8 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 ### Alertas de vencimientos
 
-- Solo se consideran pagos con `status = pendiente` y `anulado = false`.
-- `vencido`: `fechaVencimiento < fechaReferencia`. `venceEstaSemana`: `fechaReferencia <= fechaVencimiento <= domingo` de la semana `lunes a domingo`.
+- Solo se consideran pagos con `status = pendiente`; se excluyen `pagado` y `anulado`.
+- `fechaReferencia` es siempre la fecha actual del sistema, inyectada como `fechaReferencia = fechaHoyISO()`. `vencido`: `fechaVencimiento < fechaReferencia`. `venceEstaSemana`: `fechaReferencia <= fechaVencimiento <= domingo` de la semana `lunes a domingo`.
 - Las categorías son mutuamente excluyentes: un pago vencido dentro de la semana actual solo cuenta en `vencidos`.
 - Cada alerta expone cantidad, total en centavos y hasta tres detalles con entidad, monto y fecha de vencimiento; si hay más, se indica el número adicional.
 - Las alertas solo se muestran en el panel del Tesorero, se recalculan al actualizar el panel y no crean navegación adicional.
@@ -367,24 +365,24 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 | Colección | Regla mínima | Condiciones adicionales |
 |---|---|---|
-| `periodos` | 4 | Consecutivos, sin solapamiento, al menos uno abierto y cerrados en orden cronológico |
+| `periodos` | 5 | 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos; 2026-10 y 2026-11 abiertos con movimientos; consecutivos, sin solapamiento y cerrados en orden cronológico |
 | `cuentas` | 8 | Incluye cuentas hoja activas de ingreso y gasto |
 | `asientos` | 8 | Todos en `aprobado`, balanceados, al menos uno por periodo; los asientos de ejemplo deben ser contablemente correctos según su concepto |
-| `pagos` | 4 | Al menos uno por periodo, al menos uno en cada estado visible `pendiente`, `pagado`, `vencido`, y con `fechaVencimiento` igual o posterior a `date` |
-| `entidades` y `documentos` | Los necesarios | Solo como apoyo contextual de asientos y pagos; IDs derivados de índices fijos |
+| `pagos` | 5 | Al menos uno por periodo; estados persistidos `pendiente`, `pagado` o `anulado`; al menos un pago en cada estado visible `pendiente`, `pagado` y `vencido`; un pago pendiente con vencimiento `2026-12-04`; y `fechaVencimiento` igual o posterior a `date` |
+| `entidades` y `documentos` | Los necesarios | Entidades como apoyo contextual de asientos y pagos; documentos solo como apoyo de asientos; IDs derivados de índices fijos |
 | `usuarios` y `roles` | 4 / 4 | Se conservan de la semilla base de acceso; la carga no los duplica |
 | `auditoria` | Los necesarios | Eventos deterministas de creación, edición y anulación sobre los movimientos sembrados; sin huérfanos ni marcas aleatorias |
 
 - La semilla usa identificadores derivados de índices fijos y fechas literales; no incluye marcas de tiempo aleatorias.
-- Cargar la semilla dos veces reemplaza periodos, cuentas, asientos, pagos y auditoría por copias idénticas.
-- Los periodos cerrados de la semilla solo conservan movimientos históricos; la semilla no crea movimientos nuevos dentro de ellos.
+- Cargar la semilla dos veces reemplaza periodos, cuentas, asientos, pagos y auditoría por copias idénticas, incluidos los periodos cerrados.
+- La semilla incluye movimientos históricos en 2026-07, 2026-08 y 2026-09, y mantiene abiertos con movimientos los periodos 2026-10 y 2026-11. La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; cargar o restablecer datos de demostración reemplaza el conjunto completo.
 - Si un periodo de la semilla está cerrado, todos los periodos anteriores también están cerrados.
 - Después de cargar, paneles, listados, reportes y gráficas leen el mismo estado sin recálculos divergentes.
 
 
 ### Detalle de la semilla determinista
 
-La semilla usa `FECHA_REFERENCIA_SEMILLA = 2026-10-01` para calcular vencimientos relativos. Todos los importes están en centavos CLP.
+La semilla usa fechas literales fijas y calcula vencimientos con la fecha actual del sistema, inyectada como `fechaReferencia = fechaHoyISO()`; no existe `FECHA_REFERENCIA_SEMILLA`. Todos los importes están en centavos CLP.
 
 #### Periodos
 
@@ -396,7 +394,7 @@ La semilla usa `FECHA_REFERENCIA_SEMILLA = 2026-10-01` para calcular vencimiento
 | per-2026-10 | 2026-10 | 2026-10-01 | 2026-10-31 | abierto |
 | per-2026-11 | 2026-11 | 2026-11-01 | 2026-11-30 | abierto |
 
-Los periodos cerrados conservan movimientos históricos sembrados; la semilla no crea movimientos nuevos dentro de ellos después del cierre. El cierre respeta el orden cronológico: si un periodo está cerrado, todos los anteriores también lo están.
+Los periodos cerrados 2026-07, 2026-08 y 2026-09 conservan movimientos históricos sembrados; 2026-10 y 2026-11 están abiertos con movimientos. Al cargar la semilla no se añaden movimientos nuevos a periodos cerrados. El cierre respeta el orden cronológico: si un periodo está cerrado, todos los anteriores también lo están.
 
 #### Cuentas contables relevantes
 
@@ -436,11 +434,12 @@ Los periodos cerrados conservan movimientos históricos sembrados; la semilla no
 |---|---|---|---|---|---|---|
 | COB-1001 | cobro | 2026-07-15 | 2026-07-30 | pagado | $800,00 | Cobro de servicios de julio |
 | PAG-1001 | pago | 2026-08-20 | 2026-08-25 | pendiente | $300,00 | Pago pendiente de gastos de agosto; en periodo cerrado se conserva como histórico |
-| COB-1002 | cobro | 2026-10-25 | 2026-11-14 | vencido (derivado) | $580,00 | Cobro pendiente de aplicar; vencimiento posterior a la fecha del cobro |
-| PAG-1002 | pago | 2026-09-18 | 2026-09-25 | anulado | $450,00 | Pago anulado conservado para auditoría |
+| COB-1002 | cobro | 2026-10-25 | 2026-11-14 | pendiente | $580,00 | Cobro pendiente; se muestra como vencido cuando la fecha actual del sistema supera el vencimiento |
+| PAG-1002 | pago | 2026-09-18 | 2026-09-25 | anulado | $450,00 | Pago con `status = anulado`, conservado para auditoría |
 | PAG-1003 | pago | 2026-11-20 | 2026-11-25 | pendiente | $330,00 | Pago con vencimiento próximo; vencimiento posterior a la fecha del pago |
+| COB-1003 | cobro | 2026-11-25 | 2026-12-04 | pendiente | $420,00 | Cobro pendiente con vencimiento en la semana de la presentación |
 
-Los pagos con estado visible `vencido` se derivan automáticamente cuando `status = pendiente`, `anulado = false` y `fechaVencimiento < fecha de referencia`.
+Los pagos con estado visible `vencido` se derivan automáticamente cuando `status = pendiente` y `fechaVencimiento < fechaReferencia`, con `fechaReferencia = fechaHoyISO()`. El estado `anulado` se persiste en `status`; no existe el booleano `anulado` ni el campo `anuladoEn`.
 
 ### EstadoInicial (restablecimiento)
 
@@ -503,7 +502,7 @@ Se mantiene la **anulación lógica** (`status = cancelado`) para asientos hist�
 
 - **Cascadas**: la única cascada contable nueva es `LineaAsiento.asiento_id`; `Document.entity_id` es una cascada heredada del módulo base. `Entity` y `Document` no borran asientos, líneas, cuentas ni pagos.
 - **Conservación del historial**: las referencias opcionales usan `SET NULL`; las obligatorias usan `RESTRICT`. Así se evita perder registros contables al eliminar una `Entity` o un `Document`.
-- **Ciclos de vida**: cuentas con movimientos o hijas se inactivan; periodos con asientos se cierran; asientos cancelados y pagos anulados se conservan. Los pagos pasan de `pendiente` a `pagado` y pueden derivarse como `vencido` sin borrarse.
+- **Ciclos de vida**: cuentas con movimientos o hijas se inactivan; periodos con asientos se cierran; asientos cancelados y pagos con `status = anulado` se conservan. Los pagos pasan de `pendiente` a `pagado` o `anulado` en el mismo campo de estado y pueden derivarse como `vencido` sin borrarse.
 - **Trazabilidad**: `RegistroActividad` es append-only; cualquier movimiento con eventos se anula lógicamente en lugar de borrarse físicamente.
 - **Restablecimiento**: es la única operación que vacía colecciones financieras completas y reinicia la auditoría; lo ejecuta solo el Administrador financiero y conserva `Usuario` y `Rol`.
 
@@ -544,11 +543,11 @@ No se elimina ninguna de las cinco entidades contables originales; se añaden `U
 - `Usuario.activo === false` produce "Usuario inactivo. Contacta al administrador." y un rol inexistente produce "El usuario no tiene un rol válido asignado.", sin crear sesión (HU8).
 - Los permisos se ocultan en el menú en lugar de deshabilitarse; las secciones excluidas no tienen control de navegación (HU9 y HU11).
 - La carga de semilla reemplaza el conjunto previo y el restablecimiento conserva usuarios y roles (HU10).
-- `fechaVencimiento` es obligatoria y `vencido` es un estado derivado en lectura; no se almacena como valor independiente (HU12).
+- `fechaVencimiento` es obligatoria y `vencido` es un estado derivado en lectura desde `status = pendiente`; no se almacena como valor independiente (HU12).
 - Los cuatro estados financieros se calculan solo desde asientos aprobados; los saldos iniciales se derivan de periodos anteriores y no se persisten como snapshots (HU13).
-- El cierre de periodos usa confirmación, permiso de Administrador financiero y bloqueo en la capa de escritura para todos los roles, sin reapertura en este alcance (HU14 y HU15).
+- El cierre de periodos usa confirmación, permiso de Administrador financiero, validación cronológica y bloqueo en la capa de escritura para todos los roles, sin reapertura en este alcance (HU14).
 - `RegistroActividad` es la entidad persistente de auditoría; no se persisten eventos en asientos/pagos ni se crea una sección nueva de menú (HU16).
-- La anulación de pagos se modela con `anulado = true` y conserva el registro; no se usa `status = cancelado` (HU16).
+- La anulación de pagos se modela con `status = anulado` en el único campo de estado y conserva el registro; no se usa `status = cancelado`, el booleano `anulado` ni `anuladoEn` (HU16).
 - Las alertas de vencimientos son vistas derivadas del panel del Tesorero, con semanas de lunes a domingo y categorías mutuamente excluyentes (HU17).
 - La identidad corporativa usa la constante `Comercial Los Andes SpA` y un logotipo ficticio en línea, sin configuración editable (HU18).
 - La exportación comparte el modelo generado para la pantalla, es de solo lectura y no produce eventos de auditoría (HU19).
@@ -562,7 +561,7 @@ No se elimina ninguna de las cinco entidades contables originales; se añaden `U
 - Los campos base de `Entity` y `Document` conservan sus nombres y semántica; este módulo solo añade registros propios y referencias por `entity_id` e `id` de documento.
 - `ModuleConfig` puede renombrar términos (`labels`: asiento, cuenta, pago), añadir campos personalizados (`customFields` con `target: "document"` o `"entity"`) y definir el ciclo de vida de `status` para asientos y pagos (`statusLifecycle`).
 - La numeración por serie y folio sigue la convención del módulo base; la numeración automática queda como punto de extensión de implementación.
-- El cierre de ejercicio con reapertura, los comprobantes descargables en formatos adicionales y el ajuste por tipo de cambio son puntos de extensión posteriores; el cierre simple y los cuatro reportes financieros ya están en el MVP.
+- La reapertura de periodos queda fuera de las extensiones previstas; los comprobantes descargables en formatos adicionales y el ajuste por tipo de cambio son puntos de extensión posteriores, mientras el cierre simple y los cuatro reportes financieros ya están en el MVP.
 - `Rol.permisos` puede incorporar nuevas secciones sin cambiar la forma de `Usuario` ni de `Sesion`.
 - Si el alcance deja de ser una demostración, `Usuario`/`Sesion` deben sustituirse por un proveedor de identidad real; el resto del modelo contable no depende de ese cambio.
 
@@ -612,9 +611,9 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 
 | Vista derivada | Origen | Campos calculados | Regla de presentación |
 |---|---|---|---|
-| `EstadoPago` | `Pago.status`, `Pago.fechaVencimiento` y fecha actual | `pagado` si `status = pagado`; `vencido` si `status = pendiente` y `fechaVencimiento < hoy`; `pendiente` en caso contrario | Clasificación derivada en lectura; el resumen y el filtro usan siempre esta misma función |
-| `ResumenPagos` | Agrupación de `Pago` por `EstadoPago` | `estado`, `cantidad`, `totalCentavos` | Muestra simultáneamente pendiente, pagado y vencido, con ceros y mensaje de estado vacío cuando no hay pagos |
-| `FiltroEstadoPago` | Selección del usuario | `todos`, `pendiente`, `pagado`, `vencido` | Actualiza el listado de inmediato; resalta el estado elegido sin ocultar los otros totales |
+| `EstadoPago` | `Pago.status` y `Pago.fechaVencimiento` con `fechaActual = fechaHoyISO()` inyectable | `anulado` si `status = anulado`; `pagado` si `status = pagado`; `vencido` si `status = pendiente` y `fechaVencimiento < fechaActual`; `pendiente` en caso contrario | Clasificación derivada en lectura desde un único campo persistido; el resumen y el filtro usan siempre esta misma función |
+| `ResumenPagos` | Agrupación de `Pago` por `EstadoPago` | `estado`, `cantidad`, `totalCentavos` | Muestra simultáneamente pendiente, pagado y vencido, con ceros y mensaje de estado vacío cuando no hay pagos; excluye `anulado` de totales vigentes |
+| `FiltroEstadoPago` | Selección del usuario | `todos`, `pendiente`, `pagado`, `vencido`, `anulado` | Actualiza el listado de inmediato; resalta el estado elegido sin ocultar los otros totales |
 | `ListadoPagosFiltrado` | `Pago[]` filtrado por `FiltroEstadoPago` | Registros visibles | Mensaje específico cuando el filtro no produzca resultados |
 
 - El resumen y el filtro viven dentro de "Pagos y cobros"; no crean menú ni botón de navegación adicional.
@@ -636,7 +635,7 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 - Los periodos cerrados se consultan sin cambiar su estado; la selección de otro periodo recalcula las cinco vistas.
 - Las advertencias son mensajes en español y bloquean la exportación cuando una igualdad contable no se cumple.
 
-### Cierre de Periodo (HU14 y HU15)
+### Cierre de Periodo (HU14)
 
 | Vista derivada | Origen | Regla de presentación |
 |---|---|---|
@@ -664,8 +663,8 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 
 | Vista derivada | Origen | Campos calculados | Regla de presentación |
 |---|---|---|---|
-| `SemanaReferencia` | Fecha de referencia del panel | `inicioLunes`, `finDomingo` | Define el rango de la alerta semanal |
-| `AlertaPago` | `Pago` pendiente no anulado y `fechaVencimiento` | `categoria`, `cantidad`, `totalCentavos`, `detalles[]` | `vencido` o `venceEstaSemana`, sin duplicar pagos |
+| `SemanaReferencia` | Fecha actual del sistema inyectada como `fechaReferencia = fechaHoyISO()` | `inicioLunes`, `finDomingo` | Define el rango de la alerta semanal |
+| `AlertaPago` | `Pago` con `status = pendiente` y `fechaVencimiento` | `categoria`, `cantidad`, `totalCentavos`, `detalles[]` | `vencido` o `venceEstaSemana`, sin duplicar pagos |
 | `ResumenAlerta` | `AlertaPago` | `cantidad`, `totalCLP`, `adicionales` | Hasta tres detalles y contador de pagos restantes |
 | `PanelTesorero` | `Sesion.rolId = tesorero` y alertas | Bloques informativos | Sin `data-action`, sin enlaces y sin nueva opción de menú |
 
@@ -723,4 +722,4 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 - El mecanismo por defecto es `sessionStorage` para todas las colecciones del módulo, incluidas `Usuario`, `Rol`, `Sesion`, `RegistroActividad` y las estructuras base `Entity`/`Document` que utilice el módulo.
 - No se persisten agregaciones, gráficas, alertas, filtros, ordenación de tablas, modelos de exportación, permisos derivados, estados de pago calculados ni vistas de usabilidad (acceso en formato anterior, identificación del encabezado, menú alineado, importes formateados, formulario visible, controles de filtro, fila de totales ni mensajes de lista vacía); se recomputan desde el estado de la sesión.
 - `RegistroActividad` se persiste como colección append-only con `CLAVES.auditoria` y se reinicia de forma determinista con la semilla.
-- La migración desde `localStorage` y las garantías de integridad referencial quedan trazadas en `tasks.md` como T117.
+- La migración desde `localStorage` queda trazada en `tasks.md` como T301; las garantías de integridad referencial se documentan en `contracts/entity-storage.md`.

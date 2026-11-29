@@ -24,6 +24,8 @@ SemanaReferencia = { inicioLunes, finDomingo }
 - `alertasDeVencimientos(pagos, entidades, fechaReferencia = fechaHoyISO())`: devuelve `vencidos` y `venceEstaSemana`.
 - `formatearAlerta(alerta)`: convierte totales y fechas con los formateadores compartidos.
 
+`fechaReferencia` es siempre la fecha actual del sistema; no existe una fecha fija de semilla.
+
 ## Puntos de Montaje
 
 | Elemento | Selector | Contenido |
@@ -35,12 +37,14 @@ SemanaReferencia = { inicioLunes, finDomingo }
 
 ## Comportamiento
 
-- Solo pagos `pendiente` y no anulados; el estado vencido se determina automáticamente por fecha de vencimiento.
-- `vencido`: fecha de vencimiento anterior a la fecha de referencia.
-- `venceEstaSemana`: entre la fecha de referencia y el domingo de la semana actual, inclusive.
+- Solo pagos con `status = pendiente`; se excluyen `pagado` y `anulado`, y no se usa un booleano de anulación.
+- El estado vencido se determina automáticamente por fecha de vencimiento, sin persistirse.
+- `vencido`: fecha de vencimiento anterior a la fecha actual del sistema.
+- `venceEstaSemana`: entre la fecha actual del sistema y el domingo de la semana actual, inclusive.
 - Las categorías son mutuamente excluyentes.
 - Hasta tres detalles y contador `+N más` cuando existan más pagos.
 - Se recalculan al iniciar sesión, al volver al panel y al actualizar pagos.
+- La semilla incluye el cobro pendiente `COB-1003` con vencimiento `2026-12-04` para demostrar "vence esta semana" durante la semana de presentación.
 - Sin enlaces ni `data-action` que abran "Pagos y cobros".
 
 ## Restricciones

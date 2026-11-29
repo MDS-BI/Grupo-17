@@ -12,7 +12,7 @@ Acompaña a [data-model.md](data-model.md). Las entidades base (`Entity`, `Docum
 
 [Ver diagrama en formato Mermaid (.mmd)](diagrama.mmd)
 
-> El bloque Mermaid de este documento y `diagrama.mmd` son la fuente actual del modelo; `diagrama.png` debe regenerarse para reflejar `RegistroActividad` y `Pago.anulado`.
+> El bloque Mermaid de este documento y `diagrama.mmd` son la fuente actual del modelo; `diagrama.png` debe regenerarse para reflejar `RegistroActividad` y `Pago.status` con valor `anulado`.
 
 ```mermaid
 erDiagram
@@ -149,9 +149,7 @@ erDiagram
         integer amount "centavos"
         string currency
         string method
-        string status "pendiente o pagado"
-        boolean anulado "anulación lógica"
-        string anuladoEn
+        string status "pendiente, pagado o anulado"
     }
 ```
 
@@ -161,7 +159,7 @@ erDiagram
 
 > La unicidad compuesta `(series, folio)` se documenta en los atributos porque Mermaid no expresa claves únicas compuestas de forma nativa. `Pago.asiento_id` es FK y UK (1:1 opcional).
 
-> `vencido` no aparece como valor persistido de `Pago.status`: se deriva al comparar `fechaVencimiento` con la fecha actual para un pago pendiente y no anulado. La anulación se conserva con `Pago.anulado = true` y excluye el movimiento de totales vigentes y alertas.
+> `vencido` no aparece como valor persistido de `Pago.status`: se deriva al comparar `fechaVencimiento` con la fecha actual del sistema para un pago con `status = pendiente`. La anulación se conserva como `Pago.status = "anulado"` en el mismo campo y excluye el movimiento de totales vigentes y alertas; no existen `Pago.anulado` ni `Pago.anuladoEn`.
 
 ## Leyenda de Cardinalidades
 
@@ -207,11 +205,11 @@ La cardinalidad se lee como **A ↔ B**: cuántos A puede tener cada B y cuánto
 - **Acceso simulado**: `Sesion` copia `Rol.permisos` y `Rol.panelInicio` al autenticarse. Un cambio de rol requiere cerrar sesión; al cerrarla se elimina `Sesion`.
 - **Cascadas**: la única cascada contable nueva es `AsientoContable → LineaAsiento` y solo aplica al borrado físico de asientos en `borrador`. `Document.entity_id → Entity.entity_id` es una cascada heredada del módulo base y no se modifica.
 - **Historial contable**: `Entity` y `Document` no borran asientos, líneas, cuentas ni pagos. Las referencias opcionales usan `SET NULL`, salvo `AsientoContable.sourceDocumentId` que usa `RESTRICT`, y las obligatorias usan `RESTRICT` para no perder registros históricos.
-- **Anulación lógica**: asientos cancelados y pagos anulados conservan su registro. Los pagos no almacenan `vencido`: se deriva de `fechaVencimiento` para pendientes no anulados.
+- **Anulación lógica**: asientos cancelados y pagos con `status = anulado` conservan su registro. Los pagos no almacenan `vencido`: se deriva de `fechaVencimiento` para pagos con `status = pendiente`.
 - **Trazabilidad inmutable**: `RegistroActividad` es append-only; un movimiento con eventos no se elimina físicamente, sino que se anula lógicamente para conservar la auditoría.
 - **Unicidad**: `code` en `CuentaContable`, `name` en `PeriodoContable`, `numero` en `Pago`, `rut`/`rutNormalizado` en `Usuario` e `id` en `Rol` son únicos. En `AsientoContable` y `Pago` la unicidad de `folio` es compuesta: `UNIQUE(series, folio)`, normalizando `series` vacía a cadena vacía. `Pago.asiento_id` es único.
 - **Periodos**: un `AsientoContable` solo puede existir en un `PeriodoContable` con `status = abierto`; un periodo con asientos se cierra, no se elimina. Los periodos no pueden solaparse, sin importar su estado.
-- **Semilla y restablecimiento**: cargar datos reemplaza colecciones financieras sin duplicar identificadores; restablecer las vacía conservando `Usuario` y `Rol`.
+- **Semilla y restablecimiento**: cargar datos reemplaza colecciones financieras sin duplicar identificadores, incluidos los periodos cerrados y sus movimientos históricos; restablecer las vacía conservando `Usuario` y `Rol`. La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario.
 
 ## Vistas Derivadas (no persistentes)
 
@@ -220,12 +218,12 @@ La cardinalidad se lee como **A ↔ B**: cuántos A puede tener cada B y cuánto
 | `PermisoRol`, `OpcionMenu`, `PanelInicio` | `Rol` y `Sesion` | Menú filtrado y panel por rol (HU8, HU9) |
 | `DatosEjemplo`, `EstadoInicial` | Fábricas puras de semilla | Botones del panel del Administrador (HU10) |
 | `DestinoNavegacion`, `ControlAccion` | Mapa estático de navegación | Un único control por pantalla (HU11) |
-| `EstadoPago`, `ResumenPagos` | `Pago.status`, `fechaVencimiento` y `anulado` | Resumen y filtro dentro de Pagos y cobros (HU12) |
+| `EstadoPago`, `ResumenPagos` | `Pago.status`, `fechaVencimiento` y fecha actual del sistema inyectable | Resumen y filtro dentro de Pagos y cobros (HU12) |
 | `SerieIngresosGastos`, `SerieResultado`, `DistribucionGastos` | Reportes y saldos | Gráficas del panel (HU7) |
 | `SaldoContable`, `LibroMayor`, `BalanceComprobacion`, `EstadoResultados`, `BalanceGeneral` | Asientos aprobados y cuentas | Estados financieros por periodo (HU13) |
-| `CierrePeriodo`, `MensajePeriodoCerrado` | `PeriodoContable.status` | Cierre y bloqueo de movimientos (HU14, HU15) |
+| `CierrePeriodo`, `MensajePeriodoCerrado` | `PeriodoContable.status` | Cierre y bloqueo de movimientos (HU14) |
 | `HistorialAuditoria`, `RegistroConsolidado` | `RegistroActividad` | Trazabilidad solo para Auditor (HU16) |
-| `AlertaPago`, `ResumenAlerta`, `SemanaReferencia` | Pagos pendientes, entidades y fecha de referencia | Alertas del panel del Tesorero (HU17) |
+| `AlertaPago`, `ResumenAlerta`, `SemanaReferencia` | Pagos con `status = pendiente`, entidades y fecha actual del sistema | Alertas del panel del Tesorero (HU17) |
 | `IdentidadCorporativa`, `ModeloExportacion`, `ArchivoReporte` | Configuración visual y reporte activo | Encabezado y exportación PDF/Excel (HU18, HU19) |
 | `FiltroMovimientos`, `ListadoFiltrado`, `OrdenTabla`, `MenuAdaptable` | Estado local y configuración de interfaz | Filtros e interfaz profesional (HU20, HU21) |
 
@@ -259,8 +257,8 @@ No se elimina ninguna de las cinco entidades contables originales; se añaden `U
 8. **Navegación única sin Entidades, Documentos ni Búsqueda** (HU11).
 9. **`vencido` derivado de `fechaVencimiento`, no persistido** (HU12).
 10. **Estados financieros calculados desde asientos aprobados sin snapshots** (HU13).
-11. **Cierre con confirmación y bloqueo en la capa de escritura para todos los roles** (HU14, HU15).
-12. **`RegistroActividad` como entidad append-only y anulación lógica de pagos con `anulado`** (HU16).
+11. **Cierre cronológico con confirmación y bloqueo en la capa de escritura para todos los roles** (HU14).
+12. **`RegistroActividad` como entidad append-only y anulación lógica de pagos con `status = anulado`** (HU16).
 13. **Alertas mutuamente excluyentes de lunes a domingo, solo en el panel del Tesorero** (HU17).
 14. **Identidad corporativa fija y exportación vanilla sin dependencias** (HU18, HU19).
 15. **Filtros locales, tablas ordenables y menú adaptable sin cambiar reglas financieras** (HU20, HU21).

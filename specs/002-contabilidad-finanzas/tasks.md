@@ -155,9 +155,9 @@ description: "Task list for feature implementation"
 
 ## Fase 6: Historia de Usuario 4 - Registrar y consultar pagos (Prioridad: P1)
 
-**Objetivo**: Registrar pagos y cobros con fecha de vencimiento, entidad, documento opcional y detalle consultable (FR-013–FR-016).
+**Objetivo**: Registrar pagos y cobros con fecha de vencimiento, entidad, vínculo opcional a asiento y detalle consultable, sin asociación a documentos (FR-013–FR-016).
 
-**Prueba independiente**: Guardar un pago con campos obligatorios, asociarlo a una entidad/documento y consultarlo en el listado sin abandonar la pantalla permitida.
+**Prueba independiente**: Guardar un pago con campos obligatorios, asociarlo a una entidad, verificar el asiento vinculado cuando exista y consultarlo en el listado sin abandonar la pantalla permitida.
 
 ### Pruebas para US4
 
@@ -166,7 +166,7 @@ description: "Task list for feature implementation"
 
 ### Implementación para US4
 
-- [X] T058 [P] [US4] Crear el formulario de pagos con selección contextual de entidad y documento en `src/components/contabilidad/pago-form.js`
+- [X] T058 [P] [US4] Crear el formulario de pagos con selección contextual de entidad y vínculo opcional al asiento generado, sin selector de documentos, en `src/components/contabilidad/pago-form.js`
 - [X] T059 [P] [US4] Crear el listado y detalle de pagos en `src/components/contabilidad/pago-list.js`
 - [X] T060 [US4] Implementar CRUD de pagos y vínculo opcional con asiento en `src/contabilidad/pagos.js`
 - [X] T061 [US4] Implementar validaciones de pago, serie/folio y vencimiento en `src/contabilidad/validaciones-pagos.js`
@@ -179,7 +179,7 @@ description: "Task list for feature implementation"
 
 ## Fase 7: Historia de Usuario 5 - Gestionar periodos contables (Prioridad: P1)
 
-**Objetivo**: Crear periodos no superpuestos, listar su estado y abrirlos o cerrarlos en el flujo básico (FR-017–FR-021, FR-033).
+**Objetivo**: Crear periodos no superpuestos, listar y consultar su estado y cerrarlos en el flujo básico (FR-017–FR-021, FR-033).
 
 **Prueba independiente**: Crear un periodo válido, rechazar rango invertido o solapado y verificar que el cierre básico impida nuevos asientos.
 
@@ -192,7 +192,7 @@ description: "Task list for feature implementation"
 
 - [X] T066 [P] [US5] Crear el formulario de periodos en `src/components/contabilidad/periodo-form.js`
 - [X] T067 [P] [US5] Crear el listado de periodos con estado visible en `src/components/contabilidad/periodo-list.js`
-- [X] T068 [US5] Implementar CRUD y apertura/cierre básico de periodos en `src/contabilidad/periodos.js`
+- [X] T068 [US5] Implementar CRUD, consulta de estado y cierre básico de periodos en `src/contabilidad/periodos.js`
 - [X] T069 [US5] Implementar validaciones de rango y solapamiento en `src/contabilidad/validaciones-periodos.js`
 - [X] T070 [US5] Conectar vistas y validaciones en `src/app.js`
 - [X] T071 [US5] Agregar estilos de estado abierto/cerrado en `src/styles.css`
@@ -220,6 +220,10 @@ description: "Task list for feature implementation"
 - [X] T077 [US8] Conectar acceso, sesión y panel en `src/app.js`
 - [X] T078 [US8] Agregar mensaje "RUT o contraseña incorrectos" y campos obligatorios en `src/contabilidad/validaciones-acceso.js`
 - [X] T079 [US8] Agregar estilos de acceso y paneles por rol en `src/styles.css`
+- [X] T351 [US8] Agregar pruebas unitarias de formateo y validación de RUT que cubran FR-314–FR-321 y SC-136–SC-139 en `tests/unit/contabilidad/acceso-roles.test.js`
+- [X] T352 [US8] Agregar pruebas de integración de mensajes de RUT inválido y credenciales para FR-317–FR-318 y SC-138–SC-139 en `tests/integration/contabilidad/acceso-roles.test.js`
+- [X] T353 [US8] Implementar y verificar el botón "Menú", su estado visual y la apertura o cierre por rol para FR-322–FR-328 y SC-140–SC-142 en `src/components/shell.js`, `src/app.js` y `src/styles.css`
+- [X] T354 [US8] Registrar la medición de usabilidad del botón "Menú" para SC-143 en `tests/integration/contabilidad/acceso-roles.test.js` y en la validación manual de `quickstart.md`
 
 **Punto de control**: US8 es funcional y verificable de forma independiente.
 
@@ -262,7 +266,7 @@ description: "Task list for feature implementation"
 
 ### Implementación para US10
 
-- [X] T090 [US10] Ampliar la semilla con al menos cuatro periodos cerrados en orden cronológico, ocho cuentas, ocho asientos aprobados contablemente correctos, pagos en tres estados con vencimiento no anterior a la fecha del movimiento y eventos de auditoría en `src/contabilidad/semilla.js`
+- [X] T090 [US10] Ampliar la semilla con los periodos 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos y 2026-10 y 2026-11 abiertos con movimientos, ocho cuentas, ocho asientos aprobados contablemente correctos, pagos en tres estados con vencimiento no anterior a la fecha del movimiento y eventos de auditoría en `src/contabilidad/semilla.js`, sin añadir movimientos nuevos a periodos cerrados al cargar
 - [X] T091 [US10] Implementar reemplazo atómico y restablecimiento que conserva usuarios/roles en `src/contabilidad/almacenamiento.js`
 - [X] T092 [P] [US10] Agregar botones "Cargar datos de ejemplo" y "Restablecer datos" al panel del Administrador en `src/components/panel-por-rol.js`
 - [X] T093 [P] [US10] Agregar confirmaciones y mensajes de resultado en `src/components/contabilidad/comun.js`
@@ -290,7 +294,7 @@ description: "Task list for feature implementation"
 - [X] T099 [P] [US11] Eliminar entradas de Entidades, Documentos y Búsqueda en `index.html` y `src/components/shell.js`
 - [X] T100 [US11] Quitar accesos directos duplicados del panel en `src/components/panel-por-rol.js`
 - [X] T101 [US11] Implementar mensaje "Sección no disponible" para destinos eliminados en `src/app.js`
-- [X] T102 [US11] Mantener selección contextual de entidades y documentos en `src/components/contabilidad/pago-form.js`
+- [X] T102 [US11] Mantener selección contextual de entidades, sin ofrecer documentos, en `src/components/contabilidad/pago-form.js`
 - [X] T103 [US11] Ajustar estilos de menú, panel y acciones en `src/styles.css`
 
 **Punto de control**: US11 es funcional y verificable de forma independiente.
@@ -360,6 +364,8 @@ description: "Task list for feature implementation"
 
 - [X] T125 [P] [US14] Agregar pruebas unitarias de cierre, confirmación cancelada y bloqueo por periodo en `tests/unit/contabilidad/periodos.test.js`
 - [X] T126 [P] [US14] Agregar pruebas de integración de cierre exitoso, cancelado y repetido en `tests/integration/contabilidad/cierre-periodo.test.js`
+- [X] T137 [P] [US14] Agregar pruebas unitarias de rechazo de cierre cronológico cuando exista un periodo anterior abierto, además del bloqueo para todos los roles, en `tests/unit/contabilidad/cierre-periodo-integral.test.js`
+- [X] T138 [P] [US14] Agregar pruebas de integración de acceso directo, consulta de cerrados, ausencia de acciones y cierre rechazado por periodo anterior abierto en `tests/integration/contabilidad/cierre-periodo-integral.test.js`
 
 ### Implementación para US14
 
@@ -373,38 +379,20 @@ description: "Task list for feature implementation"
 - [X] T134 [US14] Mostrar mensaje claro de periodo cerrado en `src/components/contabilidad/comun.js`
 - [X] T135 [US14] Ajustar visibilidad de acciones de modificación en periodos cerrados en `src/components/contabilidad/asiento-list.js` y `src/components/contabilidad/pago-list.js`
 - [X] T136 [US14] Agregar estilos de periodos cerrados y mensajes de bloqueo en `src/styles.css`
+- [X] T139 [US14] Aplicar el bloqueo de periodo cerrado también al Administrador financiero en `src/contabilidad/validaciones-periodos.js`
+- [X] T140 [US14] Impedir que la carga de semilla añada movimientos nuevos a los periodos cerrados 2026-07, 2026-08 y 2026-09 en `src/contabilidad/semilla.js`
+- [X] T141 [US14] Bloquear ejecución directa de cierre para roles no autorizados en `src/contabilidad/permisos.js`
+- [X] T142 [US14] Mostrar mensaje "acceso no disponible" para cierre directo no autorizado en `src/components/contabilidad/comun.js`
+- [X] T143 [US14] Conservar listados y reportes de periodos cerrados sin acciones de modificación en `src/components/contabilidad/reportes.js`
+- [X] T144 [US14] Verificar que cerrar un periodo no altere otros periodos en `src/contabilidad/periodos.js`
+- [X] T145 [US14] Validar en `cerrarPeriodo(id)` que no exista un periodo anterior abierto antes de permitir el cierre en `src/contabilidad/periodos.js`
+- [X] T146 [US14] Conectar revalidación de cierre en eventos de guardado de `src/app.js`
 
-**Punto de control**: US14 es funcional y verificable de forma independiente.
-
----
-
-## Fase 15: Historia de Usuario 15 - Cerrar un periodo contable para bloquear movimientos (Prioridad: P1)
-
-**Objetivo**: Reforzar el cierre con bloqueo integral para todos los roles,alta de datos coherente y consulta de solo lectura (FR-148–FR-163).
-
-**Prueba independiente**: El Administrador cierra un periodo y se comprueba que ningún rol pueda alterar movimientos, que la semilla no registre datos en cerrados y que los reportes sigan disponibles.
-
-### Pruebas para US15
-
-- [X] T137 [P] [US15] Agregar pruebas unitarias de bloqueo para todos los roles y semilla en periodos cerrados en `tests/unit/contabilidad/cierre-periodo-integral.test.js`
-- [X] T138 [P] [US15] Agregar pruebas de integración de acceso directo, consulta de cerrados y ausencia de acciones en `tests/integration/contabilidad/cierre-periodo-integral.test.js`
-
-### Implementación para US15
-
-- [X] T139 [US15] Aplicar el bloqueo de periodo cerrado también al Administrador en `src/contabilidad/validaciones-periodos.js`
-- [X] T140 [US15] Impedir que la carga de semilla cree asientos o pagos en periodos cerrados en `src/contabilidad/semilla.js`
-- [X] T141 [US15] Bloquear ejecución directa de cierre para roles no autorizados en `src/contabilidad/permisos.js`
-- [X] T142 [US15] Mostrar mensaje "acceso no disponible" para cierre directo no autorizado en `src/components/contabilidad/comun.js`
-- [X] T143 [US15] Conservar listados y reportes de periodos cerrados sin acciones de modificación en `src/components/contabilidad/reportes.js`
-- [X] T144 [US15] Verificar que cerrar un periodo no altere otros periodos en `src/contabilidad/periodos.js`
-- [X] T145 [US15] Conectar revalidación de cierre en eventos de guardado de `src/app.js`
-- [X] T146 [US15] Agregar estilos de solo lectura para movimientos de periodos cerrados en `src/styles.css`
-
-**Punto de control**: US15 cierra la capacidad de cierre sin duplicar una segunda opción de menú.
+**Punto de control**: US14 cubre el cierre integral y la consulta de solo lectura en una sola historia, sin duplicar una segunda opción de menú.
 
 ---
 
-## Fase 16: Historia de Usuario 16 - Registrar trazabilidad de creación, edición y anulación (Prioridad: P1)
+## Fase 15: Historia de Usuario 16 - Registrar trazabilidad de creación, edición y anulación (Prioridad: P1)
 
 **Objetivo**: Persistir eventos inmutables de auditoría y permitir consulta solo al Auditor (FR-164–FR-189).
 
@@ -434,7 +422,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 17: Historia de Usuario 17 - Alertas de vencimientos de pagos en el panel (Prioridad: P1)
+## Fase 16: Historia de Usuario 17 - Alertas de vencimientos de pagos en el panel (Prioridad: P1)
 
 **Objetivo**: Mostrar alertas de vencidos y de vencimientos de la semana actual solo en el panel del Tesorero (FR-190–FR-213).
 
@@ -449,7 +437,7 @@ description: "Task list for feature implementation"
 
 - [X] T163 [US17] Implementar `alertasDeVencimientos(pagos, entidades, fechaReferencia)` en `src/contabilidad/alertas-vencimientos.js`
 - [X] T164 [US17] Definir precedencia de categorías y límite de detalle en `src/contabilidad/alertas-vencimientos.js`
-- [X] T165 [US17] Incluir pagos relativos a la fecha de referencia en la semilla de `src/contabilidad/semilla.js`
+- [X] T165 [US17] Incluir en la semilla de `src/contabilidad/semilla.js` un cobro pendiente con vencimiento `2026-12-04` que permita demostrar la alerta "vence esta semana" con la fecha actual del sistema
 - [X] T166 [US17] Renderizar alertas de vencidos y semana actual en `src/components/dashboard.js`
 - [X] T167 [US17] Mostrar cantidad, total CLP, entidad, monto, vencimiento y pagos adicionales en `src/components/dashboard.js`
 - [X] T168 [US17] Agregar estado sin alertas sin cifras engañosas en `src/components/dashboard.js`
@@ -462,7 +450,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 18: Historia de Usuario 19 - Exportar reportes financieros a PDF y Excel (Prioridad: P1)
+## Fase 17: Historia de Usuario 19 - Exportar reportes financieros a PDF y Excel (Prioridad: P1)
 
 **Objetivo**: Exportar cada reporte a PDF y Excel desde el mismo modelo de pantalla (FR-230–FR-253).
 
@@ -491,7 +479,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 19: Historia de Usuario 20 - Filtros de asientos y pagos (Prioridad: P1)
+## Fase 18: Historia de Usuario 20 - Filtros de asientos y pagos (Prioridad: P1)
 
 **Objetivo**: Filtrar asientos y pagos por fecha, cuenta, monto y estado sin búsqueda global (FR-254–FR-283).
 
@@ -520,7 +508,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 20: Historia de Usuario 21 - Interfaz profesional del módulo (Prioridad: P1)
+## Fase 19: Historia de Usuario 21 - Interfaz profesional del módulo (Prioridad: P1)
 
 **Objetivo**: Aplicar paleta, íconos, tablas ordenables, confirmaciones y menú móvil sin cambiar reglas de negocio (FR-284–FR-313).
 
@@ -550,7 +538,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 21: Historia de Usuario 22 - Centrar y estrechar el acceso (Prioridad: P1)
+## Fase 20: Historia de Usuario 22 - Centrar y estrechar el acceso (Prioridad: P1)
 
 **Propósito**: Centrar y estrechar el formulario de acceso con el botón "Ingresar" inmediatamente después de los campos, sin cambiar credenciales ni validaciones.
 
@@ -564,7 +552,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 22: Historia de Usuario 23 - Mostrar la identidad del usuario y el cierre de sesión en el encabezado (Prioridad: P1)
+## Fase 21: Historia de Usuario 23 - Mostrar la identidad del usuario y el cierre de sesión en el encabezado (Prioridad: P1)
 
 **Propósito**: Agrupar nombre, rol y "Cerrar sesión" en el encabezado, conservando el comportamiento de cierre definido en HU8.
 
@@ -578,7 +566,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 23: Historia de Usuario 24 - Alinear el menú lateral a la izquierda (Prioridad: P1)
+## Fase 22: Historia de Usuario 24 - Alinear el menú lateral a la izquierda (Prioridad: P1)
 
 **Propósito**: Alinear el menú lateral al borde izquierdo del área de trabajo sin modificar secciones ni permisos.
 
@@ -592,7 +580,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 24: Historia de Usuario 25 - Mostrar montos en formato chileno (Prioridad: P1)
+## Fase 23: Historia de Usuario 25 - Mostrar montos en formato chileno (Prioridad: P1)
 
 **Propósito**: Aplicar el formato "$5.000" con puntos de miles y sin decimales en toda la presentación, sin alterar cálculos.
 
@@ -606,7 +594,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 25: Historia de Usuario 26 - Mantener formulario y listado visibles (Prioridad: P1)
+## Fase 24: Historia de Usuario 26 - Mantener formulario y listado visibles (Prioridad: P1)
 
 **Propósito**: Mantener el formulario de creación visible sobre el listado, sin botón "Nuevo" ni ventana modal, conservando el contexto y los filtros.
 
@@ -620,7 +608,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 26: Historia de Usuario 29 - Mostrar mensajes claros para listas vacías (Prioridad: P1)
+## Fase 25: Historia de Usuario 29 - Mostrar mensajes claros para listas vacías (Prioridad: P1)
 
 **Propósito**: Mostrar un mensaje informativo y legible solo cuando un listado o un filtro no tenga resultados.
 
@@ -631,10 +619,11 @@ description: "Task list for feature implementation"
 ### Implementación para US29
 
 - [X] T224 [US29] Unificar el mensaje informativo en `src/components/contabilidad/comun.js` y las vistas de listado existentes, conservando los mensajes de error y de estado vacío ya definidos per `spec.md` HU29, FR-356–FR-360
+- [X] T355 [P] [US29] Definir en cada vista los estados mínimos "Cargando…", lista vacía y error de lectura, sin confundirlos, y añadir cobertura de integración per `spec.md` FR-391, SC-175
 
 ---
 
-## Fase 27: Historia de Usuario 30 - Rastrear totales financieros hasta su origen (Prioridad: P1)
+## Fase 26: Historia de Usuario 30 - Rastrear totales financieros hasta su origen (Prioridad: P1)
 
 **Propósito**: Mostrar CLP en los encabezados monetarios, permitir ordenar por tipo y exponer el desglose de cada total sin alterar importes ni reglas contables.
 
@@ -652,7 +641,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 28: Historia de Usuario 31 - Usar CLP y terminología de IVA chilena (Prioridad: P1)
+## Fase 27: Historia de Usuario 31 - Usar CLP y terminología de IVA chilena (Prioridad: P1)
 
 **Propósito**: Alinear moneda, unidades, formato y nombres de IVA con la empresa chilena sin alterar cálculos ni permisos.
 
@@ -670,7 +659,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 29: Historia de Usuario 6 - Generar y consultar reportes financieros (Prioridad: P2)
+## Fase 28: Historia de Usuario 6 - Generar y consultar reportes financieros (Prioridad: P2)
 
 **Objetivo**: Consultar movimientos y totales de débito/crédito por periodo, con estados vacíos (FR-022–FR-029).
 
@@ -694,7 +683,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 30: Historia de Usuario 7 - Consultar el análisis financiero visual del panel (Prioridad: P2)
+## Fase 29: Historia de Usuario 7 - Consultar el análisis financiero visual del panel (Prioridad: P2)
 
 **Objetivo**: Mostrar barras, línea y dona derivadas de los mismos cálculos de reportes dentro de la sección "Análisis financiero" del Panel del Administrador, entre el estado de periodos y los botones de datos de ejemplo (FR-035–FR-039).
 
@@ -726,7 +715,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 31: Historia de Usuario 18 - Identidad corporativa en el encabezado (Prioridad: P2)
+## Fase 30: Historia de Usuario 18 - Identidad corporativa en el encabezado (Prioridad: P2)
 
 **Objetivo**: Mostrar "Comercial Los Andes SpA" y logotipo ficticio en todas las pantallas posteriores al acceso (FR-214–FR-229).
 
@@ -751,7 +740,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 32: Historia de Usuario 27 - Evitar la superposición en los filtros (Prioridad: P2)
+## Fase 31: Historia de Usuario 27 - Evitar la superposición en los filtros (Prioridad: P2)
 
 **Propósito**: Separar la "×" de limpieza de la flecha del selector en todos los filtros.
 
@@ -765,7 +754,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 33: Historia de Usuario 28 - Alinear la fila de totales del Libro Mayor (Prioridad: P2)
+## Fase 32: Historia de Usuario 28 - Alinear la fila de totales del Libro Mayor (Prioridad: P2)
 
 **Propósito**: Alinear los totales con saldo inicial, débitos, créditos y saldo final conservando los importes.
 
@@ -779,7 +768,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 34: Pulido y Consideraciones Transversales
+## Fase 33: Pulido y Consideraciones Transversales
 
 **Propósito**: Cerrar deuda documentada, trazabilidad, rendimiento, accesibilidad y verificación final.
 
@@ -798,7 +787,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 35: Verificación Transversal de Usabilidad
+## Fase 34: Verificación Transversal de Usabilidad
 
 **Propósito**: Confirmar que las HU22–HU29 no introducen cambios funcionales ni alteran permisos.
 
@@ -806,14 +795,14 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 36: Convergencia
+## Fase 35: Convergencia
 
 - [X] T281 Centralizar todo acceso a almacenamiento en la capa del módulo base, eliminar `sessionStorage`/`localStorage` directo en `src/components/acceso.js`, `src/contabilidad/sesion.js`, `src/contabilidad/interfaz-config.js` y el uso dual en `src/storage.js`, conservar `sessionStorage` por defecto, migrar claves existentes y añadir pruebas per `.specify/memory/constitution.md:34-46,86-88` (contradicción constitucional CRITICAL)
 - [X] T282 Refactorizar todas las sumas y restas monetarias de `src/contabilidad/` para usar exclusivamente `sumarCentavos` de `src/contabilidad/dinero.js` per `.specify/memory/constitution.md:22-32` (contradicción constitucional CRITICAL)
 - [X] T283 Habilitar los botones "Exportar PDF" y "Exportar Excel" para todos los roles con acceso de consulta a reportes en `src/contabilidad/permisos.js`, `src/app.js` y `src/components/contabilidad/reportes.js`, con pruebas por rol per `spec.md:913-915,933` (contradicción HIGH)
 - [X] T284 Restringir las alertas de vencimiento exclusivamente al Tesorero en `src/contabilidad/permisos.js`, `src/app.js` y `src/components/panel-por-rol.js`, con pruebas para Administrador, Contador, Tesorero y Auditor per `spec.md:886,896,1285` (contradicción HIGH)
-- [X] T285 Regenerar la semilla en `src/contabilidad/semilla.js` sin asientos ni pagos en periodos cerrados y añadir validación automática de la regla per `spec.md:829,846,1273` (contradicción HIGH)
-- [X] T286 Completar la semilla en `src/contabilidad/semilla.js` con al menos un asiento y un pago por periodo, al menos un pago pendiente, pagado y vencido, vencimientos no anteriores a la fecha del movimiento y asientos de ejemplo contablemente correctos, con pruebas deterministas per `spec.md:753` (incumplimiento HIGH)
+- [X] T285 Regenerar la semilla en `src/contabilidad/semilla.js` con asientos y pagos históricos en los periodos cerrados 2026-07 a 2026-09 y con los periodos 2026-10 y 2026-11 abiertos con movimientos; la carga de demostración reemplaza el conjunto completo, incluidos los periodos cerrados, y añadir validación automática per `spec.md:829,846,1273` (contradicción HIGH)
+- [X] T286 Completar la semilla en `src/contabilidad/semilla.js` con al menos un asiento y un pago en cada uno de los periodos 2026-07 a 2026-11, estados persistidos `pendiente`, `pagado` y `anulado`, al menos un pago en cada estado visible `pendiente`, `pagado` y `vencido`, un cobro pendiente con vencimiento `2026-12-04`, vencimientos no anteriores a la fecha del movimiento y asientos de ejemplo contablemente correctos, con pruebas deterministas per `spec.md:753` (incumplimiento HIGH)
 - [X] T287 Implementar paneles de inicio diferenciados por rol en `src/components/panel-por-rol.js`: Administrador, Contador, Tesorero y Auditor, con cobertura de integración per `spec.md:726-730,748` (implementación parcial HIGH)
 - [X] T288 Persistir `usuarioRut` y `usuarioNombre` en la sesión de `src/contabilidad/sesion.js` y verificar que cada evento de `src/contabilidad/auditoria.js` identifique nombre, rol y RUT per `spec.md:849,1280` (incumplimiento HIGH)
 - [X] T289 Exponer el historial de auditoría desde el detalle de cada asiento y pago o cobro en `src/components/contabilidad/` y `src/app.js`, con mensaje de estado vacío per `spec.md:858,867,872,1276,1284` (incumplimiento HIGH)
@@ -831,15 +820,15 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 37: Convergencia
+## Fase 36: Convergencia
 
 - [X] T301 Eliminar el fallback a `localStorage` y a memoria en `obtenerAlmacenSesion()` de `src/storage.js`, ejecutar la migración de claves una sola vez en el arranque, conservar `sessionStorage` como único destino y añadir pruebas con storages separados per `.specify/memory/constitution.md:34-46,86-88`, `tasks.md:737` (contradicción CRITICAL)
 - [X] T302 Restringir `sumarCentavos` en `src/contabilidad/dinero.js` a centavos enteros o conversión explícita con `aCentavos`, corregir `tests/unit/contabilidad/dinero.test.js` y ampliar casos límite per `.specify/memory/constitution.md:22-32`, `tasks.md:738,756` (contradicción CRITICAL)
 - [X] T303 Reemplazar las sumas y restas monetarias directas en `src/contabilidad/reportes.js:249,335`, `src/contabilidad/exportacion-reportes.js:185`, `src/components/analisis-financiero.js:204`, `src/components/contabilidad/asiento-form.js:143-144,152` y `src/components/contabilidad/reportes.js:191` por `sumarCentavos`, con pruebas de totales per `.specify/memory/constitution.md:22-32`, `tasks.md:738` (contradicción HIGH)
-- [X] T304 Regenerar `src/contabilidad/semilla.js` con al menos un periodo cerrado sin movimientos, conservar periodos y registros cerrados al cargar o restablecer datos y añadir pruebas de SC-052/SC-062 per `spec.md:753,829,846,1117,1127`, `tasks.md:741-742` (contradicción HIGH)
+- [X] T304 Ajustar `src/contabilidad/semilla.js` para que 2026-07, 2026-08 y 2026-09 estén cerrados con movimientos históricos y 2026-10 y 2026-11 abiertos con movimientos; cargar o restablecer datos de demostración reemplaza el conjunto completo, incluidos los periodos cerrados, mientras que la regla de no modificar cerrados se conserva para operaciones normales del usuario; añadir pruebas de SC-052/SC-062 per `spec.md:753,829,846,1117,1127`, `tasks.md:741-742` (contradicción HIGH)
 - [X] T305 Conciliar FR-015 y FR-063 con la eliminación vigente de `document_id` en pagos: documentar la excepción en `spec.md`/`tasks.md` o restaurar la asociación opcional en `index.html`, `src/components/contabilidad/pago-form.js`, `src/contabilidad/pagos.js` y sus pruebas per `spec.md:698,746` (contradicción HIGH) — Resolución: FR-015/FR-063 se acotan al MVP sin documentos asociados a pagos; `document_id` eliminado también de la semilla y del modelo documental
 - [X] T306 Exigir que la fecha de término sea estrictamente posterior a la de inicio en `src/contabilidad/validaciones-periodos.js:29-31` y actualizar mensajes y pruebas per `spec.md:701` (contradicción MEDIUM)
-- [X] T307 Conciliar FR-019 con la restricción de no reapertura de la US15: eliminar la acción y el permiso de reapertura en `src/components/contabilidad/periodo-list.js`, `src/app.js` y `src/contabilidad/permisos.js`, o actualizar la especificación, con pruebas per `spec.md:702,1269` (contradicción MEDIUM)
+- [X] T307 Conciliar FR-019 con la restricción de no reapertura de la US14: eliminar la acción y el permiso de reapertura en `src/components/contabilidad/periodo-list.js`, `src/app.js` y `src/contabilidad/permisos.js`, o actualizar la especificación, con pruebas per `spec.md:702,1269` (contradicción MEDIUM)
 - [X] T308 Solicitar confirmación antes de guardar un cambio de periodo a `cerrado` desde `index.html` y `src/app.js:996-1013`, manteniendo el estado original si se cancela per `spec.md:832` (incumplimiento MEDIUM)
 - [X] T309 Exponer el historial de auditoría dentro del detalle de asientos y pagos en `src/components/contabilidad/pago-list.js`, `src/app.js` y el componente de detalle de asiento, con mensaje de estado vacío per `spec.md:858,867,872` (incumplimiento HIGH)
 - [X] T310 Condicionar los botones y handlers `ver-historial-asiento`/`ver-historial-pago` a `puedeVerAuditoria`/`puedeConsultarAuditoria` en `src/components/contabilidad/asiento-list.js`, `src/components/contabilidad/pago-list.js` y `src/app.js:481-532`, con bloqueo explícito para otros roles per `spec.md:865,866` (incumplimiento HIGH)
@@ -855,12 +844,12 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 38: Convergencia
+## Fase 37: Convergencia
 
-- [X] T320 Reubicar o eliminar los asientos `asi-0004`/`asi-0005` y el pago `pag-0002` del periodo cerrado `per-2026-09` en `src/contabilidad/semilla.js`, reforzar `validarSemilla()` para rechazar cualquier asiento o pago en periodos cerrados y añadir pruebas deterministas per `spec.md:753,829,846,1273`, `tasks.md:741-742,765` (contradicción HIGH)
+- [X] T320 Conservar como históricos los asientos y pagos de `per-2026-07`, `per-2026-08` y `per-2026-09` en `src/contabilidad/semilla.js`, permitir que la carga de demostración reemplace esos periodos cerrados con sus movimientos históricos sin duplicarlos y añadir pruebas deterministas per `spec.md:753,829,846,1273`, `tasks.md:741-742,765` (contradicción HIGH)
 - [X] T321 Bloquear la transición `cerrado → abierto` en `actualizarPeriodo()` de `src/contabilidad/periodos.js`, deshabilitar la opción “Abierto” al editar un periodo cerrado en `src/components/contabilidad/periodo-form.js` y `index.html`, retirar la rama/auditoría `abrir`, y añadir pruebas de API y UI per `spec.md:702,1269`, `tasks.md:768` (contradicción HIGH)
 - [X] T322 Reemplazar “Apertura, cierre y reapertura de periodos.” por “Consulta y cierre de periodos.” en `src/components/panel-por-rol.js` y añadir una aserción DOM per `spec.md:702,1269`, `tasks.md:768` (contradicción MEDIUM)
-- [X] T323 Tratar `pago.anulado === true` como `anulado` antes de evaluar vencimientos en `clasificarAlertaPago()` de `src/contabilidad/alertas-vencimientos.js`, reutilizando `Pagos.calcularEstadoPago` como fuente única, y añadir el caso límite per `spec.md:880,1143,1291`, `contracts/alertas-vencimientos.md:38` (incumplimiento MEDIUM)
+- [X] T323 Tratar `pago.status === "anulado"` como estado excluido antes de evaluar vencimientos en `clasificarAlertaPago()` de `src/contabilidad/alertas-vencimientos.js`, reutilizando `Pagos.calcularEstadoPago` como fuente única y eliminando el booleano `anulado`, con el caso límite per `spec.md:880,1143,1291`, `contracts/alertas-vencimientos.md:38` (incumplimiento MEDIUM)
 - [X] T324 Conservar el último listado válido cuando `validarFiltro()` falle en `src/app.js` y `src/contabilidad/filtros-movimientos.js`, sin aplicar filtros inválidos ni activar el estado vacío, y corregir las aserciones de `tests/integration/contabilidad/filtros-listados.test.js` per `spec.md:958-960,1175-1182`, `contracts/filtros-movimientos.md:46` (contradicción HIGH)
 - [X] T325 Eliminar los fallbacks a `fechaVencimiento`, `cuentaId` y `cuenta_id` en `fechaRegistro()` y `cuentaIdsRegistro()` de `src/contabilidad/filtros-movimientos.js`, exigiendo fecha de movimiento y cuentas derivadas del asiento relacionado, con pruebas de exclusión per `spec.md:941,944-945,1318,1320-1321`, `contracts/filtros-movimientos.md:27` (contradicción MEDIUM)
 - [X] T326 Sustituir el helper local `aCentavos()` y la heurística de `factor()` en `src/contabilidad/filtros-movimientos.js` por `aCentavos()` de `src/contabilidad/dinero.js`, validando montos negativos/no numéricos y fechas ISO reales antes de filtrar, con casos límite per `.specify/memory/constitution.md:24-25`, `spec.md:949,960`, `contracts/filtros-movimientos.md:22,28` (contradicción MEDIUM)
@@ -877,9 +866,9 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 39: Convergencia
+## Fase 38: Convergencia
 
-- [X] T337 Fijar una fecha de referencia determinista en la semilla de `src/contabilidad/semilla.js:10,380,513,531,551` y propagarla desde `src/contabilidad/almacenamiento.js:121,128,142`, añadiendo pruebas de cargas repetidas per `.specify/memory/constitution.md:41-42`, `spec.md:978`, `data-model.md:359-371` (contradicción CRITICAL)
+- [X] T337 Usar siempre la fecha actual del sistema como fecha de referencia en `src/contabilidad/alertas-vencimientos.js` y `src/contabilidad/pagos.js`, propagándola como parámetro inyectable `fechaReferencia = fechaHoyISO()` o `fechaActual = fechaHoyISO()` con `vi.setSystemTime` en pruebas, y retirar `FECHA_REFERENCIA_SEMILLA` de `src/contabilidad/semilla.js` y `src/contabilidad/almacenamiento.js` per `.specify/memory/constitution.md:41-42`, `spec.md:978`, `data-model.md:359-371` (contradicción CRITICAL)
 - [X] T338 Mostrar el botón `menu-toggle` con una sesión válida también en escritorio eliminando el `display:none` de `src/styles.css:1058` o limitando su alcance, con una prueba DOM de visibilidad per `spec.md:1226,1503` (incumplimiento HIGH)
 - [X] T339 Aplicar el estado visual abierto/cerrado al botón `menu-toggle`, reemplazando el selector `.acciones-menu-toggle[aria-expanded="true"]` de `src/styles.css:658` por uno que use `#menu-toggle[aria-expanded]`/`[data-menu-movil]`, con prueba ARIA per `spec.md:1229,1503` (incumplimiento HIGH)
 - [X] T340 Eliminar la limitación de ancho y el centrado exclusivos del formulario y la tabla de acceso en `src/styles.css:889-899` (`.acceso-card`, `.acceso-usuarios`), conservando el ancho del módulo y añadiendo una aserción de SC-144 per `spec.md:1233-1234,1504` (contradicción HIGH)
@@ -892,7 +881,7 @@ description: "Task list for feature implementation"
 
 ---
 
-## Fase 40: Alineación documental del comportamiento vigente
+## Fase 39: Alineación documental del comportamiento vigente
 
 **Propósito**: Registrar en la documentación de la característica los comportamientos ya presentes en el módulo que quedaron fuera de las historias documentadas, sin modificar código.
 
@@ -908,7 +897,7 @@ description: "Task list for feature implementation"
 - La Fase 1 (Configuración) y la Fase 2 (Fundacional) bloquean todas las historias de usuario.
 - Las historias P1 se ejecutan antes que las P2, en el orden de prioridad de `spec.md`.
 - US1 debe completarse antes que US7 porque `calcularGastosPorCuenta()` se reutiliza en las series de la sección "Análisis financiero".
-- US8, US9 y US10 son prerrequisitos funcionales para verificar vistas por sesión, permisos y semilla en US1 y US7.
+- US8, US9 y US10 son prerrequisitos para la verificación final de vistas por sesión, permisos y semilla de US1 y US7, pero no bloquean la implementación de US1.
 - US11 y US24–US26 cierran la navegación y el formato antes de las mejoras visuales P2.
 - Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias; la Fase 40 cierra la trazabilidad documental del comportamiento vigente.
 - Los archivos compartidos `src/contabilidad/reportes.js`, `src/contabilidad/dinero.js`, `src/app.js` y `src/styles.css` son puntos de serialización: no marcar tareas que los modifiquen como `[P]`.
@@ -928,8 +917,7 @@ description: "Task list for feature implementation"
 | US11 | T096 y T097 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
 | US12 | T104 y T105 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
 | US13 | T113 y T114 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
-| US14 | T125 y T126 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
-| US15 | T137 y T138 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
+| US14 | T125, T126, T137 y T138 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
 | US16 | T147 y T148 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
 | US17 | T161 y T162 pueden ejecutarse en paralelo; continuar con el resto de la fase. |
 | US19 | T173 y T174 pueden ejecutarse en paralelo; continuar con el resto de la fase. |

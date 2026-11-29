@@ -54,7 +54,7 @@ Los paneles no contienen enlaces duplicados a secciones del menú. La localizaci
 - No existen dos controles visibles, con igual o distinta etiqueta, que apunten al mismo `data-destino`.
 - Las opciones no permitidas se ocultan, no se deshabilitan.
 - Un intento directo de abrir una sección ajena no presenta información de esa sección.
-- La selección contextual de entidades y documentos ocurre dentro de los formularios permitidos, sin crear una sección navegable.
+- La selección contextual de entidades ocurre en los formularios de pagos permitidos y la de documentos en los asientos, sin crear una sección navegable; los pagos no ofrecen documentos asociados.
 - Los cambios de sesión vuelven a evaluar menú y panel de inmediato.
 
 ## Restricciones

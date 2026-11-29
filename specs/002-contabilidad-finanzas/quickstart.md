@@ -43,19 +43,19 @@ npm run build
 
 ## Validación de la Historia de Usuario 9 (permisos por rol)
 
-1. Verificar que el menú del Administrador incluye todas las secciones financieras y la acción de abrir/cerrar periodos.
+1. Verificar que el menú del Administrador incluye todas las secciones financieras y la consulta y cierre de periodos abiertos.
 2. Verificar que el Contador ve Cuentas contables, Asientos contables y Reportes, sin Pagos ni Periodos.
 3. Verificar que el Tesorero ve solo Pagos y cobros, y que el Auditor ve solo Reportes en modo consulta.
 4. Intentar abrir una sección ajena al rol y comprobar el mensaje de acceso no disponible sin que se muestre información.
-5. Confirmar que el Contador puede elegir un periodo abierto al registrar asientos sin entrar a Gestión de periodos, y que el Tesorero puede seleccionar entidades/documentos dentro del formulario de pagos.
+5. Confirmar que el Contador puede elegir un periodo abierto al registrar asientos sin entrar a Gestión de periodos, y que el Tesorero puede seleccionar entidades dentro del formulario de pagos sin que se ofrezcan documentos asociados; el detalle muestra el asiento vinculado cuando existe.
 
 ## Validación de la Historia de Usuario 10 (semilla y restablecimiento)
 
 1. Iniciar sesión como Administrador financiero y confirmar que los botones **Cargar datos de ejemplo** y **Restablecer datos** están visibles.
 2. Iniciar sesión con los otros tres roles y confirmar que esos botones no aparecen.
-3. Cargar la semilla y verificar al menos cuatro periodos no superpuestos, ocho cuentas, ocho asientos aprobados y cuatro pagos/cobros, con un movimiento por periodo y pagos en estados pagado, pendiente y vencido.
+3. Cargar la semilla y verificar los periodos 2026-07, 2026-08 y 2026-09 cerrados con movimientos históricos y 2026-10 y 2026-11 abiertos con movimientos, sin solapamientos, además de ocho cuentas, ocho asientos aprobados, pagos con estados persistidos pagado, pendiente y anulado, estados visibles pagado, pendiente y vencido, y un cobro pendiente con vencimiento 2026-12-04; cargar reemplaza el conjunto completo, incluidos los periodos cerrados.
 4. Cargar la semilla una segunda vez; periodos, importes, fechas y cantidades deben ser idénticos y no deben existir duplicados.
-5. Restablecer datos y comprobar que no quedan registros financieros ni referencias rotas, pero que los cuatro usuarios de prueba siguen disponibles.
+5. Restablecer datos y comprobar que no quedan registros financieros ni referencias rotas, incluidos los periodos cerrados de la semilla, pero que los cuatro usuarios de prueba siguen disponibles.
 6. Cancelar una confirmación y verificar que los datos permanecen sin cambios.
 
 ## Validación de la Historia de Usuario 11 (menú único)
@@ -106,7 +106,7 @@ npm run build
 
 1. Iniciar sesión como Tesorero con datos de ejemplo y comprobar que su panel muestra alertas de pagos vencidos y de pagos que vencen esta semana, con cantidad y total en CLP.
 2. Revisar el detalle de cada alerta: entidad, monto y fecha de vencimiento; si hay más de tres pagos, debe indicarse cuántos adicionales existen.
-3. Verificar que un pago vencido dentro de la semana actual solo aparece en la alerta de vencidos y que un pago con vencimiento el lunes siguiente no aparece en la alerta semanal.
+3. Verificar que un pago vencido dentro de la semana actual solo aparece en la alerta de vencidos y que un pago con vencimiento el lunes siguiente no aparece en la alerta semanal; comprobar además que el cobro pendiente COB-1003 con vencimiento 2026-12-04 aparece en "vence esta semana" durante la semana de presentación, usando siempre la fecha actual del sistema.
 4. Pagar o anular un pago y actualizar el panel; la alerta correspondiente debe desaparecer o recalcularse.
 5. Confirmar que los otros roles no ven las alertas y que no se creó una opción de menú ni un acceso duplicado a "Pagos y cobros".
 
@@ -144,6 +144,7 @@ npm run build
 4. Guardar un registro válido y eliminar uno permitido; deben aparecer las confirmaciones correspondientes y cancelar la eliminación no debe cambiar datos.
 5. En pantalla de celular, abrir el menú, confirmar que solo aparecen las secciones permitidas y comprobar que se cierra al seleccionar una sección.
 6. Comparar menú amplio y menú de celular: deben mostrar las mismas secciones según el rol.
+7. Recorrer las vistas con lectura de datos y confirmar que muestran "Cargando…" durante la carga, un mensaje claro cuando no hay registros y un mensaje de error cuando falla la lectura, sin confundir estos estados.
 
 ## Validación del Resto del Módulo
 
@@ -156,4 +157,4 @@ npm run build
 
 ## Notas de Deuda Trazada
 
-Las desviaciones temporales respecto a la constitución y sus tareas de corrección están en `plan.md` → **Seguimiento de Complejidad** y en `tasks.md` → fase de convergencia (T117 a T120). La deuda de gráficas no solicitadas se eliminó porque el panel está cubierto por la Historia de Usuario 7; la lista de tareas debe regenerarse desde este plan para incluir HU13 a HU21.
+Las desviaciones temporales respecto a la constitución y sus tareas de corrección están en `plan.md` → **Seguimiento de Complejidad** y en `tasks.md` → fases de convergencia (T301 a T346). La deuda de gráficas no solicitadas se eliminó porque el panel está cubierto por la Historia de Usuario 7; la lista de tareas ya incluye HU13 a HU21.

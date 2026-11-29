@@ -38,8 +38,8 @@ Registro de decisiones técnicas tomadas durante la fase 0. No quedan puntos `NE
 
 ### Integridad referencial
 
-- **Decisión**: Centralizar las reglas `RESTRICT`/`SET NULL` en las operaciones de borrado: no eliminar cuentas, periodos, entidades o documentos con asientos/pagos dependientes; desvincular referencias opcionales cuando corresponda.
-- **Razonamiento**: Los reportes y las gráficas deben seguir siendo coherentes durante la sesión; un borrado huérfano rompería FR-032 y los cálculos de los componentes.
+- **Decisión**: Centralizar las reglas `RESTRICT`/`SET NULL` en las operaciones de borrado: no eliminar cuentas, periodos ni documentos con asientos dependientes, ni entidades con asientos o pagos dependientes; desvincular referencias opcionales cuando corresponda. Los pagos no se asocian a documentos.
+- **Razonamiento**: Los reportes y las gráficas deben seguir siendo coherentes durante la sesión; un borrado huérfano rompería la integridad referencial de los asientos y los cálculos de los componentes.
 - **Alternativas consideradas**: Borrado en cascada — rechazado porque destruiría información financiera aprobada. Borrado libre con filtros en la vista — rechazado porque dejaría referencias rotas en la persistencia.
 
 ### Estrategia de pruebas
@@ -50,7 +50,7 @@ Registro de decisiones técnicas tomadas durante la fase 0. No quedan puntos `NE
 
 ### Rendimiento y escala
 
-- **Decisión**: Los listados admiten búsqueda y filtros; los reportes y agregaciones se calculan sobre el estado en memoria y se reutilizan entre panel y reportes. La paginación y el cálculo incremental quedan trazados como T070.
+- **Decisión**: Los listados admiten búsqueda y filtros; los reportes y agregaciones se calculan sobre el estado en memoria y se reutilizan entre panel y reportes. La paginación y el cálculo incremental quedan trazados como T274.
 - **Razonamiento**: Con 500 registros, recalcular todo el reporte en cada interacción es innecesario; separar agregación de renderizado mantiene la UI responsiva sin cambiar el modelo de datos.
 - **Alternativas consideradas**: Web Worker — rechazado por complejidad prematura. Precarga de datos en memoria global — rechazado porque ya existe un estado único por sesión.
 
@@ -68,21 +68,21 @@ Registro de decisiones técnicas tomadas durante la fase 0. No quedan puntos `NE
 
 ### Carga y restablecimiento de datos (HU10)
 
-- **Decisión**: La semilla es una fábrica pura que reemplaza colecciones financieras completas con valores derivados de índices fijos; el restablecimiento vacía esas colecciones pero conserva `Usuario` y `Rol`.
+- **Decisión**: La semilla es una fábrica pura que reemplaza colecciones financieras completas, incluidos los periodos cerrados y sus movimientos históricos, con valores derivados de índices fijos; el restablecimiento vacía esas colecciones pero conserva `Usuario` y `Rol`. La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario.
 - **Razonamiento**: Garantiza FR-069 a FR-076: no duplicados, resultados idénticos en cargas repetidas y estado inicial válido sin referencias rotas. Solo el Administrador financiero ejecuta ambas acciones desde su panel.
 - **Alternativas consideradas**: acumular la semilla sobre datos existentes — rechazado por duplicar periodos y folios. Borrar también usuarios — rechazado por FR-075. Pedir confirmación solo al restablecer — rechazado por FR-077.
 
 ### Navegación única y exclusiones (HU11)
 
-- **Decisión**: Un mapa estático define la relación pantalla → único control visible. Entidades, Documentos y Búsqueda quedan fuera del menú y del panel; la selección de entidades/documentos permanece dentro de los formularios que la necesitan.
+- **Decisión**: Un mapa estático define la relación pantalla → único control visible. Entidades, Documentos y Búsqueda quedan fuera del menú y del panel; la selección de entidades permanece dentro de los formularios de pagos y los documentos solo se referencian desde asientos.
 - **Razonamiento**: evita rutas duplicadas y reduce ambigüedad (SC-024 a SC-027). Cargar datos, restablecer datos y cerrar sesión se clasifican como acciones, no como accesos a pantallas (FR-084).
 - **Alternativas consideradas**: mantener accesos directos en el panel — rechazado por duplicar destinos del menú. Crear una pantalla de búsqueda global — rechazado por FR-086.
 
 ### Estados y resumen de pagos (HU12)
 
-- **Decisión**: Persistir `Pago.status` como `pendiente` o `pagado` y derivar `vencido` en lectura comparando `fechaVencimiento` con la fecha actual. `ResumenPagos` y el filtro usan la misma función `calcularEstadoPago`.
+- **Decisión**: Persistir `Pago.status` como `pendiente`, `pagado` o `anulado` en un único campo de estado y derivar `vencido` en lectura comparando `fechaVencimiento` con la fecha actual del sistema inyectada como `fechaActual = fechaHoyISO()`. `ResumenPagos` y el filtro usan la misma función `calcularEstadoPago`.
 - **Razonamiento**: evita que un pago quede marcado como vencido en almacenamiento aunque el tiempo avance; cumple FR-092 a FR-101 con una única clasificación. Los totales se suman en centavos y se formatean en CLP con la utilidad compartida.
-- **Alternativas consideradas**: almacenar `vencido` como valor persistido — rechazado por desincronización con la fecha real. Crear una sección de menú para el resumen — rechazado por FR-097. Ocultar los otros totales al filtrar — rechazado por FR-091.
+- **Alternativas consideradas**: almacenar `vencido` como valor persistido o agregar un booleano `anulado` — rechazados por desincronización y duplicidad de estado. Crear una sección de menú para el resumen — rechazado por FR-097. Ocultar los otros totales al filtrar — rechazado por FR-091.
 
 ### Estados financieros por periodo (HU13)
 
@@ -96,7 +96,7 @@ Registro de decisiones técnicas tomadas durante la fase 0. No quedan puntos `NE
 - **Razonamiento**: Cubre FR-105 a FR-126 sin nueva opción de menú ni captura manual de cifras.
 - **Alternativas consideradas**: rutas nuevas o edición manual de importes — rechazadas por duplicar navegación y romper integridad.
 
-### Cierre de periodos y bloqueo (HU14 y HU15)
+### Cierre de periodos y bloqueo (HU14)
 
 - **Decisión**: Centralizar `cerrarPeriodo(id)` en `src/contabilidad/periodos.js` y validar `periodoAbiertoPorFecha` en todas las escrituras de asientos y pagos, incluyendo cambios de fecha, anulación y guardados posteriores a la apertura del formulario.
 - **Razonamiento**: Reemplaza el alternar ciego de estado y evita que una ventana abierta escriba después del cierre; el bloqueo aplica también al Administrador financiero.
@@ -110,14 +110,14 @@ Registro de decisiones técnicas tomadas durante la fase 0. No quedan puntos `NE
 
 ### Anulación de pagos (HU16)
 
-- **Decisión**: Modelar la anulación de pagos con `anulado = true` y conservar el registro, excluyéndolo de totales vigentes, resumen y alertas; no introducir `status = cancelado`.
+- **Decisión**: Modelar la anulación de pagos con `status = anulado` en el único campo de estado y conservar el registro, excluyéndolo de totales vigentes, resumen y alertas; no introducir `status = cancelado`, el booleano `anulado` ni `anuladoEn`.
 - **Razonamiento**: Conserva la trazabilidad exigida por HU16 sin romper la clasificación de FR-092; evita doble anulación mediante validación.
 - **Alternativas consideradas**: borrado físico o reutilizar `cancelado` — rechazados por pérdida de historial y desincronización de estados.
 
 ### Alertas de vencimientos (HU17)
 
-- **Decisión**: Extraer `alertasDeVencimientos(pagos, entidades, fechaReferencia)` en `src/contabilidad/alertas-vencimientos.js`, con categorías mutuamente excluyentes y fechas relativas en la semilla.
-- **Razonamiento**: Reutiliza la clasificación de pagos y permite pruebas deterministas con una fecha de referencia; el panel del Tesorero solo presenta el resultado.
+- **Decisión**: Extraer `alertasDeVencimientos(pagos, entidades, fechaReferencia = fechaHoyISO())` en `src/contabilidad/alertas-vencimientos.js`, con categorías mutuamente excluyentes, fechas literales en la semilla y `fechaReferencia` siempre igual a la fecha actual del sistema.
+- **Razonamiento**: Reutiliza la clasificación de pagos y permite pruebas deterministas fijando el reloj del sistema; el panel del Tesorero solo presenta el resultado.
 - **Alternativas consideradas**: calcular dentro del panel o crear accesos directos a pagos — rechazados por duplicar lógica y navegación.
 
 ### Identidad corporativa (HU18)
