@@ -50,8 +50,9 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
 
 ## Operaciones
 
-- `normalizarRUT(rut)`: elimina puntos y guion, normaliza `k`/`K` a `k` y devuelve la forma de comparación.
-- `validarFormatoRUT(rut)`: comprueba 7 u 8 dígitos y dígito verificador numérico o `k`; no valida autenticidad.
+- `formatearRUT(valor)`: inserta puntos y guion al escribir y al pegar (`111111111` → `11.111.111-1`); acepta `K` o `k` como dígito verificador y devuelve la representación visible canónica sin duplicar separadores.
+- `normalizarRUT(rut)`: elimina puntos y guion, normaliza `k`/`K` a `k` y devuelve la forma de comparación; un RUT pegado con o sin separadores produce el mismo valor.
+- `validarFormatoRUT(rut)`: comprueba 7 u 8 dígitos y dígito verificador numérico, `K` o `k`; no valida autenticidad.
 - `iniciarSesion(rut, contraseña)`: compara `normalizarRUT(rut)` y contraseña contra los usuarios de la semilla; crea `Sesion` o devuelve el mensaje correspondiente a credenciales inválidas, usuario inactivo o rol inválido.
 - `cerrarSesion()`: elimina la sesión activa y bloquea el acceso a cualquier panel.
 - `obtenerSesionActiva()`: devuelve la sesión vigente o `null`.
@@ -72,6 +73,8 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
 - Toda sesión válida ve en el menú lateral de escritorio las siete secciones: Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros.
 - Una sección visible sin acceso muestra "Acceso no disponible" y no revela información.
 - Entidades, Documentos y Búsqueda siempre son `noDisponible` y no generan `OpcionMenu`.
+- El campo RUT aplica `formatearRUT` en cada entrada y en el pegado; `K` y `k` son equivalentes para validar y autenticar.
+- Toda fecha u hora visible del acceso, incluida la sesión iniciada, usa `dd/mm/aaaa` o `dd/mm/aaaa hh:mm`; la persistencia conserva ISO.
 - El error para RUT inexistente y contraseña incorrecta es exactamente "RUT o contraseña incorrectos".
 - Si el usuario existe pero `activo === false`, el error es exactamente "Usuario inactivo. Contacta al administrador." y no se crea sesión.
 - Si las credenciales son válidas pero no existe un `Rol` para `rol_id`/`rolId`, el error es exactamente "El usuario no tiene un rol válido asignado." y no se crea sesión.

@@ -39,7 +39,7 @@ Las siete primeras filas son la lista completa y ordenada del menú lateral para
 | Tesorero | Pagos/cobros recientes y flujo de efectivo | Cerrar sesión |
 | Auditor | Trazabilidad de movimientos, reportes e historial | Cerrar sesión |
 
-Los paneles no contienen enlaces duplicados a secciones del menú. La localización de registros se hace con filtros propios de cada sección.
+Los paneles no contienen enlaces duplicados a secciones del menú. La localización de registros se hace con filtros propios de cada sección: cuentas por texto, tipo y estado; periodos por texto y estado; asientos por texto, estado, periodo y fechas; pagos y cobros por texto, tipo, estado y fechas; reportes por periodo.
 
 ## Atributos de Datos y Eventos
 

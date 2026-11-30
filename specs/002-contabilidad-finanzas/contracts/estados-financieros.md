@@ -9,8 +9,8 @@ Definir la interfaz entre asientos aprobados, periodos contables y la vista "Rep
 ```js
 LibroMayor = {
   periodo,
-  cuentas: [{ cuentaId, codigo, nombre, saldoInicial, debitos, creditos, saldoFinal }],
-  totales: { debitos, creditos },
+  cuentas: [{ cuentaId, codigo, nombre, naturaleza, saldoInicial, debitos, creditos, saldoFinal }],
+  totales: { saldoInicial, debitos, creditos, saldoFinal },
   valido: boolean,
   errores: string[]
 }
@@ -33,7 +33,7 @@ Todos los importes son enteros en centavos; solo la capa de presentación los co
 
 - `asientosAprobadosDelPeriodo(periodoId, asientos)`: devuelve solo asientos `aprobado` cuya fecha cae en el periodo.
 - `calcularSaldosCuentas(cuentas, asientos, fechaLimite, cuentasBase)`: derive saldos por cuenta hasta una fecha inclusive.
-- `libroMayor(periodo, cuentas, asientos)`: genera saldo inicial, débitos, créditos y saldo final por cuenta.
+- `libroMayor(periodo, cuentas, asientos)`: agrupa los movimientos aprobados por cuenta y genera saldo inicial, débitos, créditos y saldo final según la naturaleza de cada cuenta, más una fila de totales.
 - `balanceComprobacion(periodo, cuentas, asientos)`: excluye saldo cero y verifica igualdad deudora/acreedora.
 - `estadoResultados(periodo, cuentas, asientos)`: calcula ingresos, gastos y resultado del periodo.
 - `balanceGeneral(periodo, cuentas, asientos)`: calcula activos, pasivos, patrimonio y resultado acumulado.
@@ -53,6 +53,10 @@ Todos los importes son enteros en centavos; solo la capa de presentación los co
 ## Comportamiento
 
 - Cambiar el periodo recalcula los cuatro reportes sin recargar ni mutar entidades.
+- El Libro Mayor presenta una fila por cuenta con `codigo`, `nombre`, `naturaleza`, `saldoInicial`, `debitos`, `creditos` y `saldoFinal`; el saldo final es deudor cuando `normalBalance = debit` y acreedor cuando `normalBalance = credit`.
+- Una cuenta con movimientos en el periodo incluye sus importes reales: 0 cuentas con movimientos muestran `$0` en saldo inicial, débitos, créditos o saldo final.
+- La fila de totales del Libro Mayor incluye saldo inicial, débitos, créditos y saldo final; con `TDE-002`, los totales por periodo son `$335.000` en `2026-07`, `$71.500` en `2026-08`, `$60.000` en `2026-09`, `$96.000` en `2026-10` y `$40.000` en `2026-11`, con débitos y créditos iguales.
+- Con `TDE-002`, `DI-1001` aporta `$300.000` en débitos y `$300.000` en créditos; el total global del Libro Mayor es `$602.500` en cada columna.
 - Los encabezados monetarios indican `(CLP)` y la columna `Tipo` admite orden alfabético con `aria-sort`.
 - Activar un total abre un desglose con origen, referencia e importe; la suma del desglose coincide con el total sin alterar importes ni reglas contables.
 - Cerrar el desglose oculta el panel sin modificar periodo, filtros ni datos.

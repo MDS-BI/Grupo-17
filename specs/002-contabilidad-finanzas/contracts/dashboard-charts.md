@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Definir la interfaz entre `src/components/dashboard.js`, el estado de la sesión y las gráficas SVG introducidas por la Historia de Usuario 7 (FR-035 a FR-039). El panel se monta dentro del `PanelInicio` correspondiente al rol (HU8), por lo que también respeta las acciones visibles del HU10 y la unicidad de controles del HU11.
+Definir la interfaz entre `src/components/dashboard.js`, el estado de la sesión y las gráficas SVG introducidas por la Historia de Usuario 7 (FR-035 a FR-039, FR-405 a FR-406, SC-190 a SC-191). El panel se monta dentro del `PanelInicio` correspondiente al rol (HU8), por lo que también respeta las acciones visibles del HU10 y la unicidad de controles del HU11.
 
 ## Puntos de Montaje
 
@@ -10,8 +10,8 @@ El panel debe renderizar, cuando exista información, los siguientes contenedore
 
 | Grafica | Selector | Contenido |
 |---|---|---|
-| Ingresos y gastos por periodo | `[data-grafica="ingresos-gastos"]` | Barras agrupadas por periodo |
-| Evolución del resultado | `[data-grafica="resultado"]` | Línea con un punto por periodo |
+| Ingresos y gastos del periodo seleccionado | `[data-grafica="ingresos-gastos"]` | Barras agrupadas calculadas solo con el periodo seleccionado |
+| Tendencia del resultado | `[data-grafica="resultado"]` | Línea con exactamente un punto por periodo de `2026-07` a `2026-11`; no depende del periodo seleccionado |
 | Distribución de gastos por cuenta | `[data-grafica="gastos-cuenta"]` | Dona del periodo seleccionado |
 | Selector de periodo | `[data-selector-periodo]` | Lista de periodos; al abrir "Resumen financiero" queda seleccionado el periodo abierto más reciente |
 | Panel por rol | `[data-panel="inicio"]` | Indicadores contextuales según `sesion.panelInicio` |
@@ -21,7 +21,7 @@ Cuando no haya datos, cada contenedor muestra un mensaje en español con `role="
 
 ## API del Componente
 
-- `renderDashboard(contexto)`: recibe `{ periodos, cuentas, asientos, pagos, periodoSeleccionado, sesion, permisos }` y actualiza indicadores, gráficas, panel por rol y acciones permitidas. Si `periodoSeleccionado` no viene definido, usa `obtenerPeriodoInicialResumen(periodos)`.
+- `renderDashboard(contexto)`: recibe `{ periodos, cuentas, asientos, pagos, periodoSeleccionado, sesion, permisos }` y actualiza tarjetas, tablas, indicadores, gráficas, panel por rol y acciones permitidas. Si `periodoSeleccionado` no viene definido, usa `obtenerPeriodoInicialResumen(periodos)`.
 - `obtenerPeriodoInicialResumen(periodos)`: devuelve el periodo `abierto` con `startDate` más reciente; con `TDE-002` devuelve `per-2026-11`. Si no hay periodos abiertos, devuelve `null` y se muestra el estado vacío definido.
 - `crearGraficaBarras(serie)`: devuelve un elemento SVG para `SerieIngresosGastos`.
 - `crearGraficaLinea(serie)`: devuelve un elemento SVG para `SerieResultado`.
@@ -33,10 +33,13 @@ Las funciones de gráfica son puras respecto a los datos de entrada: no mutan el
 ## Forma de las Series
 
 ```js
-// SerieIngresosGastos y SerieResultado
-[{ periodoId, etiqueta, ingresosCentavos, gastosCentavos, resultadoCentavos }]
+// SerieIngresosGastos del periodo seleccionado
+[{ periodoId, etiqueta, ingresosCentavos, gastosCentavos }]
 
-// DistribucionGastos
+// SerieResultado para "Tendencia del resultado"
+[{ periodoId, etiqueta, resultadoCentavos }]
+
+// DistribucionGastos del periodo seleccionado
 [{ cuentaId, codigo, nombre, gastoCentavos, porcentaje }]
 ```
 
@@ -51,7 +54,9 @@ Los importes llegan en centavos; la conversión a CLP con formato chileno sin de
 ## Eventos
 
 - El selector de periodo emite `contabilidad:periodo-cambiado` con `detail = { periodoId }`.
-- Al recibir el evento, `renderDashboard` recalcula las tres series y vuelve a montar los contenedores; no se recarga la página.
+- Al recibir el evento, `renderDashboard` recalcula tarjetas, tablas, indicadores y las series del periodo seleccionado, vuelve a montar los contenedores y conserva la serie de "Tendencia del resultado" con los cinco periodos; no se recarga la página.
+- Con `TDE-002`, la tendencia del resultado es `-$35.000`, `$38.000`, `-$10.000`, `$12.000` y `-$40.000` para `2026-07`, `2026-08`, `2026-09`, `2026-10` y `2026-11`.
+- Ninguna tarjeta, tabla ni gráfica del resumen financiero, salvo "Tendencia del resultado", conserva valores de un periodo distinto al seleccionado.
 
 ## Panel por Rol y Acciones
 
@@ -73,3 +78,4 @@ Los importes llegan en centavos; la conversión a CLP con formato chileno sin de
 - Sin importes crudos con aritmética de punto flotante en la vista.
 - Los mensajes de estado vacío incluyen los casos: sin periodos, sin movimientos aprobados y sin gastos en el periodo.
 - Las gráficas se ocultan detrás de estados vacíos; nunca muestran una serie vacía como si fuera un resultado válido.
+- "Tendencia del resultado" no se filtra por el selector de periodo del resumen.

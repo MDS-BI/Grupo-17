@@ -24,6 +24,8 @@ Cada registro de entidad debe incluir:
 - `createdAt`: cadena de marca de tiempo ISO
 - `updatedAt`: cadena de marca de tiempo ISO
 
+Las fechas y marcas de tiempo se almacenan en ISO (`YYYY-MM-DD` o ISO extendida). La capa de presentación convierte cualquier fecha visible a `dd/mm/aaaa` y cualquier marca con hora a `dd/mm/aaaa hh:mm`; la capa de almacenamiento no guarda cadenas formateadas.
+
 ## Operaciones
 
 - `loadEntities()`: devuelve todas las entidades almacenadas.

@@ -1,55 +1,62 @@
-# Contrato de Filtros de Asientos y Pagos
+# Contrato de Filtros por Página
 
 ## Propósito
 
-Definir los filtros locales de listados para la Historia de Usuario 20 (FR-254 a FR-283 y FR-373 a FR-382, SC-110 a SC-121 y SC-165 a SC-169).
+Definir los filtros locales de cada listado para la Historia de Usuario 20 y los requisitos precisados en FR-373 a FR-411 y SC-165 a SC-197. Cada pantalla expone solo los filtros que corresponden a sus datos; no existe una búsqueda global.
 
 ## Forma de los Datos
 
 ```js
-FiltroMovimientos = {
+FiltroCuentas = { texto, tipo, estado }
+
+FiltroPeriodos = { texto, estado }
+
+FiltroAsientos = {
+  texto,
+  estado,
+  periodo,
   fechaDesde: "YYYY-MM-DD" | null,
-  fechaHasta: "YYYY-MM-DD" | null,
-  cuentaId: string | null,
-  montoDesde: number | null,
-  montoHasta: number | null,
-  montoMin?: number | null,
-  montoMax?: number | null,
-  estado: "todos" | string,
-  texto: string | null,
-  tipoPago: "" | "pago" | "cobro" | null,
-  entidadId: string | null
+  fechaHasta: "YYYY-MM-DD" | null
 }
+
+FiltroPagos = {
+  texto,
+  tipoPago: "" | "pago" | "cobro" | null,
+  estado,
+  fechaDesde: "YYYY-MM-DD" | null,
+  fechaHasta: "YYYY-MM-DD" | null
+}
+
+FiltroReportes = { periodo }
 
 ListadoFiltrado = { registros: [], errores: {}, totalCentavos, sinResultados: boolean }
 ```
 
-Los montos se capturan en CLP pero se comparan como enteros en centavos. `montoMin` y `montoMax` son alias admitidos por la vista para `montoDesde` y `montoHasta`. `texto`, `tipoPago` y `entidadId` son opcionales y significan ausencia de filtro cuando están vacíos.
+Los rangos de fecha se capturan en `dd/mm/aaaa`, se convierten a ISO antes de comparar y son inclusivos. El texto se compara sin distinción de mayúsculas ni tildes. Un control vacío o con la opción inicial significa ausencia de filtro.
 
 ## API
 
-- `filtrarAsientosDetallado(asientos, filtro)`: API canónica; aplica fecha contable, líneas por cuenta, total del asiento, estado y texto normalizado; devuelve `ListadoFiltrado`.
-- `filtrarPagosDetallado(pagos, filtro)`: API canónica; aplica fecha del movimiento, cuenta del asiento relacionado, monto, estado visible y texto normalizado; devuelve `ListadoFiltrado`.
-- La vista de pagos aplica `tipoPago` y `entidadId` sobre el resultado de `filtrarPagosDetallado()` antes de renderizar y contabilizar.
-- `filtrarAsientos(asientos, filtro)` y `filtrarPagos(pagos, filtro)`: envoltorios de compatibilidad que devuelven solo `registros`.
-- `validarFiltro(filtro)`: verifica fechas ISO reales, montos no negativos y rango `desde <= hasta`.
-- `limpiarFiltros()`: restaura el estado sin filtros.
+- `filtrarCuentas(cuentas, filtro)`: aplica `texto` solo a `code` y `name`, además de `type` y `status`; NO aplica fechas y devuelve `ListadoFiltrado`.
+- `filtrarPeriodos(periodos, filtro)`: aplica `texto` solo a `name` y además `status`; NO aplica fechas y devuelve `ListadoFiltrado`.
+- `filtrarAsientosDetallado(asientos, filtro)`: aplica `texto` a `series`-`folio` o `concept`, además de `status`, `period_id` y el rango inclusivo de `date`; devuelve `ListadoFiltrado`.
+- `filtrarPagosDetallado(pagos, entidades, filtro, fechaActual = fechaHoyISO())`: aplica `texto` a `numero`, al nombre del tercero vinculado y a `notes`, además de tipo, estado visible y rango inclusivo de la fecha del movimiento; devuelve `ListadoFiltrado`.
+- `filtrarReportes(reportes, filtro)`: devuelve solo el reporte del periodo seleccionado.
+- `filtrarAsientos(asientos, filtro)` y `filtrarPagos(pagos, entidades, filtro, fechaActual = fechaHoyISO())`: envoltorios de compatibilidad que devuelven solo `registros`.
+- `validarFiltro(filtro)`: verifica fechas ISO reales y rango `desde <= hasta`.
+- `limpiarFiltros()`: restaura el estado sin filtros de la pantalla correspondiente.
 - `mostrarTotalResultados(id, cantidad, totalCentavos)`: presenta `${cantidad} registro(s) · ${formatearCLP(totalCentavos || 0)}` en el contador del listado.
 
-Cuando `validarFiltro()` falla, las APIs canónicas no aplican el filtro inválido: devuelven el listado de entrada sin activar `sinResultados`. La interfaz conserva el último filtro válido mientras muestra el mensaje de error.
+Cuando `validarFiltro()` falla, las APIs no aplican el filtro inválido: devuelven el listado de entrada sin activar `sinResultados`. La interfaz conserva el último filtro válido mientras muestra el mensaje de error.
 
 ## Puntos de Montaje
 
 | Elemento | Selector | Contenido |
 |---|---|---|
-| Filtros de asientos | `[data-filtros-asientos]` | Controles del listado de asientos |
-| Filtros de pagos | `[data-filtros-pagos]` | Controles del listado de pagos y cobros |
-| Filtro de cuentas | `#cuentas-filtro` | Texto de "Código, nombre o tipo" |
-| Filtro de periodos | `#periodos-filtro` | Texto de "Nombre o estado" |
-| Filtro textual de asientos | `#asientos-filtro` | Texto de "Número o concepto" |
-| Filtro textual de pagos | `#pagos-filtro-texto` | Texto de "Número, método o nota" |
-| Filtro de tipo de pago | `#pagos-filtro-tipo` | `pago`, `cobro` o ausencia de filtro |
-| Filtro de entidad | `#pagos-filtro-entidad` | Cliente o proveedor, o ausencia de filtro |
+| Filtros de cuentas | `#cuentas-filtro`, `#cuentas-filtro-tipo`, `#cuentas-filtro-estado` | Texto de "Código o nombre", tipo y estado; sin fechas |
+| Filtros de periodos | `#periodos-filtro`, `#periodos-filtro-estado` | Texto de "Nombre" y estado; sin fechas |
+| Filtros de asientos | `#asientos-filtro`, `#asientos-filtro-estado`, `#asientos-filtro-periodo`, `#asientos-filtro-desde`, `#asientos-filtro-hasta` | Texto de "Número o glosa", estado, periodo y rango de fechas |
+| Filtros de pagos y cobros | `#pagos-filtro-texto`, `#pagos-filtro-tipo`, `#pagos-filtro-estado`, `#pagos-filtro-desde`, `#pagos-filtro-hasta` | Texto de "Número, tercero o nota", tipo, estado y rango de fechas |
+| Selector de periodo de reportes | `[data-selector-periodo]` | Periodo cuyo reporte se consulta y exporta |
 | Contador de asientos | `#asientos-total-resultados` | `N registro(s) · $total` |
 | Contador de pagos | `#pagos-total-resultados` | `N registro(s) · $total` |
 | Listado filtrado | `[data-listado-filtrado]` | Registros resultantes |
@@ -58,12 +65,17 @@ Cuando `validarFiltro()` falla, las APIs canónicas no aplican el filtro inváli
 
 ## Comportamiento
 
-- Todos los criterios activos se combinan con AND; fechas y montos son inclusivos.
-- `Todos` es la selección inicial de estado y significa ausencia de filtro; lo mismo aplica a las opciones vacías de tipo y entidad.
+- Todos los criterios activos de una misma pantalla se combinan con AND; los rangos de fecha son inclusivos.
+- Cuentas solo se filtran por código o nombre, tipo y estado; no muestran filtros de fecha.
+- Periodos solo se filtran por nombre y estado; no muestran filtros de fecha.
+- Asientos se filtran por número o glosa, estado, periodo y rango de fechas.
+- Pagos y cobros se filtran por número, tercero o nota, tipo, estado y rango de fechas; no existe `#pagos-filtro-entidad`.
+- Reportes financieros usan un selector de periodo; el resto de tarjetas, tablas y gráficas del resumen financiero se calcula solo para ese periodo.
+- `Todos` es la selección inicial de estado y significa ausencia de filtro; lo mismo aplica a las opciones vacías de tipo y periodo.
 - Los textos se normalizan eliminando tildes y uniformando mayúsculas antes de comparar.
-- Los pagos sin asiento relacionado no coinciden al filtrar por cuenta.
+- El filtro por tercero de pagos usa el nombre de la entidad vinculada al pago, sin selector de entidad separado.
 - Un rango inválido muestra mensaje claro y no aplica el filtro.
-- Limpiar filtros restaura todos los registros permitidos para el rol.
+- Limpiar filtros restaura todos los registros permitidos para el rol en esa pantalla.
 - El contador usa la cantidad de registros resultantes y su total en centavos; sin resultados muestra `0 registro(s) · $0`.
 - Los filtros son locales, no persisten y no crean búsqueda global ni menú adicional.
 
@@ -72,3 +84,4 @@ Cuando `validarFiltro()` falla, las APIs canónicas no aplican el filtro inváli
 - No modificar registros financieros ni totales originales.
 - No duplicar el control de estado de pagos; el filtro existente lo sustituye.
 - No mostrar filtros de listados sin permiso.
+- No añadir filtros de fecha a cuentas ni periodos, ni filtros de monto o entidad a pagos.

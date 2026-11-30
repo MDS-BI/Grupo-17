@@ -45,6 +45,8 @@ Todas las funciones viven en `src/contabilidad/interfaz-config.js`.
 
 - Toda vista que lea datos muestra "Cargando…" durante la lectura, un mensaje claro cuando no hay registros y un mensaje de error cuando la lectura falla; el estado vacío no sustituye al error ni al estado de carga.
 - La paleta y el significado de colores son idénticos en todas las pantallas.
+- Toda fecha visible sin hora usa `dd/mm/aaaa`; toda marca visible con hora, incluida la auditoría, usa `dd/mm/aaaa hh:mm`; las cadenas ISO quedan solo en almacenamiento y comparaciones.
+- El campo RUT se formatea al escribir y al pegar con puntos y guion, y acepta indistintamente `K` y `k`.
 - La identidad corporativa es fija: no existe formulario, override ni opción de menú para cambiarla.
 - El texto de la sección siempre acompaña al ícono; si falla el ícono, el texto sigue siendo comprensible.
 - Ordenar fechas respeta cronología ISO, montos respeta centavos y estados respeta el orden definido.

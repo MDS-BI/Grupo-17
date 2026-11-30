@@ -42,6 +42,8 @@ ModeloExportacion = {
 
 - Los botones aparecen solo para roles con acceso a "Reportes financieros".
 - Los archivos incluyen nombre exacto de la empresa, periodo, fecha de generación y totales aplicables.
+- La fecha de generación y cualquier fecha visible en filas o encabezados usa `dd/mm/aaaa`; si se muestra hora, usa `dd/mm/aaaa hh:mm`.
+- Solo se exporta el periodo seleccionado en el reporte; los archivos no mezclan movimientos de otros periodos.
 - Las cifras exportadas coinciden exactamente con las mostradas en pantalla.
 - Un reporte vacío válido se exporta con totales en cero y texto "Sin movimientos".
 - Un reporte con descuadre bloquea la exportación y muestra la advertencia.

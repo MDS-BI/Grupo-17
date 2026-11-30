@@ -35,6 +35,7 @@ MensajePeriodoCerrado = "El periodo está cerrado y no permite registrar ni modi
 
 ## Comportamiento
 
+- Las fechas de inicio, término y cualquier fecha de cierre visible usan `dd/mm/aaaa`; la persistencia conserva ISO.
 - El cierre aplica a todos los roles, incluido el Administrador financiero.
 - Bloquea altas, ediciones, eliminaciones, anulaciones, cambios de estado y cambios de fecha de asientos y pagos.
 - La validación se ejecuta en la capa de escritura, no solo deshabilitando controles.
