@@ -36,6 +36,7 @@ MatrizAcciones = {
 | Periodo | `cerrado` | Ninguna acción: solo se muestra su estado cerrado |
 
 - La matriz es exhaustiva: no se añaden acciones fuera de la fila correspondiente.
+- El formulario de creación de asientos no incluye selector de estado: todo asiento nuevo nace en `borrador`, con número y folio automáticos; `aprobado` y `cancelado` solo se alcanzan con las acciones posteriores de esta matriz.
 - Los permisos pueden quitar acciones, pero nunca añadir una acción prohibida por el estado.
 - Un asiento `aprobado` nunca ofrece "Editar" ni "Eliminar", aunque exista un permiso de gestión o el periodo esté abierto.
 - Un pago `pagado` o `anulado` nunca ofrece "Editar", "Marcar pagado" ni "Anular".

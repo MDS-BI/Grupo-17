@@ -7,7 +7,7 @@
 
 Este módulo añade contabilidad por partida doble sobre el módulo base. Reutiliza `Entity` (terceros: clientes, proveedores, bancos), `Document` (documentos de origen, p. ej., facturas) y `ModuleConfig` (etiquetas y ciclo de vida), y agrega ocho entidades persistentes: `CuentaContable`, `AsientoContable`, `LineaAsiento`, `Pago`, `PeriodoContable`, `Usuario`, `Rol` y `RegistroActividad`, además de una `Sesion` activa como máximo.
 
-`Usuario` identifica a los cuatro usuarios de prueba mediante RUT, contraseña y rol. `Rol` define el panel de inicio, la matriz de `permisos` y las acciones globales disponibles. `RegistroActividad` conserva la trazabilidad inmutable de creación, edición y anulación de asientos y pagos, con usuario, rol, fecha, hora y campos modificados. Las Historias de Usuario 7 a 29 también introducen conceptos derivados que no se persisten como colecciones independientes: `PermisoRol`, `OpcionMenu`, `PanelInicio`, `DatosEjemplo`, `EstadoInicial`, `DestinoNavegacion`, `ControlAccion`, `EstadoPago`, `ResumenPagos`, `ReporteFinanciero`, `SaldoContable`, `CierrePeriodo`, `AlertaPago`, `ResumenAlerta`, `ArchivoReporte`, `MovimientosPorPeriodo`, `ListadoFiltrado`, `TablaOrdenable`, `IdentidadCorporativa`, `PantallaAcceso`, `FormularioAcceso`, `MenuLateral`, `IdentificacionUsuario`, `ImporteFormateado`, `FormularioVisible`, `ListadoPrincipal`, `ControlFiltro`, `FilaTotales` y `MensajeListaVacia`.
+`Usuario` identifica a los cuatro usuarios de prueba mediante RUT, contraseña y rol. `Rol` define el panel de inicio, la matriz de `permisos` y las acciones globales disponibles. `RegistroActividad` conserva la trazabilidad inmutable de creación, edición y anulación de asientos y pagos, con usuario, rol, fecha, hora y campos modificados. Las Historias de Usuario 7 a 29 también introducen conceptos derivados que no se persisten como colecciones independientes: `PermisoRol`, `OpcionMenu`, `PanelInicio`, `DatosEjemplo`, `EstadoInicial`, `DestinoNavegacion`, `ControlAccion`, `EstadoPago`, `ResumenPagos`, `ReporteFinanciero`, `SaldoContable`, `CierrePeriodo`, `AlertaPago`, `ResumenAlerta`, `ArchivoReporte`, `MovimientosPorPeriodo`, `ListadoFiltrado`, `TablaOrdenable`, `IdentidadCorporativa`, `PantallaAcceso`, `FormularioAcceso`, `MenuLateral`, `IdentificacionUsuario`, `ImporteFormateado`, `FormularioVisible`, `ListadoPrincipal`, `ControlFiltro`, `FilaTotales`, `MensajeListaVacia`, `FechaFormateada`, `FechaHoraFormateada`, `RutFormateado`, `LibroMayorAgrupado`, `SerieResultadoPorPeriodo` y `FiltroPorPagina`.
 
 Cada movimiento económico se registra como un asiento con dos o más líneas cuyos débitos y créditos deben sumar igual (partida doble). Un `Document` puede originar un asiento; un `Pago` puede generar y referenciar su asiento en el libro mayor. Todo importe se almacena como entero en centavos y se formatea en CLP solo en la capa de presentación.
 
@@ -25,8 +25,8 @@ Usuario ficticio y determinista que representa a una persona del área financier
 
 | Campo | Tipo | Clave | Descripción | Restricciones |
 |---|---|---|---|---|
-| rut | string | PK | RUT canónico con formato chileno puntuado (p. ej., `11.111.111-1`) | Obligatorio, único. La autenticación acepta también el RUT sin puntos ni guion |
-| rutNormalizado | string | UK | RUT sin puntos ni guion, con `k` minúscula cuando corresponda | Obligatorio, derivado de `rut`, único. Es la forma usada para comparar credenciales |
+| rut | string | PK | RUT canónico con formato chileno puntuado (p. ej., `11.111.111-1`) | Obligatorio, único. Se formatea automáticamente al escribir y al pegar; la autenticación acepta también el RUT sin puntos ni guion |
+| rutNormalizado | string | UK | RUT sin puntos ni guion, con `k` minúscula cuando corresponda | Obligatorio, derivado de `rut`, único. Es la forma usada para comparar credenciales; `K` y `k` se tratan como el mismo dígito verificador |
 | nombre | string | — | Nombre visible del usuario de prueba | Obligatorio, no vacío |
 | contraseña | string | — | Credencial fija de demostración | Obligatorio, sensible a mayúsculas. Solo se compara localmente; no se muestra en la interfaz ni se registra en consolas |
 | rol_id | string | FK → Rol (`id`) | Rol asignado al usuario | Obligatorio. Al eliminar el rol se aplica `RESTRICT`; los roles de la semilla no se eliminan |
@@ -89,7 +89,7 @@ Colección append-only que documenta quién creó, editó o anuló un asiento o 
 | Campo | Tipo | Clave | Descripción | Restricciones |
 |---|---|---|---|---|
 | id | string | PK | Identificador único del evento | Obligatorio, generado de forma determinista en la semilla |
-| fechaHora | string | — | Marca ISO de cuando ocurrió la acción | Obligatoria; en la semilla deriva de la marca fija `MARCA` |
+| fechaHora | string | — | Marca ISO de cuando ocurrió la acción | Obligatoria; en la semilla deriva de la marca fija `MARCA`. Se persiste en ISO y se presenta como `dd/mm/aaaa hh:mm` |
 | accion | string | — | Tipo de acción registrada | Obligatoria: `crear`, `editar`, `anular` |
 | tipoMovimiento | string | — | Dominio del movimiento afectado | Obligatorio: `asiento`, `pago` |
 | movimientoId | string | — | Identificador del asiento o pago | Obligatorio; se resuelve junto con `tipoMovimiento` |
@@ -168,7 +168,7 @@ Cabecera de un registro contable en el diario. Agrupa las líneas, fija fecha y 
 | totalDebit | integer | — | Suma de los débitos de sus líneas, en centavos | Obligatorio, entero no negativo; exactamente igual a `totalCredit`; se recalcula desde las líneas |
 | totalCredit | integer | — | Suma de los créditos de sus líneas, en centavos | Obligatorio, entero no negativo; exactamente igual a `totalDebit`; se recalcula desde las líneas |
 | currency | string | — | Código de moneda de los importes; en el MVP siempre `CLP` | Obligatorio en el MVP; valor fijo `CLP` |
-| status | string | — | Estado: `borrador`, `aprobado`, `cancelado` | Opcional; si ModuleConfig define `statusLifecycle`, se aplica ese ciclo. Solo `borrador` admite borrado físico; aprobados/cancelados se anulan lógicamente |
+| status | string | — | Estado: `borrador`, `aprobado`, `cancelado` | Obligatorio para asientos creados por el usuario; el formulario de alta no ofrece selector y el valor inicial es siempre `borrador`. ModuleConfig puede renombrar etiquetas, pero no eliminar el estado inicial. Solo `borrador` admite borrado físico; aprobados/cancelados se anulan lógicamente |
 | notes | string | — | Notas u observaciones libres | Opcional |
 | createdAt | string | — | Marca de tiempo de creación | Obligatorio |
 | updatedAt | string | — | Marca de última modificación | Obligatorio |
@@ -235,6 +235,7 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 - `rut`, `rutNormalizado`, `nombre`, `contraseña` y `rol_id` son obligatorios.
 - `rut` se almacena en formato puntuado y su forma normalizada sin puntos ni guion es única.
+- El campo RUT inserta puntos y guion mientras se escribe (`111111111` → `11.111.111-1`) y al pegar un valor con o sin puntos y guion; `K` y `k` se aceptan y normalizan a la misma identidad.
 - Se aceptan RUT con 7 u 8 dígitos y dígito verificador numérico o `K`/`k`; no se valida autenticidad fuera del listado de usuarios de prueba.
 - La comparación de contraseñas distingue mayúsculas y minúsculas; un RUT inexistente y una contraseña incorrecta producen el mismo mensaje: "RUT o contraseña incorrectos".
 - Si `activo === false`, el acceso con credenciales válidas muestra "Usuario inactivo. Contacta al administrador." y no crea `Sesion`.
@@ -268,7 +269,8 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 ### Asiento contable
 
-- Un asiento debe incluir `folio` entero positivo; con `series` forma el número oficial (p. ej., `DI-1001`). La unicidad es compuesta: `UNIQUE(series, folio)`; si `series` está vacía se normaliza a cadena vacía para la comparación.
+- Un asiento debe incluir `folio` entero positivo generado automáticamente; con `series` forma el número oficial (p. ej., `DI-1001`). La unicidad es compuesta: `UNIQUE(series, folio)`; si `series` está vacía se normaliza a cadena vacía para la comparación.
+- El formulario de creación de asientos no permite capturar `status`; todo asiento nuevo se persiste con `status = borrador` y solo cambia de estado mediante las acciones de aprobación o anulación definidas.
 - Un asiento debe incluir al menos dos líneas.
 - La suma de `debit` debe ser exactamente igual a la suma de `credit` en todas sus líneas; los totales se recalculan en centavos y se almacenan en `totalDebit` y `totalCredit` con igualdad exacta, sin tolerancia.
 - Cada línea debe llevar importe en débito o en crédito, nunca ambos ni ninguno (el monto debe ser mayor que cero en uno de los dos).
@@ -337,8 +339,11 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 ### Filtros y ordenación
 
-- Los filtros de asientos aplican a `date`, líneas (`cuenta_id`), totales, `status` y texto de número o concepto; los de pagos aplican a `date`, asiento relacionado, `amount`, estado visible, texto de número/método/nota, tipo y entidad.
-- Los filtros de cuentas aplican a `code`, `name` y `type`; los de periodos aplican a `name` y `status`.
+- Los filtros de asientos aplican a número o glosa, `status`, `period_id` y rango inclusivo de `date`; el usuario captura el rango en `dd/mm/aaaa` y la comparación usa las fechas ISO subyacentes.
+- Los filtros de pagos y cobros aplican a `numero`, tercero vinculado, `notes`, tipo, estado visible y rango inclusivo de `date`; no existe un selector de entidad separado.
+- Los filtros de cuentas aplican a `code`, `name`, `type` y `status`, sin filtros de fecha.
+- Los filtros de periodos aplican a `name` y `status`, sin filtros de fecha.
+- El listado de reportes financieros usa un selector de periodo; el resto de tarjetas, tablas y gráficas del resumen financiero se calcula solo para ese periodo.
 - La comparación textual elimina tildes y uniforma mayúsculas; los rangos de fecha y monto son inclusivos y una entrada inválida muestra mensaje claro sin alterar el listado.
 - Los filtros se combinan con AND, se pueden limpiar y no persisten entre sesiones ni modifican registros.
 - El contador derivado de cada listado filtrado usa `registros.length` y `totalCentavos` y se presenta como `N registro(s) · $total`.
@@ -357,6 +362,14 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 - Los totales del `ResumenPagos` también se calculan sumando `Pago.amount` en centavos; la conversión a CLP ocurre solo al formatear.
 - El MVP opera en una sola moneda (`CLP`) y no realiza conversión de moneda.
 
+## Formatos de Presentación y Entrada
+
+- `FechaFormateada` muestra cualquier fecha sin hora como `dd/mm/aaaa` en listados, formularios, reportes, exportaciones y mensajes; la persistencia y las comparaciones siguen usando ISO.
+- `FechaHoraFormateada` muestra cualquier marca con hora como `dd/mm/aaaa hh:mm`, incluidos `RegistroActividad.fechaHora` y los campos `createdAt`/`updatedAt` cuando sean visibles.
+- Los rangos de fechas capturados por el usuario aceptan `dd/mm/aaaa`, se convierten a ISO antes de comparar y conservan límites inclusivos.
+- `RutFormateado` inserta puntos y guion al escribir y al pegar; el valor canónico visible usa `11.111.111-1`, mientras `rutNormalizado` conserva `11111111k` para validar y autenticar.
+- Al pegar `11.111.111-k`, `11111111K` o `11111111k`, el campo conserva una sola representación canónica y no duplica separadores.
+
 ## Datos de Ejemplo y Estado Inicial
 
 `DatosEjemplo` y `EstadoInicial` son contratos de configuración para las acciones del panel del Administrador financiero; no se persisten como entidades propias.
@@ -366,12 +379,14 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 `TDE-002` es la **tabla única de datos de ejemplo** de la característica. Toda mención a periodos, cuentas, asientos, pagos o importes de la semilla en `spec.md`, `contracts/` y `tasks.md` DEBE remitir a esta tabla; no se reproducen aquí otras tablas con montos exactos.
 
 - La semilla usa identificadores derivados de índices fijos y fechas literales; no incluye marcas de tiempo aleatorias.
-- Los importes se muestran en CLP sin decimales; internamente se almacenan como enteros en centavos (`$50.000` equivale a `5000000` centavos).
+- Los importes se muestran en CLP sin decimales; internamente se almacenan como enteros en centavos (`$300.000` equivale a `30000000` centavos).
 - La fecha de referencia de vencimientos y alertas es siempre la fecha actual del sistema, inyectada como `fechaReferencia = fechaHoyISO()` o `fechaActual = fechaHoyISO()`; no existe `FECHA_REFERENCIA_SEMILLA`.
 - Cargar la semilla dos veces reemplaza periodos, cuentas, asientos, pagos y auditoría por copias idénticas, incluidos los periodos cerrados.
 - La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; cargar o restablecer datos de demostración reemplaza el conjunto completo.
 - Si un periodo de la semilla está cerrado, todos los periodos anteriores también están cerrados.
 - Después de cargar, paneles, listados, reportes y gráficas leen el mismo estado sin recálculos divergentes.
+
+Los totales derivados de `TDE-002` son obligatorios y no se persisten: el asiento `DI-1001` aporta `$300.000` en débitos y `$300.000` en créditos; el total global es `$602.500` en débitos y `$602.500` en créditos. Por periodo, débitos y créditos coinciden en `$335.000` para `2026-07`, `$71.500` para `2026-08`, `$60.000` para `2026-09`, `$96.000` para `2026-10` y `$40.000` para `2026-11`. La cuenta `1020 Bancos` cierra sin saldo negativo en `$265.000`, `$253.000`, `$218.000`, `$248.000` y `$208.000`, respectivamente. La serie `SerieResultadoPorPeriodo` es `-$35.000`, `$38.000`, `-$10.000`, `$12.000` y `-$40.000` para esos mismos periodos.
 
 #### TDE-002 — Tabla única de datos de ejemplo
 
@@ -394,7 +409,7 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 | Cuenta | `5010` | — | Gastos de operación | gasto | — |
 | Cuenta | `5020` | — | Arriendo | gasto | — |
 | Cuenta | `5030` | — | Sueldos | gasto | — |
-| Asiento | `DI-1001` | 2026-07-01 · `per-2026-07` | Aportación de capital inicial: Débito `1020 Bancos` / Crédito `3010 Capital social` | aprobado | $50.000 / $50.000 |
+| Asiento | `DI-1001` | 2026-07-01 · `per-2026-07` | Aportación de capital inicial: Débito `1020 Bancos` / Crédito `3010 Capital social` | aprobado | $300.000 / $300.000 |
 | Asiento | `DI-1002` | 2026-07-10 · `per-2026-07` | Arriendo de julio: Débito `5020 Arriendo` / Crédito `1020 Bancos` | aprobado | $35.000 / $35.000 |
 | Asiento | `DI-1003` | 2026-08-06 · `per-2026-08` | Venta de agosto: Débito `1100 Clientes` / Crédito `4010 Ventas` + Crédito `2100 IVA Débito Fiscal` | aprobado | $59.500 / $50.000 + $9.500 |
 | Asiento | `DI-1004` | 2026-08-12 · `per-2026-08` | Gastos de operación de agosto: Débito `5010 Gastos de operación` / Crédito `1020 Bancos` | aprobado | $12.000 / $12.000 |
@@ -532,15 +547,15 @@ No se elimina ninguna de las cinco entidades contables originales; se añaden `U
 - La identidad corporativa usa la constante `Comercial Los Andes SpA` y un logotipo ficticio en línea, sin configuración editable (HU18).
 - La exportación comparte el modelo generado para la pantalla, es de solo lectura y no produce eventos de auditoría (HU19).
 - El catálogo de exportación incluye "Movimientos por Periodo" con columnas Fecha, Concepto, Cuenta, Débito y Crédito; este alcance ofrece solo PDF y Excel y no incluye CSV ni HTML (HU19).
-- Los filtros son estado local de cada listado, no una entidad ni una búsqueda global; el estado de pagos sustituye al control previo para evitar duplicidad (HU20).
-- Los filtros textuales de cuentas, periodos, asientos y pagos, el filtro de tipo/entidad de pagos y el contador `N registro(s) · $total` son vistas derivadas y no se persisten (HU20).
+- Los filtros son estado local de cada listado, no una entidad ni una búsqueda global; cada pantalla expone solo sus filtros declarados y en reportes se usa un selector de periodo (HU20).
+- Los filtros por página, el selector de periodo de reportes y el contador `N registro(s) · $total` son vistas derivadas y no se persisten (HU20).
 - Paleta, íconos, ordenación, confirmaciones y menú móvil se derivan de configuración compartida y no alteran reglas financieras (HU21).
 
 ## Notas de Extensibilidad
 
 - Los campos base de `Entity` y `Document` conservan sus nombres y semántica; este módulo solo añade registros propios y referencias por `entity_id` e `id` de documento.
 - `ModuleConfig` puede renombrar términos (`labels`: asiento, cuenta, pago), añadir campos personalizados (`customFields` con `target: "document"` o `"entity"`) y definir el ciclo de vida de `status` para asientos y pagos (`statusLifecycle`).
-- La numeración por serie y folio sigue la convención del módulo base; la numeración automática queda como punto de extensión de implementación.
+- La numeración por serie y folio sigue la convención del módulo base; la numeración automática es obligatoria para todo asiento creado desde la interfaz y el estado inicial es `borrador`.
 - La reapertura de periodos queda fuera de las extensiones previstas; los comprobantes descargables en formatos adicionales y el ajuste por tipo de cambio son puntos de extensión posteriores, mientras el cierre simple y los cuatro reportes financieros ya están en el MVP.
 - `Rol.permisos` puede incorporar nuevas secciones sin cambiar la forma de `Usuario` ni de `Sesion`.
 - Si el alcance deja de ser una demostración, `Usuario`/`Sesion` deben sustituirse por un proveedor de identidad real; el resto del modelo contable no depende de ese cambio.
@@ -553,13 +568,13 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 
 | Vista derivada | Origen | Campos calculados | Regla de presentación |
 |---|---|---|---|
-| `SerieIngresosGastos` | `calcularResumen` agrupado por `period_id` | `periodo`, `ingresosCentavos`, `gastosCentavos` | Barras agrupadas; una barra por periodo y tipo |
-| `SerieResultado` | `calcularResumen` agrupado por `period_id` | `periodo`, `resultadoCentavos` | Línea continua; punto por periodo |
+| `SerieIngresosGastos` | `calcularResumen` filtrado por el periodo seleccionado | `periodo`, `ingresosCentavos`, `gastosCentavos` | Barras agrupadas del periodo seleccionado; tarjetas, tablas y gráficas comparten ese filtro |
+| `SerieResultado` | `calcularResumen` agrupado por los cinco periodos de `TDE-002` | `periodo`, `resultadoCentavos` | "Tendencia del resultado": línea continua con exactamente un punto por periodo de `2026-07` a `2026-11`, sin depender del periodo seleccionado |
 | `DistribucionGastos` | `calcularSaldosCuentas` filtrado por el periodo seleccionado | `cuentaId`, `codigo`, `nombre`, `gastoCentavos`, `porcentaje` | Dona; segmentos ordenados de mayor a menor gasto |
 | `EstadoVacioGraficas` | Ausencia de periodos, movimientos aprobados o gastos | `mensaje` | Texto en español en lugar de SVG vacío |
 
 - Toda serie se deriva de importes en centavos y se convierte a CLP solo en la capa de formato compartida.
-- `SerieResultado` debe cuadrar con `ingresosCentavos - gastosCentavos` del mismo periodo y con el total del reporte.
+- `SerieResultado` debe cuadrar con `ingresosCentavos - gastosCentavos` del mismo periodo y, con `TDE-002`, mostrar `-$35.000`, `$38.000`, `-$10.000`, `$12.000` y `-$40.000` para `2026-07` a `2026-11`.
 - `DistribucionGastos` excluye cuentas con saldo cero y solo considera asientos en estado `aprobado`.
 - Cambiar el periodo recalcula las vistas derivadas sin mutar las entidades base.
 
@@ -626,6 +641,7 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 | `BotonAccionTabla` | `contracts/acciones-tabla-estado.md` | Toda acción de tabla usa los mismos tokens visuales de la aplicación, nunca un botón sin estilo del navegador |
 
 - La matriz anterior es exhaustiva: no se muestran acciones adicionales para el estado vigente.
+- El formulario de alta no incluye selector de estado: el asiento se crea en `borrador` con número y folio automáticos; `aprobado` y `cancelado` solo se alcanzan con las acciones posteriores de la matriz.
 - Los permisos pueden quitar acciones, pero nunca añadir una acción prohibida por el estado.
 - La matriz exacta y su verificación se definen en `contracts/acciones-tabla-estado.md`.
 
@@ -634,12 +650,14 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 | Vista derivada | Origen | Campos calculados | Regla de presentación |
 |---|---|---|---|
 | `SaldoContable` | `LineaAsiento` de asientos aprobados hasta una fecha límite | `cuentaId`, `debitCentavos`, `creditCentavos`, `saldoCentavos` | Saldo inicial usa movimientos anteriores al periodo; saldo final incluye el periodo |
-| `LibroMayor` | `SaldoContable` y movimientos del periodo | `codigo`, `nombre`, `saldoInicial`, `debitos`, `creditos`, `saldoFinal` | Solo cuentas con movimientos o saldo;CLP y orden por código |
+| `LibroMayorAgrupado` | `SaldoContable` y movimientos del periodo, agrupados por `cuentaId` | `codigo`, `nombre`, `naturaleza`, `saldoInicial`, `debitos`, `creditos`, `saldoFinal` | Solo cuentas con movimientos o saldo; el saldo final se calcula según `normalBalance`; CLP, orden por código y fila final de totales |
 | `BalanceComprobacion` | `SaldoContable` al cierre | `cuenta`, `saldoDeudor`, `saldoAcreedor`, `totalDeudor`, `totalAcreedor` | Excluye saldo cero; advierte si los totales no coinciden |
 | `EstadoResultados` | `SaldoContable` de cuentas `ingreso` y `gasto` | `ingresos`, `gastos`, `resultado` | `resultado = ingresos - gastos`; advierte si una cuenta no tiene tipo válido |
 | `BalanceGeneral` | `SaldoContable` de `activo`, `pasivo` y `patrimonio` | `activos`, `pasivos`, `patrimonio`, `resultadoAcumulado` | Incluye el resultado acumulado en patrimonio; advierte si no cuadra |
 
 - Los reportes son de solo lectura y no permiten capturar cifras manualmente ni modificar movimientos.
+- `LibroMayorAgrupado` calcula el saldo final como saldo inicial más débitos menos créditos para cuentas de naturaleza deudora, y saldo inicial más créditos menos débitos para cuentas de naturaleza acreedora; una cuenta con movimientos nunca presenta `$0` en saldo inicial, débitos, créditos o saldo final.
+- La fila de totales del Libro Mayor muestra saldo inicial, débitos, créditos y saldo final, con débitos y créditos del periodo siempre iguales.
 - Los periodos cerrados se consultan sin cambiar su estado; la selección de otro periodo recalcula las cinco vistas.
 - Las advertencias son mensajes en español y bloquean la exportación cuando una igualdad contable no se cumple.
 
@@ -697,8 +715,8 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 
 | Vista derivada | Origen | Regla de presentación |
 |---|---|---|
-| `FiltroMovimientos` | Entrada local del usuario | `fechaDesde`, `fechaHasta`, `cuentaId`, `montoDesde`, `montoHasta`, `estado`, `texto`, `tipoPago`, `entidadId`; combinación AND, límites inclusivos y texto sin tildes ni mayúsculas |
-| `ListadoFiltrado` | Entidades del listado y `FiltroMovimientos` | Solo registros visibles para el rol; `registros.length` y `totalCentavos` alimentan `N registro(s) · $total`; mensaje específico cuando no hay resultados |
+| `FiltroPorPagina` | Entrada local del usuario | Cuentas: `texto` sobre código o nombre, `tipo` y `estado`, sin fechas. Periodos: `texto` sobre nombre y `estado`, sin fechas. Asientos: `texto` sobre número o glosa, `estado`, `periodo`, `fechaDesde` y `fechaHasta`. Pagos y cobros: `texto` sobre número, tercero o nota, `tipoPago`, `estado`, `fechaDesde` y `fechaHasta`. Reportes: `periodo`. Todos se combinan con AND, los rangos son inclusivos y el texto se compara sin tildes ni mayúsculas |
+| `ListadoFiltrado` | Entidades del listado y `FiltroPorPagina` | Solo registros visibles para el rol; `registros.length` y `totalCentavos` alimentan `N registro(s) · $total`; mensaje específico cuando no hay resultados |
 | `OrdenTabla` | Columna seleccionada y sentido | Comparadores por fecha ISO, centavos y estado; no muta entidades |
 | `PaletaColores` e `IconoSeccion` | `src/contabilidad/interfaz-config.js` | Mismos tokens e íconos en menú, encabezados, mensajes y tablas |
 | `MensajeConfirmacion` | Guardado o eliminación permitida | Confirmación antes de borrar, mensaje de éxito después de guardar/borrar y ningún mensaje de éxito en fallos |
@@ -716,9 +734,9 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 | `MenuLateral` | `OpcionMenu` y CSS del drawer | Siempre visible en escritorio y alineado al borde izquierdo; ícono y nombre en texto blanco sobre fondo oscuro; sección activa resaltada; en celular se despliega desde "Menú" con las mismas siete etiquetas y orden |
 | `ImporteFormateado` | Enteros en centavos y `src/contabilidad/dinero.js` | "$" antes del valor, puntos de separación de miles y sin decimales; "$5.000" para cinco mil en listados, formularios, resúmenes, reportes y mensajes |
 | `FormularioVisible` | Formularios de creación en `index.html` | Aparece antes del listado y permanece visible sin acciones adicionales ni ventana modal |
-| `ListadoPrincipal` | Colecciones persistidas filtradas por `FiltroMovimientos` | Permanece visible junto al formulario con sus filtros intactos |
-| `ControlFiltro` | `FiltroMovimientos` y controles de `index.html` | La "×" limpia solo su filtro y la flecha abre opciones; ambos controles separados y legibles incluso con texto extenso |
-| `FilaTotales` | `LibroMayor` y `TotalesReporte` | Totales alineados con saldo inicial, débitos, créditos y saldo final; importes e igualdad contable sin cambios |
+| `ListadoPrincipal` | Colecciones persistidas filtradas por `FiltroPorPagina` | Permanece visible junto al formulario con sus filtros intactos |
+| `ControlFiltro` | `FiltroPorPagina` y controles de `index.html` | La "×" limpia solo su filtro y la flecha abre opciones; ambos controles separados y legibles incluso con texto extenso |
+| `FilaTotales` | `LibroMayorAgrupado` y `TotalesReporte` | Totales alineados con saldo inicial, débitos, créditos y saldo final; importes e igualdad contable sin cambios |
 | `MensajeListaVacia` | `ResultadoVacio` y ausencia de registros | Mensaje informativo en español dentro del área del listado; distinto de un error y ausente cuando existen registros |
 
 - Ninguna de estas vistas introduce colecciones persistentes ni campos nuevos; se calculan o renderizan desde entidades, permisos y configuración ya definidos.
@@ -728,6 +746,6 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 ## Decisiones de Persistencia Actualizadas
 
 - El mecanismo por defecto es `sessionStorage` para todas las colecciones del módulo, incluidas `Usuario`, `Rol`, `Sesion`, `RegistroActividad` y las estructuras base `Entity`/`Document` que utilice el módulo.
-- No se persisten agregaciones, gráficas, alertas, filtros, ordenación de tablas, modelos de exportación, permisos derivados, estados de pago calculados ni vistas de usabilidad (acceso en formato anterior, identificación del encabezado, menú alineado, importes formateados, formulario visible, controles de filtro, fila de totales ni mensajes de lista vacía); se recomputan desde el estado de la sesión.
+- No se persisten agregaciones, gráficas, alertas, filtros por página, ordenación de tablas, modelos de exportación, permisos derivados, estados de pago calculados, formatos de fecha/RUT ni vistas de usabilidad (acceso en formato anterior, identificación del encabezado, menú alineado, importes formateados, formulario visible, controles de filtro, fila de totales ni mensajes de lista vacía); se recomputan desde el estado de la sesión.
 - `RegistroActividad` se persiste como colección append-only con `CLAVES.auditoria` y se reinicia de forma determinista con la semilla.
 - La migración desde `localStorage` queda trazada en `tasks.md` como T301; las garantías de integridad referencial se documentan en `contracts/entity-storage.md`.

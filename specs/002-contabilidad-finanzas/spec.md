@@ -23,6 +23,7 @@
 **Entrada adicional**: Descripción del usuario: "En la especificación 002-contabilidad-finanzas, agregar una nueva historia de usuario: como Auditor, quiero ver la unidad CLP en los encabezados monetarios y consultar el detalle detrás de cada total de los reportes financieros, para rastrear cada cifra hasta sus movimientos de origen sin modificar los datos."
 **Entrada adicional**: Descripción del usuario: "La empresa es chilena: usa CLP como única moneda en todo el módulo, con formato $5.000 sin decimales; renombra las cuentas de IVA a 'IVA Débito Fiscal' e 'IVA Crédito Fiscal'; actualiza los datos de ejemplo y la especificación."
 **Entrada adicional**: Descripción del usuario: "Precisa la interfaz y los datos: en escritorio el menú lateral muestra siempre Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros, con ícono y texto blanco sobre fondo oscuro y resaltado de la sección activa; el botón 'Menú' solo se usa en pantallas pequeñas. Las acciones de asientos, pagos y periodos dependen del estado; los datos de ejemplo usan la tabla única TDE-002 con importes realistas en pesos chilenos; el resumen financiero parte del periodo abierto más reciente; y los botones de acción de las tablas usan el estilo de la aplicación."
+**Entrada adicional**: Descripción del usuario: "Precisa siete comportamientos: el Libro Mayor se agrupa por cuenta con saldo inicial, débitos, créditos y saldo final; la cuenta Bancos nunca queda con saldo negativo y `DI-1001` sube a $300.000; el resumen financiero usa solo el periodo seleccionado y la tendencia del resultado muestra un punto por periodo de 2026-07 a 2026-11; los filtros son distintos por pantalla; los asientos nuevos nacen en `borrador` con número y folio automáticos; las fechas visibles usan `dd/mm/aaaa` y `dd/mm/aaaa hh:mm`; y el RUT se formatea al escribir, acepta `K`/`k` y admite pegado con o sin puntos y guion."
 
 ## Propósito
 
@@ -164,21 +165,21 @@ Como analista financiero o contador, quiero generar y consultar reportes de los 
 
 ### Historia de Usuario 7 - Consultar el análisis financiero visual del panel (Prioridad: P2)
 
-Como gerente o analista financiero, quiero que el Panel del Administrador financiero incluya la sección "Análisis financiero" con tres gráficas —ingresos vs gastos por periodo, gastos por cuenta y resultado financiero por periodo— ubicada entre "Estado de periodos" y los botones "Cargar datos de ejemplo" y "Restablecer datos", para interpretar rápidamente la evolución y la composición de las operaciones de la empresa.
+Como gerente o analista financiero, quiero que el Panel del Administrador financiero incluya la sección "Análisis financiero" con tres gráficas —ingresos y gastos del periodo seleccionado, gastos por cuenta y tendencia del resultado— ubicada entre "Estado de periodos" y los botones "Cargar datos de ejemplo" y "Restablecer datos", para interpretar rápidamente la evolución y la composición de las operaciones de la empresa.
 
 **Por qué esta prioridad**: Las gráficas complementan los indicadores del resumen y hacen más evidentes las tendencias y la concentración de gastos sin sustituir las tablas ni los reportes financieros. Ubicar "Análisis financiero" entre el estado de los periodos y las acciones de datos mantiene el análisis visual junto a la información operativa que le da contexto.
 
-**Prueba Independiente**: El Administrador financiero abre su Panel, comprueba que "Análisis financiero" aparece después de "Estado de periodos" y antes de los botones de datos de ejemplo, y observa las tres gráficas actualizadas con los movimientos aprobados del periodo seleccionado, además de mensajes cuando no hay datos.
+**Prueba Independiente**: El Administrador financiero abre su Panel, comprueba que "Análisis financiero" aparece después de "Estado de periodos" y antes de los botones de datos de ejemplo, y observa "Ingresos y gastos del periodo seleccionado" y "Gastos por cuenta" calculadas solo con ese periodo, además de "Tendencia del resultado" con cinco puntos y mensajes cuando no hay datos.
 
 **Escenarios de Aceptación**:
 
 1. **Dado** que el Administrador financiero abre su Panel, **cuando** se cargan las secciones, **entonces** la sección "Análisis financiero" se muestra entre "Estado de periodos" y los botones "Cargar datos de ejemplo" y "Restablecer datos".
-2. **Dado** que la sección "Análisis financiero" está visible, **cuando** se revisan sus gráficas, **entonces** se muestran "Ingresos vs gastos por periodo", "Gastos por cuenta" y "Resultado financiero por periodo".
-3. **Dado** que el panel está visible, **cuando** el usuario selecciona un periodo contable, **entonces** las tres gráficas se actualizan con la información correspondiente a ese periodo.
+2. **Dado** que la sección "Análisis financiero" está visible, **cuando** se revisan sus gráficas, **entonces** se muestran "Ingresos y gastos del periodo seleccionado", "Gastos por cuenta" y "Tendencia del resultado".
+3. **Dado** que el panel está visible, **cuando** el usuario selecciona un periodo contable, **entonces** las gráficas del periodo seleccionado se actualizan con esa información y "Tendencia del resultado" conserva un punto por cada uno de los cinco periodos de `TDE-002`.
 4. **Dado** que existen movimientos contables aprobados, **cuando** se renderizan las gráficas, **entonces** los valores provienen de los mismos cálculos de resumen y saldos utilizados por los reportes.
 5. **Dado** que no existen periodos o movimientos registrados, **cuando** se cargan las gráficas, **entonces** se muestran mensajes de estado vacío en español en lugar de gráficas sin información.
 6. **Dado** que el usuario consulta una gráfica, **cuando** revisa las etiquetas o herramientas de cada punto, **entonces** los importes se muestran en CLP con el mismo formato que el resto del módulo.
-7. **Dado** que se compara la gráfica "Ingresos vs gastos por periodo", **cuando** se revisan sus series, **entonces** ingresos y gastos usan colores diferentes y diferenciables.
+7. **Dado** que se compara la gráfica "Ingresos y gastos del periodo seleccionado", **cuando** se revisan sus series, **entonces** ingresos y gastos usan colores diferentes y diferenciables.
 
 ---
 
@@ -517,33 +518,33 @@ Como Contador, quiero que cada reporte financiero tenga los botones "Exportar PD
 
 ### Historia de Usuario 20 - Filtros de asientos y pagos (Prioridad: P1)
 
-Como usuario, quiero filtrar asientos y pagos por fecha, cuenta, monto y estado, filtrar cuentas y periodos por texto, y acotar los pagos por tipo y entidad, para encontrar rápidamente los movimientos que necesito revisar.
+Como usuario, quiero filtrar cuentas por código o nombre, tipo y estado; periodos por nombre y estado; asientos por número o glosa, estado, periodo y fechas; pagos y cobros por número, tercero o nota, tipo, estado y fechas; y reportes por periodo, para encontrar rápidamente la información que necesito revisar en cada pantalla.
 
-**Por qué esta prioridad**: Los filtros reducen el tiempo de localización de movimientos y disminuyen errores al revisar listados extensos.
+**Por qué esta prioridad**: Los filtros reducen el tiempo de localización de información y disminuyen errores al revisar listados extensos.
 
-**Prueba Independiente**: El usuario aplica filtros individuales y combinados en los listados de asientos y pagos, verifica los resultados y comprueba que pueda limpiarlos sin modificar registros.
+**Prueba Independiente**: El usuario aplica en cada pantalla solo los filtros declarados para esa pantalla, verifica los resultados y comprueba que pueda limpiarlos sin modificar registros.
 
 **Escenarios de Aceptación**:
 
-1. **Dado** que el listado de asientos está visible, **cuando** se aplica un rango de fechas, **entonces** se muestran solo los asientos cuya fecha contable esté dentro del rango, incluyendo ambos límites.
-2. **Dado** que el listado de asientos está visible, **cuando** se selecciona una cuenta contable, **entonces** se muestran solo los asientos que tienen al menos una línea con esa cuenta.
-3. **Dado** que el listado de asientos está visible, **cuando** se define un rango de montos, **entonces** se muestran solo los asientos cuyo monto total esté dentro del rango, incluyendo ambos límites.
-4. **Dado** que el listado de asientos está visible, **cuando** se selecciona un estado, **entonces** se muestran solo los asientos con ese estado.
-5. **Dado** que el listado de pagos y cobros está visible, **cuando** se aplica un rango de fechas, **entonces** se muestran solo los pagos cuya fecha del movimiento esté dentro del rango, incluyendo ambos límites.
-6. **Dado** que el listado de pagos y cobros está visible, **cuando** se selecciona una cuenta contable, **entonces** se muestran solo los pagos relacionados con un asiento que utilice esa cuenta.
-7. **Dado** que el listado de pagos y cobros está visible, **cuando** se define un rango de montos, **entonces** se muestran solo los pagos cuyo monto esté dentro del rango, incluyendo ambos límites.
-8. **Dado** que el listado de pagos y cobros está visible, **cuando** se selecciona un estado, **entonces** se muestran solo los pagos con ese estado.
-9. **Dado** que se aplican varios filtros a la vez, **cuando** se revisa el listado, **entonces** se muestran solo los registros que cumplen todos los criterios simultáneamente.
-10. **Dado** que no existen resultados, **cuando** se aplican los filtros, **entonces** se muestra un mensaje de estado vacío en español.
-11. **Dado** que se han aplicado filtros, **cuando** se selecciona limpiar filtros, **entonces** el listado vuelve a mostrar todos los registros disponibles para el rol.
-12. **Dado** que un rango de fechas o montos es inválido, **cuando** se intenta filtrar, **entonces** se muestra un mensaje específico y no se aplica ese filtro.
-13. **Dado** que un rol no tiene acceso a un listado, **cuando** revisa el módulo, **entonces** no ve los filtros de ese listado.
-14. **Dado** que se revisa el menú lateral, **cuando** se comparan los filtros, **entonces** no se crea una nueva opción de menú ni una pantalla de búsqueda global.
-15. **Dado** que el listado de cuentas contables está visible, **cuando** se usa el filtro "Filtrar cuentas", **entonces** se muestran solo las cuentas cuyo código, nombre o tipo coincide con el texto, sin distinción de mayúsculas ni tildes.
-16. **Dado** que el listado de periodos contables está visible, **cuando** se usa el filtro "Filtrar periodos", **entonces** se muestran solo los periodos cuyo nombre o estado coincide con el texto.
-17. **Dado** que el listado de asientos está visible, **cuando** se escribe en el filtro "Buscar texto", **entonces** se muestran solo los asientos cuyo número o concepto coincide con el texto, sin distinción de mayúsculas ni tildes.
-18. **Dado** que el listado de pagos y cobros está visible, **cuando** se escribe en el filtro "Filtrar pagos", **entonces** se muestran solo los movimientos cuyo número, método o nota coincide con el texto, sin distinción de mayúsculas ni tildes.
-19. **Dado** que el listado de pagos y cobros está visible, **cuando** se selecciona un tipo o una entidad, **entonces** se muestran solo los pagos o cobros de ese tipo y de esa entidad; la opción inicial representa ausencia de filtro.
+1. **Dado** que el listado de cuentas contables está visible, **cuando** se escribe un texto en `cuentas-filtro`, **entonces** se muestran solo las cuentas cuyo código o nombre coincide, sin distinción de mayúsculas ni tildes.
+2. **Dado** que el listado de cuentas contables está visible, **cuando** se seleccionan tipo o estado, **entonces** se muestran solo las cuentas que cumplen esos criterios y no aparecen filtros de fecha.
+3. **Dado** que el listado de periodos contables está visible, **cuando** se escribe un texto en `periodos-filtro`, **entonces** se muestran solo los periodos cuyo nombre coincide, sin distinción de mayúsculas ni tildes.
+4. **Dado** que el listado de periodos contables está visible, **cuando** se selecciona estado, **entonces** se muestran solo los periodos con ese estado y no aparecen filtros de fecha.
+5. **Dado** que el listado de asientos está visible, **cuando** se escribe en `asientos-filtro`, **entonces** se muestran solo los asientos cuyo número o glosa coincide con el texto.
+6. **Dado** que el listado de asientos está visible, **cuando** se selecciona estado, **entonces** se muestran solo los asientos con ese estado.
+7. **Dado** que el listado de asientos está visible, **cuando** se selecciona periodo, **entonces** se muestran solo los asientos de ese periodo.
+8. **Dado** que el listado de asientos está visible, **cuando** se aplica un rango de fechas en `asientos-filtro-desde` y `asientos-filtro-hasta`, **entonces** se muestran solo los asientos cuya fecha contable está dentro del rango, incluyendo ambos límites.
+9. **Dado** que el listado de pagos y cobros está visible, **cuando** se escribe en `pagos-filtro-texto`, **entonces** se muestran solo los movimientos cuyo número, tercero o nota coincide con el texto.
+10. **Dado** que el listado de pagos y cobros está visible, **cuando** se selecciona tipo, **entonces** se muestran solo pagos o solo cobros; la opción inicial representa ausencia de filtro.
+11. **Dado** que el listado de pagos y cobros está visible, **cuando** se selecciona estado, **entonces** se muestran solo los pagos con ese estado y no aparece un selector de entidad separado.
+12. **Dado** que el listado de pagos y cobros está visible, **cuando** se aplica un rango de fechas en `pagos-filtro-desde` y `pagos-filtro-hasta`, **entonces** se muestran solo los movimientos cuya fecha está dentro del rango, incluyendo ambos límites.
+13. **Dado** que "Reportes financieros" está visible, **cuando** se selecciona un periodo, **entonces** el reporte consultado y exportado corresponde solo a ese periodo.
+14. **Dado** que se aplican varios filtros en una misma pantalla, **cuando** se revisa el listado, **entonces** se muestran solo los registros que cumplen todos los criterios simultáneamente.
+15. **Dado** que no existen resultados, **cuando** se aplican los filtros, **entonces** se muestra un mensaje de estado vacío en español.
+16. **Dado** que se han aplicado filtros, **cuando** se selecciona limpiar filtros, **entonces** el listado vuelve a mostrar todos los registros disponibles para el rol.
+17. **Dado** que un rango de fechas es inválido, **cuando** se intenta filtrar, **entonces** se muestra un mensaje específico y no se aplica ese filtro.
+18. **Dado** que un rol no tiene acceso a un listado, **cuando** revisa el módulo, **entonces** no ve los filtros de ese listado.
+19. **Dado** que se revisa el menú lateral, **cuando** se comparan los filtros, **entonces** no se crea una nueva opción de menú ni una pantalla de búsqueda global.
 20. **Dado** que un filtro produce resultados, **cuando** se revisa el contador del listado de asientos o pagos, **entonces** se muestra exactamente el formato "N registro(s) · $total", donde N es la cantidad de registros filtrados y el total es la suma en CLP de esos registros.
 
 ---
@@ -891,7 +892,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - ¿Qué ocurre cuando un pago no tiene asiento relacionado y se filtra por cuenta?
 - ¿Qué ocurre cuando un asiento tiene varias líneas con cuentas distintas?
 - ¿Qué ocurre cuando el filtro de cuentas o asientos incluye tildes, mayúsculas o texto parcial?
-- ¿Qué ocurre cuando el filtro de pagos combina texto, tipo y entidad?
+- ¿Qué ocurre cuando el filtro de pagos combina texto, tipo, estado y rango de fechas?
 - ¿Qué ocurre cuando el contador de resultados muestra cero registros y un total en cero?
 - ¿Qué ocurre cuando se restablecen datos con filtros aplicados?
 - ¿Qué ocurre cuando un rol sin acceso intenta usar los filtros directamente?
@@ -955,10 +956,10 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-031**: El sistema DEBE manejar los estados `borrador`, `aprobado` y `cancelado` en los asientos contables, impidiendo modificar o eliminar las líneas de un asiento aprobado y conservando los asientos cancelados para auditoría.
 - **FR-033**: El sistema DEBE impedir crear un periodo contable cuyas fechas se superpongan con las de otro periodo existente, independientemente de su estado.
 - **FR-034**: El sistema DEBE operar con una sola moneda (CLP) y NO DEBE realizar conversiones de moneda durante el MVP.
-- **FR-035**: El sistema DEBE mostrar en la sección "Análisis financiero" del Panel del Administrador financiero, ubicada entre "Estado de periodos" y los botones "Cargar datos de ejemplo" y "Restablecer datos", la gráfica "Ingresos vs gastos por periodo", con barras para cada periodo contable y colores diferentes e inequívocos para cada serie.
-- **FR-036**: El sistema DEBE mostrar en la misma sección la gráfica "Resultado financiero por periodo", con la evolución del resultado financiero por periodo contable.
+- **FR-035**: El sistema DEBE mostrar en la sección "Análisis financiero" del Panel del Administrador financiero, ubicada entre "Estado de periodos" y los botones "Cargar datos de ejemplo" y "Restablecer datos", la gráfica "Ingresos y gastos del periodo seleccionado", con barras calculadas solo con los movimientos aprobados de ese periodo y colores diferentes e inequívocos para cada serie.
+- **FR-036**: El sistema DEBE mostrar en la misma sección la gráfica "Tendencia del resultado", con exactamente un punto por cada periodo de `2026-07` a `2026-11` cuando esté cargada `TDE-002`.
 - **FR-037**: El sistema DEBE mostrar en la misma sección la gráfica "Gastos por cuenta" con la distribución de los gastos del periodo seleccionado.
-- **FR-038**: El sistema DEBE actualizar las tres gráficas cuando el usuario seleccione un periodo contable diferente y mostrar mensajes de estado vacío cuando no existan datos.
+- **FR-038**: El sistema DEBE actualizar "Ingresos y gastos del periodo seleccionado" y "Gastos por cuenta" cuando el usuario seleccione un periodo contable diferente, conservar los cinco puntos de "Tendencia del resultado" y mostrar mensajes de estado vacío cuando no existan datos.
 - **FR-039**: Los importes presentados en las gráficas DEBEN formatearse en CLP mediante las utilidades compartidas del módulo.
 - **FR-040**: El sistema DEBE solicitar RUT y contraseña para permitir el acceso al módulo.
 - **FR-041**: El sistema DEBE contar con cuatro usuarios de prueba ficticios, uno por cada rol: Administrador financiero, Contador, Tesorero y Auditor.
@@ -1158,19 +1159,19 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-251**: El sistema DEBE ocultar los botones de exportación cuando el rol no pueda consultar el reporte.
 - **FR-252**: El archivo descargable DEBE tener un nombre comprensible que identifique el reporte y el periodo seleccionado.
 - **FR-253**: Cuando un archivo no pueda descargarse, el sistema DEBE mostrar un mensaje claro en español que permita reintentar la acción.
-- **FR-254**: El listado de asientos DEBE ofrecer filtros por fecha, cuenta, monto y estado.
-- **FR-255**: El listado de pagos y cobros DEBE ofrecer filtros por fecha, cuenta, monto y estado.
-- **FR-256**: El filtro de fecha DEBE permitir definir un rango con fecha inicial y fecha final, ambos inclusive.
-- **FR-257**: En asientos, el filtro de fecha DEBE aplicarse a la fecha contable del asiento.
-- **FR-258**: En pagos y cobros, el filtro de fecha DEBE aplicarse a la fecha del movimiento.
-- **FR-259**: El filtro de cuenta DEBE permitir seleccionar una cuenta contable existente.
-- **FR-260**: En asientos, el filtro de cuenta DEBE considerar coincidente un asiento cuando al menos una de sus líneas use la cuenta seleccionada.
-- **FR-261**: En pagos y cobros, el filtro de cuenta DEBE considerar coincidente un pago cuando su asiento relacionado use la cuenta seleccionada.
-- **FR-262**: Un pago sin asiento relacionado NO DEBE considerarse coincidente cuando se aplique un filtro por cuenta específica.
-- **FR-263**: El filtro de monto DEBE permitir definir un rango con monto mínimo y monto máximo, ambos inclusive.
-- **FR-264**: En asientos, el filtro de monto DEBE aplicarse al monto total del asiento.
-- **FR-265**: En pagos y cobros, el filtro de monto DEBE aplicarse al monto del pago o cobro.
-- **FR-266**: Los montos del filtro DEBEN expresarse en CLP y usar el formato consistente del módulo.
+- **FR-254**: El listado de cuentas contables DEBE ofrecer filtros por código o nombre, tipo y estado, sin filtros de fecha.
+- **FR-255**: El listado de periodos contables DEBE ofrecer filtros por nombre y estado, sin filtros de fecha.
+- **FR-256**: El listado de asientos DEBE ofrecer filtros por número o glosa, estado, periodo y rango de fechas.
+- **FR-257**: El filtro de rango de fechas de asientos DEBE aplicarse a la fecha contable del asiento y tener límites inclusivos.
+- **FR-258**: El listado de pagos y cobros DEBE ofrecer filtros por número, tercero o nota, tipo, estado y rango de fechas.
+- **FR-259**: El filtro textual de pagos y cobros DEBE considerar el nombre del tercero vinculado sin presentar un selector de entidad separado.
+- **FR-260**: El filtro de rango de fechas de pagos y cobros DEBE aplicarse a la fecha del movimiento y tener límites inclusivos.
+- **FR-261**: El filtro de tipo de pagos y cobros DEBE ofrecer pago, cobro o ausencia de filtro.
+- **FR-262**: El listado de reportes financieros DEBE ofrecer un selector de periodo para elegir el reporte consultado y exportado.
+- **FR-263**: Las fechas capturadas en filtros DEBEN ingresarse en `dd/mm/aaaa` y compararse internamente como ISO.
+- **FR-264**: Los filtros DEBEN combinarse entre sí con criterio de coincidencia simultánea dentro de la misma pantalla.
+- **FR-265**: El sistema NO DEBE presentar filtros de cuenta, monto ni entidad en los listados de asientos y pagos.
+- **FR-266**: Los textos de los filtros DEBEN normalizarse eliminando tildes y uniformando mayúsculas antes de comparar.
 - **FR-267**: El filtro de estado en asientos DEBE ofrecer borrador, aprobado y cancelado.
 - **FR-268**: El filtro de estado en pagos y cobros DEBE ofrecer pendiente, pagado, vencido y anulado; los tres primeros son estados visibles calculados desde el único campo persistido y anulado es el estado persistido de la anulación.
 - **FR-269**: La opción inicial del filtro de estado DEBE ser "Todos", que representa ausencia de filtro por estado.
@@ -1277,13 +1278,13 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-370**: Los importes DEBEN mostrarse en formato chileno con "$", puntos de miles y sin decimales, incluidas las etiquetas compactas.
 - **FR-371**: La semilla y el plan de cuentas DEBEN usar "IVA Débito Fiscal" e "IVA Crédito Fiscal" como nombres de las cuentas de IVA.
 - **FR-372**: Los documentos creados sin moneda explícita DEBEN almacenarse con CLP.
-- **FR-373**: El listado de cuentas contables DEBE ofrecer un filtro textual identificado como `cuentas-filtro`, con texto de ayuda "Código, nombre o tipo".
-- **FR-374**: El filtro de cuentas DEBE mostrar solo las cuentas cuyo código, nombre o tipo coincide con el texto capturado.
-- **FR-375**: El listado de periodos contables DEBE ofrecer un filtro textual identificado como `periodos-filtro`, con texto de ayuda "Nombre o estado".
-- **FR-376**: El filtro de periodos DEBE mostrar solo los periodos cuyo nombre o estado coincide con el texto capturado.
-- **FR-377**: El listado de asientos DEBE ofrecer un filtro textual identificado como `asientos-filtro`, con texto de ayuda "Número o concepto".
-- **FR-378**: El listado de pagos y cobros DEBE ofrecer un filtro textual identificado como `pagos-filtro-texto`, con texto de ayuda "Número, método o nota".
-- **FR-379**: El listado de pagos y cobros DEBE ofrecer los filtros `pagos-filtro-tipo`, con opciones para pago o cobro, y `pagos-filtro-entidad`, con opciones de cliente o proveedor; la opción inicial de cada uno DEBE representar ausencia de filtro.
+- **FR-373**: El listado de cuentas contables DEBE ofrecer un filtro textual identificado como `cuentas-filtro`, con texto de ayuda "Código o nombre"; el texto DEBE coincidir solo con `code` o `name`.
+- **FR-374**: El listado de cuentas contables DEBE ofrecer los filtros `cuentas-filtro-tipo` y `cuentas-filtro-estado`, con opciones para `type` y `status`; NO DEBE ofrecer filtros de fecha.
+- **FR-375**: El listado de periodos contables DEBE ofrecer un filtro textual identificado como `periodos-filtro`, con texto de ayuda "Nombre"; el texto DEBE coincidir solo con `name`.
+- **FR-376**: El listado de periodos contables DEBE ofrecer el filtro `periodos-filtro-estado`, con opciones para `abierto` y `cerrado`; NO DEBE ofrecer filtros de fecha.
+- **FR-377**: El listado de asientos DEBE ofrecer un filtro textual identificado como `asientos-filtro`, con texto de ayuda "Número o glosa"; el texto DEBE coincidir con `series`-`folio` o `concept`.
+- **FR-378**: El listado de pagos y cobros DEBE ofrecer un filtro textual identificado como `pagos-filtro-texto`, con texto de ayuda "Número, tercero o nota"; el texto DEBE coincidir con `numero`, con el nombre del tercero vinculado o con `notes`.
+- **FR-379**: El listado de asientos DEBE ofrecer filtros de estado, periodo y rango de fechas (`asientos-filtro-estado`, `asientos-filtro-periodo`, `asientos-filtro-desde` y `asientos-filtro-hasta`); el listado de pagos y cobros DEBE ofrecer filtros de tipo, estado y rango de fechas (`pagos-filtro-tipo`, `pagos-filtro-estado`, `pagos-filtro-desde` y `pagos-filtro-hasta`), sin selector de entidad separado.
 - **FR-380**: Los filtros textuales DEBEN comparar sin distinción de mayúsculas ni tildes y DEBEN combinarse con los demás filtros activos del listado.
 - **FR-381**: Los listados de asientos y pagos DEBEN mostrar un contador con el formato exacto "N registro(s) · $total", donde N es la cantidad de registros resultantes y el total es la suma en CLP de esos registros.
 - **FR-382**: El total del contador DEBE calcularse desde los registros filtrados usando importes enteros en centavos y DEBE mostrar cero cuando no haya registros.
@@ -1306,6 +1307,16 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-399**: Los periodos en `cerrado` NO DEBEN ofrecer "Editar" ni "Cerrar" y solo DEBEN mostrar su estado cerrado en la fila de la tabla.
 - **FR-400**: Al abrir "Resumen financiero" con periodos abiertos, el selector de periodo DEBE inicializarse con el periodo abierto más reciente por fecha de inicio; con `TDE-002` ese periodo es `2026-11`.
 - **FR-401**: Todos los botones de acción en tablas DEBEN usar la clase y los tokens visuales compartidos por la aplicación, y NO DEBEN quedarse con la apariencia predeterminada del navegador.
+- **FR-402**: El Libro Mayor DEBE agruparse por cuenta con saldo inicial, total de débitos, total de créditos y saldo final, calculando este último según la naturaleza deudora o acreedora de cada cuenta; una cuenta con movimientos en el periodo NO DEBE mostrar esos importes como `$0`.
+- **FR-403**: El Libro Mayor DEBE incluir una fila de totales al final del listado con saldo inicial, débitos, créditos y saldo final; los totales de débitos y créditos del periodo DEBEN ser iguales.
+- **FR-404**: `TDE-002` DEBE fijar el asiento `DI-1001` en `$300.000` y la cuenta `1020 Bancos` DEBE conservar saldo deudor en todos los cierres mensuales de `2026-07` a `2026-11`, sin mostrar saldo negativo.
+- **FR-405**: Las tarjetas, tablas y gráficas del "Resumen financiero" DEBEN calcularse solo con los movimientos aprobados del periodo seleccionado; la única serie que abarca varios periodos DEBE ser "Tendencia del resultado".
+- **FR-406**: Con `TDE-002` cargada, "Tendencia del resultado" DEBE mostrar exactamente un punto por cada periodo `2026-07`, `2026-08`, `2026-09`, `2026-10` y `2026-11`.
+- **FR-407**: Los filtros DEBEN corresponder a la pantalla donde aparecen: cuentas por código o nombre, tipo y estado; periodos por nombre y estado; asientos por número o glosa, estado, periodo y rango de fechas; pagos y cobros por número, tercero o nota, tipo, estado y rango de fechas; reportes por selector de periodo.
+- **FR-408**: El formulario de creación de asientos NO DEBE permitir elegir `status`; todo asiento nuevo DEBE nacer en `borrador` y DEBE recibir número y folio automáticos.
+- **FR-409**: Toda fecha visible en listados, formularios, reportes y exportaciones DEBE presentarse como `dd/mm/aaaa`.
+- **FR-410**: Toda fecha con hora visible, incluido el registro de auditoría, DEBE presentarse como `dd/mm/aaaa hh:mm`, mientras la persistencia interna conserva marcas ISO.
+- **FR-411**: El campo RUT DEBE formatearse automáticamente mientras se escribe con puntos y guion (`111111111` → `11.111.111-1`), DEBE aceptar `K` o `k` y DEBE conservar la misma identidad al pegar un RUT con o sin puntos y guion.
 
 ### Requisitos de Extensibilidad 
 
@@ -1495,10 +1506,10 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-111**: El 100% de los pagos y cobros que cumplen los filtros aplicados aparece en el listado filtrado.
 - **SC-112**: El 100% de los registros que no cumplen los filtros queda excluido del listado filtrado.
 - **SC-113**: El 100% de las combinaciones de filtros respeta coincidencia simultánea de todos los criterios aplicados.
-- **SC-114**: El 100% de los rangos de fecha y monto incluye sus valores límite.
+- **SC-114**: El 100% de los rangos de fecha incluye sus valores límite y no existen filtros de monto en los listados.
 - **SC-115**: El 100% de las opciones de estado corresponde a los estados válidos del tipo de registro.
 - **SC-116**: El 100% de las acciones de limpiar filtros restaura el listado completo permitido para el rol.
-- **SC-117**: El 100% de las entradas inválidas de fecha o monto muestra un mensaje claro y no altera el listado.
+- **SC-117**: El 100% de las entradas inválidas de fecha muestra un mensaje claro y no altera el listado.
 - **SC-118**: El 100% de los roles ve filtros solo en los listados a los que tiene acceso.
 - **SC-119**: No se crea ninguna opción de menú ni pantalla de búsqueda global derivada de los filtros.
 - **SC-120**: El 95% de los usuarios localiza un asiento o pago específico usando filtros en menos de 15 segundos.
@@ -1546,10 +1557,10 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-162**: El 100% de las referencias visibles y persistidas a la moneda usa CLP.
 - **SC-163**: El 100% de las cuentas de IVA en datos de ejemplo usa "IVA Débito Fiscal" o "IVA Crédito Fiscal".
 - **SC-164**: Se detectan 0 cambios en cálculos, permisos e igualdad contable tras el cambio de moneda y terminología.
-- **SC-165**: El 100% de las búsquedas en `cuentas-filtro` devuelve solo las cuentas cuyo código, nombre o tipo coincide con el texto.
-- **SC-166**: El 100% de las búsquedas en `periodos-filtro` devuelve solo los periodos cuyo nombre o estado coincide con el texto.
-- **SC-167**: El 100% de las búsquedas en `asientos-filtro` devuelve solo los asientos cuyo número o concepto coincide con el texto, sin distinguir mayúsculas ni tildes.
-- **SC-168**: El 100% de las búsquedas en `pagos-filtro-texto`, `pagos-filtro-tipo` y `pagos-filtro-entidad` devuelve solo los pagos o cobros que cumplen todos los criterios aplicados.
+- **SC-165**: El 100% de las búsquedas en `cuentas-filtro` devuelve solo las cuentas cuyo código o nombre coincide con el texto; los filtros de tipo y estado se aplican de forma independiente y no aparecen filtros de fecha.
+- **SC-166**: El 100% de las búsquedas en `periodos-filtro` devuelve solo los periodos cuyo nombre coincide con el texto; el filtro de estado se aplica de forma independiente y no aparecen filtros de fecha.
+- **SC-167**: El 100% de las búsquedas en `asientos-filtro` devuelve solo los asientos cuyo número o glosa coincide con el texto, sin distinguir mayúsculas ni tildes, y respeta estado, periodo y rango de fechas.
+- **SC-168**: El 100% de las búsquedas en `pagos-filtro-texto`, `pagos-filtro-tipo`, `pagos-filtro-estado` y el rango de fechas devuelve solo los pagos o cobros que cumplen todos los criterios aplicados, sin selector de entidad separado.
 - **SC-169**: El 100% de los contadores de asientos y pagos muestra exactamente el formato "N registro(s) · $total" con la cantidad y el total de los registros filtrados.
 - **SC-170**: El 100% de las exportaciones de "Movimientos por Periodo" genera PDF o Excel con empresa, periodo, fecha, columnas y totales coherentes con la pantalla.
 - **SC-171**: Se detectan 0 opciones de exportación CSV o HTML en este alcance.
@@ -1569,6 +1580,16 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-185**: El 100% de los botones de acción en tablas conserva la clase y los tokens visuales de la aplicación y 0 botones presentan la apariencia predeterminada del navegador.
 - **SC-186**: Se detectan 0 tablas de datos de ejemplo con importes exactos fuera de `TDE-002` en `spec.md`, `data-model.md`, `contracts/` y `tasks.md`; esos documentos solo remiten a la tabla única.
 - **SC-187**: El 100% de los periodos de `TDE-002` tiene al menos un asiento aprobado y todos los importes se presentan en CLP sin decimales, en miles o decenas de miles.
+- **SC-188**: El 100% de las filas del Libro Mayor se agrupa por cuenta con saldo inicial, débitos, créditos y saldo final calculado según naturaleza, 0 cuentas con movimientos muestran `$0` en esas columnas y la fila final de totales conserva la igualdad de débitos y créditos.
+- **SC-189**: Con `TDE-002` cargada, `DI-1001` muestra exactamente `$300.000 / $300.000`, el total de débitos y créditos es `$602.500` en cada columna y la cuenta `1020 Bancos` cierra en `$265.000`, `$253.000`, `$218.000`, `$248.000` y `$208.000` para `2026-07` a `2026-11`, sin saldo negativo.
+- **SC-190**: El 100% de las tarjetas, tablas y gráficas del "Resumen financiero" coincide con los movimientos aprobados del periodo seleccionado y 0 indicadores conservan valores de otro periodo tras cambiar el selector.
+- **SC-191**: Con `TDE-002` cargada, "Tendencia del resultado" muestra exactamente cinco puntos: `2026-07 -$35.000`, `2026-08 $38.000`, `2026-09 -$10.000`, `2026-10 $12.000` y `2026-11 -$40.000`.
+- **SC-192**: El 100% de las pantallas expone solo sus filtros declarados: cuentas por código o nombre, tipo y estado, sin fechas; periodos por nombre y estado, sin fechas; asientos por número o glosa, estado, periodo y rango de fechas; pagos y cobros por número, tercero o nota, tipo, estado y rango de fechas, sin selector de entidad separado; reportes por periodo.
+- **SC-193**: El 100% de los formularios de creación de asientos oculta el selector de estado, crea el registro con `status = borrador` y asigna número y folio automáticos sin intervención del usuario.
+- **SC-194**: El 100% de las fechas sin hora visibles en listados, formularios, reportes y exportaciones usa `dd/mm/aaaa`, y 0 fechas visibles conservan el formato ISO interno.
+- **SC-195**: El 100% de las fechas con hora visibles, incluido cada evento del registro de auditoría, usa `dd/mm/aaaa hh:mm`, mientras 0 marcas ISO se muestran directamente en la interfaz.
+- **SC-196**: Al escribir `111111111` en el campo RUT, el valor visible pasa a `11.111.111-1`; al escribir o pegar `11111111K` o `11.111.111-K`, el valor conserva la identidad del RUT y se aceptan `K` y `k`.
+- **SC-197**: Al pegar un RUT con puntos y guion, sin puntos y guion o con `k` minúscula, el campo conserva un único valor normalizado para validación y autenticación, sin duplicar puntos ni guiones.
 
 ## Suposiciones
 
@@ -1578,6 +1599,7 @@ El módulo de Contabilidad y Finanzas DEBE:
 - Los asientos contables deben cumplir el principio de partida doble, por lo que la suma de débitos debe ser igual a la suma de créditos.
 - Cada asiento contable debe contener al menos dos líneas contables.
 - Los asientos contables siguen el ciclo de vida borrador → aprobado → cancelado; solo los borradores admiten edición y borrado físico.
+- El formulario de creación de asientos no ofrece selector de estado: todo asiento nuevo nace en `borrador` y recibe número y folio automáticos.
 - Las cuentas contables se organizan mediante una estructura jerárquica que permite establecer relaciones entre cuentas principales y subcuentas.
 - Los periodos contables poseen una fecha de inicio, una fecha de término y un estado que indica si están abiertos o cerrados.
 - No se permite que dos periodos contables tengan fechas superpuestas, sin importar su estado.
@@ -1611,6 +1633,12 @@ El módulo de Contabilidad y Finanzas DEBE:
 - Los periodos de `TDE-002` son consecutivos, no se superponen, se cierran en orden cronológico y dos permanecen abiertos para permitir registrar nuevos asientos.
 - `TDE-002` utiliza CLP y respeta todas las reglas contables definidas, incluida la partida doble, el estado válido de los periodos y la corrección contable de cada asiento de ejemplo. La cuenta 5020 de la semilla se denomina "Arriendo" y los conceptos relacionados usan "arriendo".
 - Los importes de `TDE-002` son la única referencia exacta de la semilla; los documentos de la característica deben remitir a esa tabla en lugar de repetir importes concretos.
+- `DI-1001` en `TDE-002` es de `$300.000` en débitos y `$300.000` en créditos; de él se derivan los saldos de `1020 Bancos`, que nunca son negativos en los cinco periodos de la semilla.
+- El Libro Mayor agrupa por cuenta con saldo inicial, débitos, créditos y saldo final según naturaleza, incluye una fila de totales y no presenta `$0` en cuentas que sí tienen movimientos.
+- Las tarjetas, tablas y gráficas del resumen financiero, salvo "Tendencia del resultado", se calculan solo con el periodo seleccionado; esa tendencia muestra un punto por cada uno de los cinco periodos de `TDE-002`.
+- Los filtros son propios de cada pantalla: cuentas por código o nombre, tipo y estado; periodos por nombre y estado; asientos por número o glosa, estado, periodo y fechas; pagos y cobros por número, tercero o nota, tipo, estado y fechas; reportes por periodo.
+- Toda fecha visible usa `dd/mm/aaaa`; toda fecha con hora visible, incluida la auditoría, usa `dd/mm/aaaa hh:mm`; el formato ISO queda reservado para almacenamiento y comparación.
+- El RUT se formatea automáticamente al escribir y al pegar con puntos y guion, acepta `K` y `k` y conserva una sola identidad normalizada para validar y autenticar.
 - Ambas acciones requieren confirmación porque afectan a todo el contenido de demostración de la sesión.
 - Los datos de la semilla son ficticios y no representan operaciones financieras reales.
 - Entidades, Documentos y Búsqueda se eliminan de la navegación visible; las estructuras Entity y Document siguen existiendo para mantener las relaciones financieras.
@@ -1695,10 +1723,12 @@ El módulo de Contabilidad y Finanzas DEBE:
 - Los roles sin acceso a un listado no ven sus filtros.
 - El filtro de fecha de asientos se aplica a la fecha contable.
 - El filtro de fecha de pagos y cobros se aplica a la fecha del movimiento, no a la fecha de vencimiento.
-- El filtro de cuenta en asientos busca coincidencias en las líneas del asiento.
-- El filtro de cuenta en pagos y cobros busca coincidencias a través del asiento relacionado.
-- Los pagos sin asiento relacionado no coinciden cuando se filtra por una cuenta específica.
-- El filtro de monto se expresa como un rango en CLP con límites inclusivos.
+- El filtro textual de cuentas busca solo en código y nombre, y se combina con tipo y estado; las cuentas no ofrecen filtros de fecha.
+- El filtro textual de periodos busca solo en nombre, y se combina con estado; los periodos no ofrecen filtros de fecha.
+- El filtro textual de asientos busca en número o glosa, y se combina con estado, periodo y rango de fechas.
+- El filtro textual de pagos y cobros busca en número, tercero o nota, y se combina con tipo, estado y rango de fechas; no existe un selector de entidad separado.
+- El filtro de reportes financieros es el selector de periodo; las tarjetas, tablas y gráficas del resumen se calculan solo para ese periodo, salvo la tendencia del resultado.
+- Los rangos de fecha se capturan en `dd/mm/aaaa`, se comparan como ISO y tienen límites inclusivos.
 - Los estados disponibles son borrador, aprobado y cancelado para asientos; los estados persistidos de pagos y cobros son pendiente, pagado y anulado, mientras que vencido es un estado visible derivado de la fecha actual del sistema.
 - "Todos" es la selección inicial del filtro de estado y significa ausencia de filtro.
 - Los filtros son locales a cada listado y no constituyen una pantalla global de búsqueda.

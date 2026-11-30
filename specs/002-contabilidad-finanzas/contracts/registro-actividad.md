@@ -10,6 +10,7 @@ Definir la persistencia y consulta de eventos de auditoría de asientos y pagos 
 RegistroActividad = {
   id,
   fechaHora,
+  fechaHoraVisible: "dd/mm/aaaa hh:mm",
   accion: "crear" | "editar" | "anular",
   tipoMovimiento: "asiento" | "pago",
   movimientoId,
@@ -40,6 +41,7 @@ RegistroActividad = {
 
 ## Comportamiento
 
+- `fechaHora` se persiste como marca ISO; `fechaHoraVisible` se deriva en lectura con el formato exacto `dd/mm/aaaa hh:mm` y es el único valor mostrado en tablas y detalles.
 - Un evento de `editar` requiere al menos un campo modificado con valores distintos.
 - No se genera evento en operaciones rechazadas, no-op, doble anulación ni exportaciones.
 - Los eventos son inmutables: no existen acciones de alta manual, edición ni eliminación.

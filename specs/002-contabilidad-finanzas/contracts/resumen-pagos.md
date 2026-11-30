@@ -55,6 +55,7 @@ Cada tarjeta incluye `data-estado` y `data-total-centavos`. Cada fila incluye `d
 
 ## Comportamiento
 
+- Las fechas de movimiento y vencimiento visibles en tarjetas, listados y detalles usan `dd/mm/aaaa`; las comparaciones siguen usando ISO.
 - La selección inicial del filtro es `todos`.
 - Al aplicar un filtro, el listado se actualiza de inmediato y el estado elegido queda destacado.
 - Los tres totales del resumen permanecen visibles al filtrar.

@@ -885,7 +885,7 @@ description: "Task list for feature implementation"
 
 **Propósito**: Registrar en la documentación de la característica los comportamientos ya presentes en el módulo que quedaron fuera de las historias documentadas, sin modificar código.
 
-- [X] T347 [US20] Documentar en `spec.md`, `contracts/filtros-movimientos.md` y `data-model.md` los filtros textuales de cuentas, periodos, asientos y pagos, el filtro de tipo y entidad de pagos, la normalización de texto y el contador `N registro(s) · $total` (FR-373–FR-382, SC-165–SC-169)
+- [X] T347 [US20] Documentar en `spec.md`, `contracts/filtros-movimientos.md` y `data-model.md` los filtros textuales por página, el estado, el tipo y el rango de fechas de asientos y pagos, la normalización de texto y el contador `N registro(s) · $total` (FR-373–FR-382, FR-407, SC-165–SC-169, SC-192)
 - [X] T348 [US19] Documentar en `spec.md`, `contracts/exportacion-reportes.md` y `data-model.md` el reporte exportable "Movimientos por Periodo" en PDF y Excel, con columnas Fecha, Concepto, Cuenta, Débito y Crédito, excluyendo CSV y HTML de este alcance (FR-383–FR-387, SC-170–SC-171)
 - [X] T349 [US8] Documentar en `spec.md`, `contracts/acceso-roles.md` y `data-model.md` los mensajes "Usuario inactivo. Contacta al administrador." y "El usuario no tiene un rol válido asignado.", conservando el error genérico de credenciales (FR-388–FR-390, SC-172–SC-174)
 - [X] T350 Verificar que `spec.md`, `contracts/`, `data-model.md` y `tasks.md` describen de forma coherente el alcance aprobado, sin introducir comportamientos externos a él
@@ -920,6 +920,44 @@ description: "Task list for feature implementation"
 
 ---
 
+## Fase 41: Precisión de reportes, resumen, filtros y formatos
+
+**Propósito**: Dejar trazada en la documentación y pendiente de implementación la precisión solicitada para Libro Mayor, semilla, resumen financiero, filtros por pantalla, alta de asientos, fechas y RUT (FR-402–FR-411, SC-188–SC-197).
+
+**Estado**: La documentación de esta fase queda completada; las pruebas y cambios de código de esta fase permanecen pendientes y no se marcan como realizados. Las tareas `[X]` de fases anteriores conservan su redacción histórica; cuando una etiqueta o regla cambió con esta precisión, la tarea pendiente correspondiente de esta fase prevalece.
+
+**Prueba independiente**: El Libro Mayor agrupa por cuenta y totales; `TDE-002` usa `DI-1001` por `$300.000` con Bancos sin saldo negativo; el resumen usa solo el periodo seleccionado y la tendencia muestra cinco puntos; cada pantalla expone solo sus filtros; los asientos nuevos nacen en `borrador`; las fechas y el RUT se muestran con los formatos declarados.
+
+### Documentación de la precisión
+
+- [X] T370 [US13] Documentar en `spec.md`, `contracts/estados-financieros.md` y `data-model.md` el Libro Mayor agrupado por cuenta con saldo inicial, débitos, créditos, saldo final según naturaleza, ausencia de `$0` con movimientos y fila de totales (FR-402–FR-403, SC-188)
+- [X] T371 [US10] Documentar en `spec.md`, `data-model.md` y `contracts/cierre-periodo.md` que `DI-1001` pasa a `$300.000`, con totales derivados de `$602.500` y saldos finales de Bancos no negativos en los cinco periodos de `TDE-002` (FR-404, SC-189)
+- [X] T372 [US1] Documentar en `spec.md`, `contracts/dashboard-charts.md` y `data-model.md` que tarjetas, tablas y gráficas usan solo el periodo seleccionado, salvo "Tendencia del resultado", con cinco puntos derivados de `TDE-002` (FR-405–FR-406, SC-190–SC-191)
+- [X] T373 [US20] Documentar en `spec.md`, `contracts/filtros-movimientos.md`, `contracts/exportacion-reportes.md` y `data-model.md` los filtros por pantalla y el selector de periodo de reportes, retirando el selector de entidad de pagos como filtro canónico (FR-407, SC-192)
+- [X] T374 [US3] Documentar en `spec.md`, `contracts/acciones-tabla-estado.md` y `data-model.md` que el alta de asientos no ofrece estado, crea `borrador` y genera número y folio automáticos (FR-408, SC-193)
+- [X] T375 [US22] Documentar en `spec.md`, `contracts/interfaz-profesional.md`, `contracts/entity-storage.md`, `contracts/registro-actividad.md`, `contracts/acceso-roles.md`, `contracts/exportacion-reportes.md`, `contracts/resumen-pagos.md`, `contracts/alertas-vencimientos.md` y `data-model.md` los formatos visibles `dd/mm/aaaa`, `dd/mm/aaaa hh:mm` y el formateo de RUT con `K`/`k` y pegado con o sin separadores (FR-409–FR-411, SC-194–SC-197)
+
+### Pruebas pendientes de la precisión
+
+- [ ] T376 [P] [US13] Agregar pruebas unitarias e integración del Libro Mayor agrupado por cuenta, saldos según naturaleza, ausencia de `$0` con movimientos y fila de totales en `tests/unit/contabilidad/estados-financieros.test.js` y `tests/integration/contabilidad/estados-financieros.test.js` per FR-402–FR-403, SC-188
+- [ ] T377 [P] [US10] Agregar pruebas de semilla que exijan `DI-1001 = $300.000`, totales globales y por periodo, y saldos de Bancos no negativos en `tests/unit/contabilidad/semilla-datos-ejemplo.test.js` per FR-404, SC-189
+- [ ] T378 [P] [US1] Agregar pruebas de que tarjetas, tablas y gráficas del resumen cambian con el periodo seleccionado y de que "Tendencia del resultado" mantiene cinco puntos en `tests/integration/contabilidad/dashboard-graficas.test.js` y `tests/unit/contabilidad/series-dashboard.test.js` per FR-405–FR-406, SC-190–SC-191
+- [ ] T379 [P] [US20] Agregar pruebas de los filtros específicos por pantalla y del selector de periodo de reportes en `tests/unit/contabilidad/filtros-movimientos.test.js` y `tests/integration/contabilidad/filtros-listados.test.js` per FR-407, SC-192
+- [ ] T380 [P] [US3] Agregar pruebas de que el formulario de asientos no expone estado, crea `borrador` y asigna número y folio automáticos en `tests/integration/contabilidad/asientos.test.js` per FR-408, SC-193
+- [ ] T381 [P] [US22] Agregar pruebas de formatos de fecha, fecha con hora y RUT al escribir o pegar con `K`/`k` en `tests/unit/contabilidad/fechas.test.js`, `tests/unit/contabilidad/acceso-roles.test.js` y sus pruebas de integración per FR-409–FR-411, SC-194–SC-197
+
+### Implementación pendiente de la precisión
+
+- [ ] T382 [US13] Ajustar `src/contabilidad/reportes.js` y `src/components/contabilidad/reportes.js` para generar el Libro Mayor agrupado por cuenta con totales y saldos por naturaleza
+- [ ] T383 [US10] Ajustar `src/contabilidad/semilla.js` para fijar `DI-1001` en `$30000000` centavos y conservar los saldos derivados de Bancos sin valores negativos
+- [ ] T384 [US1] Ajustar `src/contabilidad/reportes.js`, `src/components/analisis-financiero.js` y `src/components/contabilidad/resumen.js` para calcular tarjetas, tablas y gráficas con el periodo seleccionado y mantener la tendencia con cinco periodos
+- [ ] T385 [US20] Ajustar `src/app.js` y los componentes de listados para aplicar los filtros por pantalla y el selector de periodo de reportes, retirando `#pagos-filtro-entidad`
+- [ ] T386 [US3] Ajustar `src/components/contabilidad/asiento-form.js` y `src/contabilidad/asientos.js` para quitar el selector de estado, forzar `borrador` y generar número y folio automáticos
+- [ ] T387 [US22] Ajustar los formateadores y componentes de fecha, auditoría y RUT para aplicar `dd/mm/aaaa`, `dd/mm/aaaa hh:mm` y el formateo automático del RUT con `K`/`k`
+- [ ] T388 Verificar con `npx vitest run` y `npm run build` que la precisión documentada no altera permisos ni reglas contables, y revisar manualmente en `npm run dev` el Libro Mayor, el resumen, los filtros, el alta de asientos, la auditoría y el RUT
+
+---
+
 ## Dependencias y Orden de Ejecución
 
 - La Fase 1 (Configuración) y la Fase 2 (Fundacional) bloquean todas las historias de usuario.
@@ -927,7 +965,7 @@ description: "Task list for feature implementation"
 - US1 debe completarse antes que US7 porque `calcularGastosPorCuenta()` se reutiliza en las series de la sección "Análisis financiero".
 - US8, US9 y US10 son prerrequisitos para la verificación final de vistas por sesión, permisos y semilla de US1 y US7, pero no bloquean la implementación de US1.
 - US11 y US24–US26 cierran la navegación y el formato antes de las mejoras visuales P2.
-- Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias; la Fase 39 cierra la trazabilidad documental del comportamiento vigente y la Fase 40 implementa y verifica los requisitos precisados de interfaz y semilla.
+- Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias; la Fase 39 cierra la trazabilidad documental del comportamiento vigente, la Fase 40 implementa y verifica los requisitos precisados de interfaz y semilla, y la Fase 41 documenta y deja pendiente la precisión de reportes, resumen, filtros y formatos.
 - Los archivos compartidos `src/contabilidad/reportes.js`, `src/contabilidad/dinero.js`, `src/app.js` y `src/styles.css` son puntos de serialización: no marcar tareas que los modifiquen como `[P]`.
 
 ## Ejemplos Paralelos por Historia de Usuario
@@ -965,6 +1003,7 @@ description: "Task list for feature implementation"
 | US27 | T264 es independiente; continuar con el resto de la fase. |
 | US28 | T266 es independiente; continuar con el resto de la fase. |
 | Alineación | T356–T361 son pruebas independientes; T362–T368 comparten archivos de interfaz y se ejecutan de forma secuencial. |
+| Precisión | T376–T381 son pruebas independientes; T382–T387 comparten archivos de interfaz, reportes y semilla y se ejecutan de forma secuencial. |
 
 ## Estrategia de Implementación
 
