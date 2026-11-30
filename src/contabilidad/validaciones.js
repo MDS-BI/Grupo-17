@@ -1,10 +1,36 @@
-import { aCentavos } from './dinero.js';
-import { esFechaISO, compararFechas, fechaHoyISO } from './fechas.js';
+import { aCentavos, sumarCentavos } from './dinero.js';
+import { compararFechas, esFechaValida, fechaHoyISO } from './fechas.js';
+
+export { validarAcceso } from './validaciones-acceso.js';
+export {
+  formatearRUT,
+  formatearRUTVisible,
+  normalizarRUT,
+  validarFormatoRUT
+} from './usuarios.js';
+export {
+  aCentavos,
+  centavosAUnidades,
+  formatearCLP,
+  formatearCLPCompacto,
+  sumarCentavos,
+  validarImporte
+} from './dinero.js';
+export {
+  compararFechas,
+  convertirFechaVisible,
+  esFechaValida,
+  fechaHoyISO,
+  finMes,
+  formatearFecha,
+  formatearFechaHora,
+  inicioMes
+} from './fechas.js';
 
 const TIPOS_CUENTA = ['activo', 'pasivo', 'patrimonio', 'ingreso', 'gasto'];
-const ESTADOS_CUENTA = ['activa', 'inactiva'];
-const ESTADOS_ASIENTO = ['borrador', 'aprobado', 'cancelado'];
-const ESTADOS_PAGO = ['pendiente', 'pagado', 'anulado'];
+const ESTADOS_CUENTA = ['activo', 'activa', 'inactivo', 'inactiva'];
+const ESTADOS_ASIENTO = ['borrador', 'aprobado', 'cancelado', 'anulado'];
+const ESTADOS_PAGO = ['pendiente', 'vencido', 'pagado', 'anulado'];
 const ESTADOS_PERIODO = ['abierto', 'cerrado'];
 const TIPOS_PAGO = ['pago', 'cobro'];
 
@@ -13,6 +39,7 @@ function texto(valor) {
 }
 
 function centavosSeguros(valor) {
+  if (typeof valor === 'number' && Number.isInteger(valor)) return valor;
   try {
     const centavos = aCentavos(valor);
     return Number.isFinite(centavos) ? centavos : null;
@@ -22,7 +49,9 @@ function centavosSeguros(valor) {
 }
 
 function buscarCuenta(cuentas, id) {
-  return (cuentas || []).find((cuenta) => cuenta?.id === id || cuenta?.code === id) || null;
+  return (cuentas || []).find((cuenta) => (
+    cuenta?.id === id || cuenta?.codigo === id || cuenta?.code === id
+  )) ?? null;
 }
 
 function esHoja(cuenta, cuentas) {
@@ -45,30 +74,34 @@ function tieneCiclo(cuentas, cuenta, idExcluido) {
 }
 
 function lineaCuentaId(linea) {
-  return linea?.cuenta_id ?? linea?.idCuenta ?? linea?.cuenta ?? null;
+  return linea?.cuentaId ?? linea?.cuenta_id ?? linea?.idCuenta ?? linea?.cuenta ?? null;
 }
 
 function lineaDebe(linea) {
-  return centavosSeguros(linea?.debit ?? linea?.debito ?? 0) ?? 0;
+  return centavosSeguros(linea?.debe ?? linea?.debit ?? linea?.debito ?? 0) ?? 0;
 }
 
 function lineaHaber(linea) {
-  return centavosSeguros(linea?.credit ?? linea?.credito ?? 0) ?? 0;
+  return centavosSeguros(linea?.haber ?? linea?.credit ?? linea?.credito ?? 0) ?? 0;
+}
+
+function estadoPeriodo(periodo) {
+  return periodo?.status ?? periodo?.estado ?? null;
 }
 
 function periodoContieneFecha(periodo, fecha) {
-  if (!periodo || periodo.status !== 'abierto') return false;
+  if (!periodo || estadoPeriodo(periodo) !== 'abierto') return false;
   const inicio = periodo.startDate ?? periodo.fechaInicio;
   const fin = periodo.endDate ?? periodo.fechaFin;
   return Boolean(inicio && fin && compararFechas(fecha, inicio) >= 0 && compararFechas(fecha, fin) <= 0);
 }
 
 function periodoParaFecha(fecha, periodos) {
-  return (periodos || []).find((periodo) => periodoContieneFecha(periodo, fecha)) || null;
+  return (periodos || []).find((periodo) => periodoContieneFecha(periodo, fecha)) ?? null;
 }
 
 export function validarFechaEnPeriodoAbierto(fecha, periodos = [], fechaActual = fechaHoyISO()) {
-  if (!esFechaISO(fecha)) return false;
+  if (!esFechaValida(fecha)) return false;
   if (compararFechas(fecha, fechaActual) > 0) return false;
   return Boolean(periodoParaFecha(fecha, periodos));
 }
@@ -100,7 +133,7 @@ export function validarCuenta(datos = {}, cuentas = []) {
     else if (tieneCiclo(cuentas, { ...datos, id }, id)) errores.padre = 'La jerarquía de cuentas no puede formar ciclos.';
   }
 
-  const estado = texto(datos.status ?? datos.estado) || 'activa';
+  const estado = texto(datos.status ?? datos.estado) || 'activo';
   if (!ESTADOS_CUENTA.includes(estado)) errores.estado = 'El estado de la cuenta no es válido.';
 
   return { valido: Object.keys(errores).length === 0, errores };
@@ -110,7 +143,7 @@ export function validarAsiento(datos = {}, lineas = [], cuentas = [], periodos =
   const errores = {};
   const fecha = datos.date ?? datos.fecha ?? null;
   const periodoId = datos.period_id ?? datos.periodoId ?? null;
-  const concepto = texto(datos.concept ?? datos.concepto ?? datos.glosa);
+  const concepto = texto(datos.concept ?? datos.concepto ?? datos.glosa ?? datos.descripcion);
   const serie = texto(datos.series ?? datos.serie);
   const folio = datos.folio;
 
@@ -120,7 +153,7 @@ export function validarAsiento(datos = {}, lineas = [], cuentas = [], periodos =
   }
   if (serie && !/^[A-Za-z]{1,6}$/.test(serie)) errores.serie = 'La serie del asiento no es válida.';
 
-  if (!esFechaISO(fecha)) {
+  if (!esFechaValida(fecha)) {
     errores.fecha = 'La fecha del asiento no es válida.';
   } else {
     if (compararFechas(fecha, fechaActual) > 0) errores.fecha = 'No se pueden registrar asientos con fecha futura.';
@@ -142,24 +175,26 @@ export function validarAsiento(datos = {}, lineas = [], cuentas = [], periodos =
     errores.lineas = 'El asiento debe tener al menos dos líneas.';
   }
 
-  let totalDebe = 0;
-  let totalHaber = 0;
+  const importesDebe = [];
+  const importesHaber = [];
   const cuentasInvalidas = [];
   const lineasInvalidas = [];
 
   listaLineas.forEach((linea) => {
     const debe = lineaDebe(linea);
     const haber = lineaHaber(linea);
+    importesDebe.push(debe);
+    importesHaber.push(haber);
     if ((debe > 0) === (haber > 0)) lineasInvalidas.push(linea);
     if (debe < 0 || haber < 0) lineasInvalidas.push(linea);
-    totalDebe += debe;
-    totalHaber += haber;
     const cuenta = buscarCuenta(cuentas, lineaCuentaId(linea));
-    if (!esHoja(cuenta, cuentas) || cuenta?.status === 'inactiva' || cuenta?.estado === 'inactiva') {
-      cuentasInvalidas.push(linea);
-    }
+    const inactiva = cuenta?.status === 'inactiva' || cuenta?.estado === 'inactiva'
+      || cuenta?.status === 'inactivo' || cuenta?.estado === 'inactivo';
+    if (!esHoja(cuenta, cuentas) || inactiva) cuentasInvalidas.push(linea);
   });
 
+  const totalDebe = sumarCentavos(importesDebe);
+  const totalHaber = sumarCentavos(importesHaber);
   if (lineasInvalidas.length) {
     errores.lineas = 'Cada línea debe registrar débito o crédito, nunca ambos ni ninguno.';
   }
@@ -187,10 +222,10 @@ export function validarPago(datos = {}, entidades = [], periodos = [], fechaActu
   if (folio !== undefined && folio !== null && (!Number.isInteger(Number(folio)) || Number(folio) <= 0)) {
     errores.folio = 'El folio debe ser un entero positivo.';
   }
-  if (!esFechaISO(fecha)) errores.fecha = 'La fecha del pago o cobro no es válida.';
-  if (!esFechaISO(vencimiento)) {
+  if (!esFechaValida(fecha)) errores.fecha = 'La fecha del pago o cobro no es válida.';
+  if (!esFechaValida(vencimiento)) {
     errores.vencimiento = 'La fecha de vencimiento no es válida.';
-  } else if (esFechaISO(fecha) && compararFechas(vencimiento, fecha) < 0) {
+  } else if (esFechaValida(fecha) && compararFechas(vencimiento, fecha) < 0) {
     errores.vencimiento = 'La fecha de vencimiento no puede ser anterior a la fecha del pago o cobro.';
   }
   if (monto === null || monto <= 0 || !Number.isInteger(monto)) {
@@ -207,11 +242,11 @@ export function validarPago(datos = {}, entidades = [], periodos = [], fechaActu
   if (periodoId && (periodos || []).length) {
     const periodo = periodos.find((item) => item?.id === periodoId);
     if (!periodo) errores.periodo = 'El periodo seleccionado no existe.';
-    else if (esFechaISO(fecha) && !periodoContieneFecha(periodo, fecha)) {
+    else if (esFechaValida(fecha) && !periodoContieneFecha(periodo, fecha)) {
       errores.periodo = 'La fecha debe pertenecer a un periodo abierto.';
     }
   }
-  if (!esFechaISO(fechaActual)) errores.fechaActual = 'La fecha de referencia no es válida.';
+  if (!esFechaValida(fechaActual)) errores.fechaActual = 'La fecha de referencia no es válida.';
 
   return { valido: Object.keys(errores).length === 0, errores };
 }
@@ -225,9 +260,9 @@ export function validarPeriodo(datos = {}, periodos = []) {
   const id = datos.id ?? null;
 
   if (!nombre) errores.nombre = 'El nombre del periodo es obligatorio.';
-  if (!esFechaISO(inicio)) errores.fechaInicio = 'La fecha de inicio no es válida.';
-  if (!esFechaISO(fin)) errores.fechaFin = 'La fecha de fin no es válida.';
-  if (esFechaISO(inicio) && esFechaISO(fin) && compararFechas(fin, inicio) < 0) {
+  if (!esFechaValida(inicio)) errores.fechaInicio = 'La fecha de inicio no es válida.';
+  if (!esFechaValida(fin)) errores.fechaFin = 'La fecha de fin no es válida.';
+  if (esFechaValida(inicio) && esFechaValida(fin) && compararFechas(fin, inicio) < 0) {
     errores.fechaFin = 'La fecha de fin no puede ser anterior a la fecha de inicio.';
   }
   if (!ESTADOS_PERIODO.includes(estado)) errores.estado = 'El estado del periodo no es válido.';
@@ -238,22 +273,22 @@ export function validarPeriodo(datos = {}, periodos = []) {
   });
   if (nombre && duplicado) errores.nombre = 'Ya existe un periodo con ese nombre.';
 
-  if (esFechaISO(inicio) && esFechaISO(fin)) {
+  if (esFechaValida(inicio) && esFechaValida(fin)) {
     const solapado = (periodos || []).some((periodo) => {
       if (periodo?.id === id) return false;
       const otroInicio = periodo?.startDate ?? periodo?.fechaInicio;
       const otroFin = periodo?.endDate ?? periodo?.fechaFin;
-      if (!esFechaISO(otroInicio) || !esFechaISO(otroFin)) return false;
+      if (!esFechaValida(otroInicio) || !esFechaValida(otroFin)) return false;
       return compararFechas(inicio, otroFin) <= 0 && compararFechas(fin, otroInicio) >= 0;
     });
     if (solapado) errores.rango = 'El rango del periodo se solapa con otro periodo existente.';
   }
 
-  if (estado === 'cerrado' && esFechaISO(inicio)) {
+  if (estado === 'cerrado' && esFechaValida(inicio)) {
     const anteriorAbierto = (periodos || []).some((periodo) => {
-      if (periodo?.id === id || periodo?.status !== 'abierto') return false;
+      if (periodo?.id === id || estadoPeriodo(periodo) !== 'abierto') return false;
       const otroFin = periodo?.endDate ?? periodo?.fechaFin;
-      return esFechaISO(otroFin) && compararFechas(otroFin, inicio) < 0;
+      return esFechaValida(otroFin) && compararFechas(otroFin, inicio) < 0;
     });
     if (anteriorAbierto) errores.estado = 'No se puede cerrar un periodo mientras haya periodos anteriores abiertos.';
   }

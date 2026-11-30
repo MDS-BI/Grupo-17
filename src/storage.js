@@ -17,7 +17,7 @@ function almacenActivo() {
   }
   return {
     getItem: (clave) => (almacenMemoria.has(clave) ? almacenMemoria.get(clave) : null),
-    setItem: (clave, valor) => almacenMemoria.set(clave, valor),
+    setItem: (clave, valor) => almacenMemoria.set(clave, String(valor)),
     removeItem: (clave) => almacenMemoria.delete(clave),
     key: (indice) => Array.from(almacenMemoria.keys())[indice] ?? null,
     get length() {
@@ -30,13 +30,13 @@ export function obtenerAlmacenSesion() {
   return almacenActivo();
 }
 
-export function leer(clave, valorPorDefecto = null) {
+export function leer(clave, defecto = null) {
   const valor = almacenActivo().getItem(clave);
-  if (valor === null || valor === undefined) return valorPorDefecto;
+  if (valor === null || valor === undefined) return defecto;
   try {
     return JSON.parse(valor);
   } catch {
-    return valorPorDefecto;
+    return defecto;
   }
 }
 
@@ -49,7 +49,7 @@ export function eliminar(clave) {
   almacenActivo().removeItem(clave);
 }
 
-export function listarClaves() {
+function listarClaves() {
   const almacen = almacenActivo();
   const claves = [];
   for (let indice = 0; indice < almacen.length; indice += 1) {
@@ -59,13 +59,20 @@ export function listarClaves() {
   return claves;
 }
 
+function nombresAlmacen(almacen) {
+  if (typeof almacen.length === 'number' && typeof almacen.key === 'function') {
+    return Array.from({ length: almacen.length }, (_, indice) => almacen.key(indice)).filter(Boolean);
+  }
+  return Object.keys(almacen);
+}
+
 export function migrarAlmacenLegado() {
   if (migracionEjecutada) return;
   migracionEjecutada = true;
-  const legacy = globalThis.localStorage;
+  const legacy = typeof globalThis.localStorage !== 'undefined' ? globalThis.localStorage : null;
   if (!legacy || leer(CLAVES_BASE.migracion, false)) return;
   const prefijos = [PREFIJO_BASE, 'erp_contabilidad_', PREFIJO_CONTABILIDAD];
-  for (const clave of Object.keys(legacy)) {
+  for (const clave of nombresAlmacen(legacy)) {
     if (!prefijos.some((prefijo) => clave.startsWith(prefijo))) continue;
     const destino = clave.startsWith('erp_contabilidad_')
       ? `${PREFIJO_CONTABILIDAD}${clave.slice('erp_contabilidad_'.length)}`
@@ -76,10 +83,6 @@ export function migrarAlmacenLegado() {
     }
   }
   escribir(CLAVES_BASE.migracion, true);
-}
-
-export function reiniciarMigracionParaPruebas() {
-  migracionEjecutada = false;
 }
 
 export function clearAll() {

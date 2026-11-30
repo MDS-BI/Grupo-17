@@ -1,53 +1,30 @@
-import { DESCRIPCION_LOGO, MODULO_NOMBRE, NOMBRE_EMPRESA } from '../module-config.js';
-import { formatearRUT } from '../contabilidad/usuarios.js';
-import { atributos, escapeHtml, renderBoton } from './utiles.js';
+import { NOMBRE_EMPRESA } from '../contabilidad/interfaz-config.js';
+import { ACCESO_SECCIONES } from '../contabilidad/permisos.js';
+import { obtenerRol } from '../contabilidad/roles.js';
+import { escapeHtml, renderIcono, renderizarBoton } from './utiles.js';
 
-function logotipo() {
-  return `<svg class="logo-empresa" data-logo-empresa="true" viewBox="0 0 48 48" role="img" aria-label="${escapeHtml(DESCRIPCION_LOGO)}" focusable="false"><rect x="3" y="3" width="42" height="42" rx="10" fill="#17324d"></rect><path d="M14 34V14h5l10 12V14h5v20h-5L19 22v12z" fill="#ffffff"></path><path d="M31 14h4v20h-4z" fill="#8fc4e8"></path></svg>`;
-}
-
-export function renderEncabezado(sesion, opciones = {}) {
-  const parametros = opciones || {};
-  const perfil = sesion || {};
-  const nombreUsuario = perfil.usuarioNombre || 'Usuario sin identificar';
-  const rolUsuario = perfil.rolNombre || 'Sin rol asignado';
-  const rutUsuario = perfil.usuarioRut ? formatearRUT(perfil.usuarioRut) : '';
-  const tituloSeccion = parametros.titulo || MODULO_NOMBRE;
-  const esMovil = parametros.esMovil === true;
-  const menuAbierto = parametros.menuAbierto !== false;
-  const iconoSeccion = parametros.icono
-    ? `<span class="icono-seccion" data-icono-seccion="true" aria-hidden="true">${parametros.icono}</span>`
-    : '';
-  const botonMenu = esMovil
-    ? `<button id="menu-toggle" type="button" class="btn btn-accion btn-secundario boton-menu" data-accion="menu" aria-controls="menu-principal" aria-expanded="${menuAbierto}">Menú</button>`
-    : '';
-
-  return `<header id="encabezado-app" class="encabezado-app" data-encabezado-modulo="true">
-  <div class="encabezado-identidad">
-    ${logotipo()}
-    <div class="identidad-texto">
-      <span class="nombre-empresa" data-nombre-empresa="true">${escapeHtml(NOMBRE_EMPRESA)}</span>
-      <span class="nombre-modulo">${escapeHtml(tituloSeccion)}</span>
+export function renderizarEncabezado(seccion, icono, sesion) {
+  const destino = String(seccion ?? 'panel');
+  const etiqueta = ACCESO_SECCIONES.find((opcion) => opcion.seccion === destino)?.etiqueta ?? destino;
+  const nombreIcono = icono ?? ACCESO_SECCIONES.find((opcion) => opcion.seccion === destino)?.icono ?? 'informacion';
+  const rolId = sesion?.rolId ?? sesion?.rol_id ?? sesion?.rol ?? '';
+  const nombreRol = sesion?.rolNombre ?? obtenerRol(rolId)?.nombre ?? '';
+  const nombreUsuario = sesion?.nombre ?? sesion?.usuarioNombre ?? '';
+  const rutVisible = sesion?.rutVisible ?? sesion?.rut ?? '';
+  return `<header class="encabezado-seccion" data-seccion="${escapeHtml(destino)}" aria-label="Encabezado de ${escapeHtml(etiqueta)}">
+    <div class="identidad-seccion">
+      <span class="icono-seccion" data-icono-seccion>${renderIcono(nombreIcono)}</span>
+      <div class="texto-identidad">
+        <span class="empresa">${escapeHtml(NOMBRE_EMPRESA)}</span>
+        <span class="seccion-activa">${escapeHtml(etiqueta)}</span>
+      </div>
     </div>
-  </div>
-  <div class="encabezado-titulo">
-    ${iconoSeccion}
-    <span class="titulo-seccion">${escapeHtml(tituloSeccion)}</span>
-  </div>
-  <div class="encabezado-sesion" data-sesion-usuario="true">
-    ${botonMenu}
-    <div class="datos-usuario">
-      <span id="usuario-nombre" class="usuario-nombre">${escapeHtml(nombreUsuario)}</span>
-      <span id="usuario-rol" class="usuario-rol">${escapeHtml(rolUsuario)}</span>
-      ${rutUsuario ? `<span id="usuario-rut" class="usuario-rut">${escapeHtml(rutUsuario)}</span>` : ''}
+    <div class="datos-usuario" aria-label="Usuario autenticado">
+      ${renderIcono('usuario')}
+      <span class="nombre-usuario">${escapeHtml(nombreUsuario)}</span>
+      <span class="rol-usuario">${escapeHtml(nombreRol)}</span>
+      ${rutVisible ? `<span class="rut-usuario">${escapeHtml(rutVisible)}</span>` : ''}
     </div>
-    ${renderBoton({
-      id: 'btn-cerrar-sesion',
-      texto: 'Cerrar sesión',
-      accion: 'cerrar-sesion',
-      variante: 'secundario',
-      datos: { cerrarSesion: true }
-    })}
-  </div>
-</header>`;
+    ${renderizarBoton({ etiqueta: 'Cerrar sesión', accion: 'cerrar-sesion', modificador: 'neutro', extra: 'id="cerrar-sesion"' })}
+  </header>`;
 }

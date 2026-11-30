@@ -1,207 +1,333 @@
-import { CLAVES, cargarColeccion, guardarColeccion } from './almacenamiento.js';
+import { CLAVES, escribirColeccion, leerColeccion } from './almacenamiento.js';
 import { aCentavos, sumarCentavos } from './dinero.js';
-import { fechaHoyISO } from './fechas.js';
-import { statusLifecycle } from '../module-config.js';
-import { validarAsiento } from './validaciones.js';
-
-export { validarAsiento };
-
-function marcaTiempo() {
-  return `${fechaHoyISO()}T00:00:00.000Z`;
-}
+import { MENSAJE_PERIODO_CERRADO, periodoPorFecha, validarEscrituraPeriodo } from './validaciones-periodos.js';
+import { validarAsiento } from './validaciones-asientos.js';
+import { calcularCamposModificados, registrarEvento } from './auditoria.js';
 
 function texto(valor) {
   return String(valor ?? '').trim();
 }
 
-function copiar(registro) {
-  return { ...registro };
-}
-
-function lanzarErrores(errores) {
-  const mensajes = Object.values(errores);
-  if (mensajes.length) throw new Error(mensajes.join(' '));
-}
-
-function serieDe(datos) {
-  return texto(datos?.series ?? datos?.serie) || 'DI';
-}
-
-function identificarLinea(identificadores, folio, indice) {
-  const base = `lin-${folio}-${indice + 1}`;
-  let candidato = base;
-  let sufijo = 1;
-  while (identificadores.has(candidato)) {
-    candidato = `${base}-${sufijo}`;
-    sufijo += 1;
+function centavos(valor) {
+  if (typeof valor === 'number' && Number.isInteger(valor)) return valor;
+  try {
+    return aCentavos(valor);
+  } catch {
+    return 0;
   }
-  identificadores.add(candidato);
-  return candidato;
 }
 
-function centavosLinea(valor, convertir) {
-  if (!convertir && Number.isInteger(valor)) return valor;
-  return aCentavos(valor ?? 0);
+function identificador(registro) {
+  return registro?.id ?? null;
 }
 
-function normalizarLineas(lista, asientoId, folio, concepto, identificadores, convertir = true) {
-  return (lista || []).map((linea, indice) => {
-    const debe = centavosLinea(linea?.debit ?? linea?.debito ?? 0, convertir);
-    const haber = centavosLinea(linea?.credit ?? linea?.credito ?? 0, convertir);
-    if (debe < 0 || haber < 0) throw new Error('Los importes de las líneas no pueden ser negativos.');
-    return {
-      ...linea,
-      id: linea?.id && !identificadores.has(linea.id)
-        ? (identificadores.add(linea.id), linea.id)
-        : identificarLinea(identificadores, folio, indice),
-      asiento_id: asientoId,
-      cuenta_id: linea?.cuenta_id ?? linea?.idCuenta ?? linea?.cuenta ?? null,
-      concept: texto(linea?.concept ?? linea?.concepto) || concepto,
-      debit: debe,
-      credit: haber,
-      entity_id: linea?.entity_id ?? linea?.entidadId ?? null,
-      createdAt: linea?.createdAt || marcaTiempo(),
-      updatedAt: marcaTiempo()
-    };
-  });
+function estadoAsiento(asiento) {
+  return texto(asiento?.estado ?? asiento?.status) || 'borrador';
 }
 
-export function obtenerAsientos() {
-  return cargarColeccion(CLAVES.asientos, []).map(copiar);
+function fechaAsiento(asiento) {
+  return asiento?.fecha ?? asiento?.date ?? null;
+}
+
+function serieAsiento(asiento) {
+  return texto(asiento?.serie ?? asiento?.series) || 'DI';
+}
+
+function folioAsiento(asiento) {
+  const folio = Number(asiento?.folio ?? 0);
+  if (Number.isInteger(folio) && folio > 0) return folio;
+  const coincidencia = texto(asiento?.numero ?? asiento?.numeroAsiento).match(/-(\d+)$/);
+  return coincidencia ? Number(coincidencia[1]) : 0;
+}
+
+function errorValidacion(resultado) {
+  const error = new Error(Object.values(resultado.errores)[0] || 'El asiento no es válido.');
+  error.errores = resultado.errores;
+  return error;
+}
+
+function despacharEvento(nombre, detalle) {
+  const ventana = globalThis.window;
+  if (!ventana || typeof ventana.dispatchEvent !== 'function') return;
+  const evento = typeof ventana.CustomEvent === 'function'
+    ? new ventana.CustomEvent(nombre, { detail: detalle })
+    : new ventana.Event(nombre);
+  ventana.dispatchEvent(evento);
+}
+
+function siguienteIdentificador(asientos, prefijo) {
+  let numero = 1;
+  while (asientos.some((asiento) => identificador(asiento) === `${prefijo}-${numero}`)) numero += 1;
+  return `${prefijo}-${numero}`;
+}
+
+function normalizarLinea(linea, indice, numeroAsiento) {
+  return {
+    ...linea,
+    id: linea?.id ?? `lin-${indice + 1}`,
+    asientoId: linea?.asientoId ?? linea?.asiento_id ?? null,
+    numeroAsiento: numeroAsiento,
+    cuentaId: linea?.cuentaId ?? linea?.cuenta_id ?? linea?.idCuenta ?? linea?.cuenta ?? null,
+    debe: centavos(linea?.debe ?? linea?.debit ?? linea?.debito ?? 0),
+    haber: centavos(linea?.haber ?? linea?.credit ?? linea?.credito ?? 0),
+    descripcion: texto(linea?.descripcion ?? linea?.concepto ?? linea?.glosa),
+    orden: Number(linea?.orden ?? indice + 1)
+  };
+}
+
+export function totalesAsiento(lineas = []) {
+  const totalDebit = sumarCentavos((lineas || []).map((linea) => centavos(
+    linea?.debe ?? linea?.debit ?? linea?.debito ?? 0
+  )));
+  const totalCredit = sumarCentavos((lineas || []).map((linea) => centavos(
+    linea?.haber ?? linea?.credit ?? linea?.credito ?? 0
+  )));
+  return { totalDebit, totalCredit, totalDebe: totalDebit, totalHaber: totalCredit };
+}
+
+export function siguienteFolio(series = 'DI') {
+  const serie = texto(series).toUpperCase() || 'DI';
+  const asientos = leerColeccion(CLAVES.asientos, []);
+  const folios = asientos
+    .filter((asiento) => serieAsiento(asiento).toUpperCase() === serie)
+    .map((asiento) => folioAsiento(asiento));
+  return folios.reduce((maximo, folio) => Math.max(maximo, folio), 0) + 1;
+}
+
+export function listarAsientos() {
+  return leerColeccion(CLAVES.asientos, []).map((asiento) => ({
+    ...asiento,
+    numero: asiento.numero ?? asiento.numeroAsiento ?? '',
+    numeroAsiento: asiento.numeroAsiento ?? asiento.numero ?? '',
+    estado: estadoAsiento(asiento),
+    fecha: fechaAsiento(asiento),
+    periodoId: asiento.periodoId ?? asiento.period_id ?? asiento.periodo ?? null
+  }));
+}
+
+export function listarLineas() {
+  return leerColeccion(CLAVES.lineas, []);
 }
 
 export function obtenerAsiento(id) {
-  return obtenerAsientos().find((asiento) => asiento.id === id) || null;
+  return listarAsientos().find((asiento) => identificador(asiento) === id) ?? null;
 }
 
-export function obtenerLineas(asientoId = null) {
-  const lineas = cargarColeccion(CLAVES.lineas, []).map(copiar);
-  if (asientoId === null || asientoId === undefined) return lineas;
-  return lineas.filter((linea) => linea.asiento_id === asientoId);
-}
+export function crearAsiento(datos = {}, lineas = [], sesion = null) {
+  const asientos = leerColeccion(CLAVES.asientos, []);
+  const lineasExistentes = leerColeccion(CLAVES.lineas, []);
+  const cuentas = leerColeccion(CLAVES.cuentas, []);
+  const periodos = leerColeccion(CLAVES.periodos, []);
+  const serie = texto(datos.serie ?? datos.series ?? 'DI').toUpperCase() || 'DI';
+  const folio = datos.folio === undefined || datos.folio === null
+    ? siguienteFolio(serie)
+    : Number(datos.folio);
+  const numero = `${serie}-${folio}`;
+  const fecha = datos.fecha ?? datos.date ?? null;
+  const periodoId = datos.periodoId ?? datos.period_id
+    ?? (periodoPorFecha(fecha, periodos)?.id ?? null);
+  const lineasNormalizadas = (Array.isArray(lineas) && lineas.length > 0 ? lineas : datos.lineas ?? [])
+    .map((linea, indice) => normalizarLinea(linea, indice, numero));
+  const datosValidados = { ...datos, serie, folio, numero, estado: 'borrador', periodoId };
+  const resultado = validarAsiento(datosValidados, lineasNormalizadas, cuentas, periodos);
+  if (!resultado.valido) throw errorValidacion(resultado);
+  if (!validarEscrituraPeriodo(fecha, fecha, periodos).valido) {
+    throw new Error(MENSAJE_PERIODO_CERRADO);
+  }
 
-export function numerarAsiento(serie = 'DI') {
-  const objetivo = texto(serie).toUpperCase() || 'DI';
-  return obtenerAsientos()
-    .filter((asiento) => texto(asiento.series ?? asiento.serie).toUpperCase() === objetivo)
-    .reduce((maximo, asiento) => Math.max(maximo, Number(asiento.folio) || 0), 0) + 1;
-}
-
-export function crearAsiento(datos = {}, lineas = []) {
-  const asientos = obtenerAsientos();
-  const lineasExistentes = cargarColeccion(CLAVES.lineas, []);
-  const cuentas = cargarColeccion(CLAVES.cuentas, []);
-  const periodos = cargarColeccion(CLAVES.periodos, []);
-  const serie = serieDe(datos);
-  const folio = datos.folio ?? numerarAsiento(serie);
-  const id = datos.id || `asi-${folio}`;
-  const concepto = texto(datos.concept ?? datos.concepto ?? datos.glosa);
+  const ahora = new Date().toISOString();
   const asiento = {
-    ...datos,
-    id,
-    series: serie,
+    ...datosValidados,
+    id: datos.id ?? siguienteIdentificador(asientos, 'as'),
+    numero,
+    numeroAsiento: numero,
     folio,
-    numero: texto(datos.numero) || `${serie}-${folio}`,
-    date: datos.date ?? datos.fecha ?? null,
-    period_id: datos.period_id ?? datos.periodoId ?? null,
-    concept: concepto,
-    currency: texto(datos.currency ?? datos.moneda) || 'CLP',
-    status: texto(datos.status ?? datos.estado) || 'borrador',
-    notes: texto(datos.notes ?? datos.notas),
-    createdAt: datos.createdAt || marcaTiempo(),
-    updatedAt: marcaTiempo()
+    serie,
+    fecha,
+    descripcion: texto(datos.descripcion ?? datos.concepto ?? datos.glosa),
+    periodoId,
+    estado: 'borrador',
+    totalDebe: resultado.totalDebit,
+    totalHaber: resultado.totalCredit,
+    totalDebit: resultado.totalDebit,
+    totalCredit: resultado.totalCredit,
+    creadoEn: ahora,
+    actualizadoEn: ahora
   };
-  const identificadores = new Set(lineasExistentes.map((linea) => linea?.id).filter(Boolean));
-  const lineasNormalizadas = normalizarLineas(lineas, id, folio, concepto, identificadores);
-  const validacion = validarAsiento(asiento, lineasNormalizadas, cuentas, periodos);
-  lanzarErrores(validacion.errores);
-  asiento.totalDebit = sumarCentavos(lineasNormalizadas.map((linea) => linea.debit));
-  asiento.totalCredit = sumarCentavos(lineasNormalizadas.map((linea) => linea.credit));
-  guardarColeccion(CLAVES.asientos, [...asientos, asiento]);
-  guardarColeccion(CLAVES.lineas, [...lineasExistentes, ...lineasNormalizadas]);
-  return copiar(asiento);
+  delete asiento.date;
+  delete asiento.status;
+  delete asiento.lineas;
+  delete asiento.detalle;
+
+  const lineasGuardadas = lineasNormalizadas.map((linea, indice) => ({
+    ...linea,
+    id: `lin-${folio}-${indice + 1}-${lineasExistentes.length + 1}`,
+    asientoId: asiento.id
+  }));
+
+  escribirColeccion(CLAVES.asientos, [...asientos, asiento]);
+  escribirColeccion(CLAVES.lineas, [...lineasExistentes, ...lineasGuardadas]);
+  registrarEvento({
+    accion: 'crear',
+    tipoMovimiento: 'asiento',
+    movimiento: asiento,
+    sesion,
+    camposModificados: []
+  });
+  return asiento;
 }
 
-export function actualizarAsiento(id, datos = {}, lineas = []) {
-  const asientos = obtenerAsientos();
-  const indice = asientos.findIndex((asiento) => asiento.id === id);
-  if (indice < 0) throw new Error('No se encontró el asiento contable.');
-  const actual = asientos[indice];
-  if ((lineas || []).length && actual.status !== 'borrador') {
-    throw new Error('Solo los asientos en borrador admiten cambios en sus líneas.');
+export function actualizarAsiento(id, cambios = {}, sesion = null) {
+  const asientos = leerColeccion(CLAVES.asientos, []);
+  const indice = asientos.findIndex((asiento) => identificador(asiento) === id);
+  if (indice < 0) throw new Error('No se encontró el asiento.');
+  if (estadoAsiento(asientos[indice]) !== 'borrador') {
+    throw new Error('Solo los asientos en borrador se pueden modificar.');
   }
-  const lineasExistentes = cargarColeccion(CLAVES.lineas, []);
-  const cuentas = cargarColeccion(CLAVES.cuentas, []);
-  const periodos = cargarColeccion(CLAVES.periodos, []);
-  const fusion = { ...actual, ...datos };
-  const serie = serieDe(fusion);
-  const folio = fusion.folio ?? actual.folio;
-  const concepto = texto(fusion.concept ?? fusion.concepto ?? fusion.glosa);
-  const actualizado = {
-    ...fusion,
-    id,
-    series: serie,
-    folio,
-    numero: texto(fusion.numero) || `${serie}-${folio}`,
-    date: fusion.date ?? fusion.fecha ?? null,
-    period_id: fusion.period_id ?? fusion.periodoId ?? null,
-    concept: concepto,
-    currency: texto(fusion.currency ?? fusion.moneda) || 'CLP',
-    status: texto(fusion.status ?? fusion.estado) || 'borrador',
-    notes: texto(fusion.notes ?? fusion.notas),
-    createdAt: actual.createdAt || marcaTiempo(),
-    updatedAt: marcaTiempo()
-  };
-  const lineasProporcionadas = (lineas || []).length > 0;
-  const origen = lineasProporcionadas ? lineas : lineasExistentes.filter((linea) => linea?.asiento_id === id);
-  const conservadas = lineasExistentes.filter((linea) => linea?.asiento_id !== id);
-  const identificadores = new Set(conservadas.map((linea) => linea?.id).filter(Boolean));
-  const lineasNormalizadas = normalizarLineas(origen, id, folio, concepto, identificadores, lineasProporcionadas);
-  const validacion = validarAsiento(actualizado, lineasNormalizadas, cuentas, periodos);
-  lanzarErrores(validacion.errores);
-  actualizado.totalDebit = sumarCentavos(lineasNormalizadas.map((linea) => linea.debit));
-  actualizado.totalCredit = sumarCentavos(lineasNormalizadas.map((linea) => linea.credit));
-  const copiaAsientos = [...asientos];
-  copiaAsientos[indice] = actualizado;
-  guardarColeccion(CLAVES.asientos, copiaAsientos);
-  guardarColeccion(CLAVES.lineas, [...conservadas, ...lineasNormalizadas]);
-  return copiar(actualizado);
-}
+  const periodos = leerColeccion(CLAVES.periodos, []);
+  const cuentas = leerColeccion(CLAVES.cuentas, []);
+  const lineasExistentes = leerColeccion(CLAVES.lineas, []);
+  const fechaOriginal = fechaAsiento(asientos[indice]);
+  const fechaNueva = cambios.fecha ?? cambios.date ?? fechaOriginal;
+  const escritura = validarEscrituraPeriodo(fechaOriginal, fechaNueva, periodos);
+  if (!escritura.valido) throw new Error(escritura.mensaje);
 
-export function eliminarAsiento(id) {
-  const asientos = obtenerAsientos();
-  const asiento = asientos.find((registro) => registro.id === id);
-  if (!asiento) throw new Error('No se encontró el asiento contable.');
-  if (asiento.status !== 'borrador') {
-    throw new Error('Solo se pueden eliminar asientos en borrador; los demás se anulan.');
-  }
-  const lineas = cargarColeccion(CLAVES.lineas, []);
-  const pagos = cargarColeccion(CLAVES.pagos, []);
-  guardarColeccion(CLAVES.asientos, asientos.filter((registro) => registro.id !== id));
-  guardarColeccion(CLAVES.lineas, lineas.filter((linea) => linea?.asiento_id !== id));
-  guardarColeccion(CLAVES.pagos, pagos.map((pago) => (pago?.asiento_id === id ? { ...pago, asiento_id: null } : pago)));
-  return copiar(asiento);
-}
-
-export function cambiarEstadoAsiento(id, estado) {
-  const asiento = obtenerAsiento(id);
-  if (!asiento) throw new Error('No se encontró el asiento contable.');
-  const nuevoEstado = texto(estado);
-  if (!statusLifecycle.asiento.includes(nuevoEstado)) {
-    throw new Error('El estado del asiento no es válido.');
-  }
-  const actualizado = { ...asiento, status: nuevoEstado, updatedAt: marcaTiempo() };
-  const validacion = validarAsiento(
-    actualizado,
-    obtenerLineas(id),
-    cargarColeccion(CLAVES.cuentas, []),
-    cargarColeccion(CLAVES.periodos, [])
+  const serie = texto(cambios.serie ?? cambios.series ?? serieAsiento(asientos[indice])).toUpperCase() || 'DI';
+  const folio = Number(cambios.folio ?? folioAsiento(asientos[indice]));
+  const numero = `${serie}-${folio}`;
+  const datoCombinado = { ...asientos[indice], ...cambios, id, serie, folio, numero, estado: 'borrador' };
+  const cambioLineas = cambios.lineas ?? cambios.detalle;
+  const lineasBase = Array.isArray(cambioLineas)
+    ? cambioLineas
+    : lineasExistentes.filter((linea) => linea.asientoId === id || linea.asiento_id === id);
+  const lineasNormalizadas = lineasBase.map((linea, indiceLinea) => normalizarLinea(
+    linea,
+    indiceLinea,
+    numero
+  ));
+  const resultado = validarAsiento(
+    { ...datoCombinado, fechaOriginal, periodoId: datoCombinado.periodoId ?? null },
+    lineasNormalizadas,
+    cuentas,
+    periodos
   );
-  lanzarErrores(validacion.errores);
-  guardarColeccion(CLAVES.asientos, obtenerAsientos().map((registro) => (registro.id === id ? actualizado : registro)));
-  return copiar(actualizado);
+  if (!resultado.valido) throw errorValidacion(resultado);
+
+  const asiento = {
+    ...datoCombinado,
+    numero,
+    numeroAsiento: numero,
+    serie,
+    folio,
+    estado: 'borrador',
+    totalDebe: resultado.totalDebit,
+    totalHaber: resultado.totalCredit,
+    totalDebit: resultado.totalDebit,
+    totalCredit: resultado.totalCredit,
+    actualizadoEn: new Date().toISOString()
+  };
+  delete asiento.date;
+  delete asiento.status;
+  delete asiento.lineas;
+  delete asiento.detalle;
+
+  const copiaAsientos = [...asientos];
+  copiaAsientos[indice] = asiento;
+  const copiaLineas = [
+    ...lineasExistentes.filter((linea) => linea.asientoId !== id && linea.asiento_id !== id),
+    ...lineasNormalizadas.map((linea) => ({ ...linea, asientoId: id }))
+  ];
+  escribirColeccion(CLAVES.asientos, copiaAsientos);
+  escribirColeccion(CLAVES.lineas, copiaLineas);
+
+  const campos = calcularCamposModificados(asientos[indice], cambios);
+  registrarEvento({ accion: 'editar', tipoMovimiento: 'asiento', movimiento: asiento, sesion, camposModificados: campos });
+  return asiento;
 }
 
-export function obtenerAsientosPorPeriodo(periodoId) {
-  return obtenerAsientos().filter((asiento) => (asiento.period_id ?? asiento.periodoId) === periodoId);
+export function aprobarAsiento(id, sesion = null) {
+  const asientos = leerColeccion(CLAVES.asientos, []);
+  const indice = asientos.findIndex((asiento) => identificador(asiento) === id);
+  if (indice < 0) throw new Error('No se encontró el asiento.');
+  if (estadoAsiento(asientos[indice]) !== 'borrador') throw new Error('El asiento no está en borrador.');
+  const periodos = leerColeccion(CLAVES.periodos, []);
+  const escritura = validarEscrituraPeriodo(fechaAsiento(asientos[indice]), fechaAsiento(asientos[indice]), periodos);
+  if (!escritura.valido) throw new Error(escritura.mensaje);
+  const asiento = {
+    ...asientos[indice],
+    estado: 'aprobado',
+    status: 'aprobado',
+    actualizadoEn: new Date().toISOString()
+  };
+  const copia = [...asientos];
+  copia[indice] = asiento;
+  escribirColeccion(CLAVES.asientos, copia);
+  registrarEvento({
+    accion: 'editar',
+    tipoMovimiento: 'asiento',
+    movimiento: asiento,
+    sesion,
+    camposModificados: [{ campo: 'estado', valorAnterior: 'borrador', valorNuevo: 'aprobado' }]
+  });
+  despacharEvento('asientos:estado-cambiado', {
+    asientoId: id,
+    estadoAnterior: 'borrador',
+    estadoNuevo: 'aprobado'
+  });
+  return asiento;
+}
+
+export function anularAsiento(id, sesion = null) {
+  const asientos = leerColeccion(CLAVES.asientos, []);
+  const indice = asientos.findIndex((asiento) => identificador(asiento) === id);
+  if (indice < 0) throw new Error('No se encontró el asiento.');
+  const estadoAnterior = estadoAsiento(asientos[indice]);
+  if (estadoAnterior === 'anulado' || estadoAnterior === 'cancelado') {
+    throw new Error('El asiento ya está anulado.');
+  }
+  const periodos = leerColeccion(CLAVES.periodos, []);
+  const escritura = validarEscrituraPeriodo(fechaAsiento(asientos[indice]), fechaAsiento(asientos[indice]), periodos);
+  if (!escritura.valido) throw new Error(escritura.mensaje);
+  const asiento = {
+    ...asientos[indice],
+    estado: 'anulado',
+    status: 'anulado',
+    actualizadoEn: new Date().toISOString()
+  };
+  const copia = [...asientos];
+  copia[indice] = asiento;
+  escribirColeccion(CLAVES.asientos, copia);
+  registrarEvento({
+    accion: 'anular',
+    tipoMovimiento: 'asiento',
+    movimiento: asiento,
+    sesion,
+    camposModificados: [{ campo: 'estado', valorAnterior, valorNuevo: 'anulado' }]
+  });
+  despacharEvento('asientos:estado-cambiado', { asientoId: id, estadoAnterior, estadoNuevo: 'anulado' });
+  return asiento;
+}
+
+export function eliminarAsiento(id, sesion = null) {
+  const asientos = leerColeccion(CLAVES.asientos, []);
+  const asiento = asientos.find((item) => identificador(item) === id);
+  if (!asiento) throw new Error('No se encontró el asiento.');
+  if (estadoAsiento(asiento) !== 'borrador') {
+    throw new Error('El asiento no se puede eliminar; debe anularse.');
+  }
+  const periodos = leerColeccion(CLAVES.periodos, []);
+  const escritura = validarEscrituraPeriodo(fechaAsiento(asiento), fechaAsiento(asiento), periodos);
+  if (!escritura.valido) throw new Error(escritura.mensaje);
+  escribirColeccion(CLAVES.asientos, asientos.filter((item) => identificador(item) !== id));
+  escribirColeccion(
+    CLAVES.lineas,
+    leerColeccion(CLAVES.lineas, []).filter((linea) => linea.asientoId !== id && linea.asiento_id !== id)
+  );
+  escribirColeccion(
+    CLAVES.auditoria,
+    leerColeccion(CLAVES.auditoria, []).filter((evento) => (
+      (evento?.movimientoId ?? evento?.entidadId) !== id
+    ))
+  );
+  return asiento;
 }

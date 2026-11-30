@@ -1,50 +1,77 @@
-export const NOMBRE_EMPRESA = 'Comercial Los Andes SpA';
-export const MODULO_NOMBRE = 'Contabilidad y Finanzas';
-export const MONEDA = 'CLP';
-export const DESCRIPCION_LOGO = 'Logo de Comercial Los Andes SpA';
-
-export const SECCIONES_MENU = [
-  { id: 'panel', etiqueta: 'Panel', destino: 'panel', icono: 'layout-dashboard' },
-  { id: 'resumen', etiqueta: 'Resumen financiero', destino: 'resumen', icono: 'chart-pie' },
-  { id: 'cuentas', etiqueta: 'Cuentas contables', destino: 'cuentas', icono: 'book-open' },
-  { id: 'asientos', etiqueta: 'Asientos contables', destino: 'asientos', icono: 'list-checks' },
-  { id: 'pagos', etiqueta: 'Pagos y cobros', destino: 'pagos', icono: 'banknote' },
-  { id: 'periodos', etiqueta: 'Periodos contables', destino: 'periodos', icono: 'calendar-range' },
-  { id: 'reportes', etiqueta: 'Reportes financieros', destino: 'reportes', icono: 'file-chart' }
-];
-
-export const SECCIONES_EXCLUIDAS = ['entidades', 'documentos', 'busqueda'];
-
-export const statusLifecycle = {
-  asiento: ['borrador', 'aprobado', 'cancelado'],
-  pago: ['pendiente', 'pagado', 'anulado'],
-  periodo: ['abierto', 'cerrado']
-};
-
 export const userConfig = {
-  moduleName: MODULO_NOMBRE,
-  nombreEmpresa: NOMBRE_EMPRESA,
-  labels: { document: 'Factura', entity: 'Tercero', payment: 'Pago o cobro' },
+  nombreModulo: 'Contabilidad y Finanzas',
+  moduleName: 'Contabilidad y Finanzas',
+  labels: {
+    nombreEmpresa: 'Comercial Los Andes SpA',
+    etiquetaInterfaz: 'Interfaz de contabilidad y finanzas',
+    panel: 'Panel',
+    resumen: 'Resumen financiero',
+    cuentas: 'Cuentas contables',
+    asientos: 'Asientos contables',
+    pagos: 'Pagos y cobros',
+    periodos: 'Periodos contables',
+    reportes: 'Reportes financieros',
+    entidades: 'Entidades',
+    documentos: 'Documentos',
+    busqueda: 'Búsqueda',
+    auditoria: 'Auditoría',
+    datosDemo: 'Datos de ejemplo',
+    altaContraste: 'Alto contraste',
+    reducirMovimiento: 'Reducir movimiento',
+    tamanoTexto: 'Tamaño de texto',
+    normal: 'Normal',
+    grande: 'Grande',
+    muyGrande: 'Muy grande',
+    guardar: 'Guardar',
+    cancelar: 'Cancelar',
+    editar: 'Editar',
+    eliminar: 'Eliminar',
+    verDetalle: 'Ver detalle',
+    aprobar: 'Aprobar',
+    anular: 'Anular',
+    historial: 'Historial',
+    marcarPagado: 'Marcar pagado',
+    cerrar: 'Cerrar',
+    exportarExcel: 'Exportar Excel',
+    exportarPdf: 'Exportar PDF',
+    imprimir: 'Imprimir',
+    tendencia: 'Tendencia',
+    composicion: 'Composición',
+    comparativo: 'Comparativo'
+  },
   customFields: [],
-  statusLifecycle,
-  palette: { primario: '#17324d', acento: '#2f6f9f' }
+  statusLifecycle: {
+    asientos: {
+      inicial: 'borrador',
+      estados: ['borrador', 'aprobado', 'anulado', 'cancelado'],
+      transiciones: {
+        borrador: ['aprobado', 'anulado'],
+        aprobado: ['anulado'],
+        anulado: [],
+        cancelado: []
+      },
+      terminales: ['anulado', 'cancelado']
+    },
+    pagos: {
+      inicial: 'pendiente',
+      estados: ['pendiente', 'vencido', 'pagado', 'anulado'],
+      transiciones: {
+        pendiente: ['pagado', 'anulado'],
+        vencido: ['pagado', 'anulado'],
+        pagado: [],
+        anulado: []
+      },
+      terminales: ['pagado', 'anulado']
+    },
+    periodos: {
+      inicial: 'abierto',
+      estados: ['abierto', 'cerrado'],
+      transiciones: {
+        abierto: ['cerrado'],
+        cerrado: []
+      },
+      terminales: ['cerrado']
+    }
+  },
+  colorAcento: '#17324d'
 };
-
-export function obtenerMapaNavegacion() {
-  return SECCIONES_MENU.map((seccion) => ({
-    pantalla: seccion.destino,
-    control: seccion.etiqueta,
-    destino: seccion.destino,
-    visibleEnMenu: true,
-    icono: seccion.icono
-  }));
-}
-
-export function esAccion(control) {
-  return ['cargarDatos', 'restablecerDatos', 'cerrarSesion', 'exportarPDF', 'exportarExcel'].includes(control);
-}
-
-export function validarUnicidadControles(controles) {
-  const destinos = controles.filter((control) => control.visible !== false).map((control) => control.destino);
-  return new Set(destinos).size === destinos.length;
-}

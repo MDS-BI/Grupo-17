@@ -1,70 +1,74 @@
-import { obtenerAccionesParaFila } from '../../contabilidad/acciones-tabla.js';
-import { obtenerColumnasTabla } from '../../contabilidad/interfaz-config.js';
-import { puedeEjecutar } from '../../contabilidad/permisos.js';
-import { renderFiltrosMovimientos } from '../filtros.js';
-import { renderFormularioPeriodo } from '../formularios.js';
-import { renderTabla } from '../tabla.js';
+import { filtrarPeriodos } from '../../contabilidad/filtros-movimientos.js';
+import { formatearFecha } from '../../contabilidad/fechas.js';
+import { tieneAcceso } from '../../contabilidad/permisos.js';
+import { renderizarMensaje } from '../alertas.js';
+import { renderizarFiltros, renderizarResultadoFiltrado } from '../filtros.js';
+import { renderizarConfirmacion, renderizarFormularioPeriodo } from '../formularios.js';
+import { obtenerMapaNavegacion } from '../menu.js';
+import { renderizarTabla } from '../tabla.js';
+import { escapeHtml, renderizarBoton } from '../utiles.js';
 
-function lista(valor) {
-  return Array.isArray(valor) ? valor : [];
+function rolDe(sesion) {
+  return String(sesion?.rolId ?? sesion?.rol_id ?? sesion?.rol ?? '').toLowerCase();
 }
 
-function objeto(valor) {
-  return valor && typeof valor === 'object' ? valor : {};
+function tieneAccesoVista(sesion) {
+  if (!sesion) return true;
+  const rolId = rolDe(sesion);
+  const roles = obtenerMapaNavegacion().periodos.roles;
+  return tieneAcceso('periodos', sesion) && (!rolId || roles.includes(rolId));
 }
 
-function texto(valor) {
-  return String(valor ?? '').trim();
+export function renderizarConfirmacionCierre(periodo = {}) {
+  const nombre = periodo?.nombre ?? periodo?.periodo ?? '';
+  const id = periodo?.id ?? periodo?.periodoId ?? '';
+  const mensaje = `¿Desea cerrar el periodo ${nombre}? Esta acción no se puede deshacer.`;
+  const datos = {
+    Periodo: nombre,
+    'Fecha de inicio': formatearFecha(periodo?.startDate ?? periodo?.fechaInicio),
+    'Fecha de término': formatearFecha(periodo?.endDate ?? periodo?.fechaFin)
+  };
+  return `<div data-periodo-id="${escapeHtml(id)}">${renderizarConfirmacion(mensaje, datos)}</div>`;
 }
 
-function anchoDe(estado, filtros) {
-  return texto(filtros.ancho ?? estado.ancho) === 'movil' ? 'movil' : 'escritorio';
-}
-
-function periodosDe(estado) {
-  const origen = lista(estado.periodos ?? estado.registros ?? estado.resultados ?? estado.datos);
-  return origen.map((periodo) => ({
+export function renderizarPeriodos(contexto = {}) {
+  const sesion = contexto.sesion ?? null;
+  if (!tieneAccesoVista(sesion)) {
+    return `<section class="vista-periodos" data-vista="periodos">${renderizarMensaje('error', 'Acceso no disponible')}</section>`;
+  }
+  const periodos = Array.isArray(contexto.periodos) ? contexto.periodos : [];
+  const resultado = filtrarPeriodos(periodos, contexto.valoresFiltros ?? {});
+  const columnas = [
+    { clave: 'nombre', etiqueta: 'Nombre' },
+    { clave: 'periodo', etiqueta: 'Periodo' },
+    { clave: 'fechaInicio', etiqueta: 'Fecha de inicio' },
+    { clave: 'fechaFin', etiqueta: 'Fecha de término' },
+    { clave: 'estado', etiqueta: 'Estado' }
+  ];
+  const registros = resultado.registros.map((periodo) => ({
     ...periodo,
-    id: texto(periodo?.id),
-    nombre: texto(periodo?.name ?? periodo?.nombre),
-    inicio: texto(periodo?.startDate ?? periodo?.fechaInicio),
-    fin: texto(periodo?.endDate ?? periodo?.fechaFin),
-    estado: texto(periodo?.status ?? periodo?.estado),
-    esActual: periodo?.esActual === true || periodo?.actual === true
+    fechaInicio: periodo?.startDate ?? periodo?.fechaInicio ?? '',
+    fechaFin: periodo?.endDate ?? periodo?.fechaFin ?? ''
   }));
-}
-
-export function renderVistaPeriodos(estado = {}, filtros = {}) {
-  const parametros = objeto(estado);
-  const criterios = objeto(filtros);
-  const periodos = periodosDe(parametros);
-  const sesion = parametros.sesion || null;
-  const ancho = anchoDe(parametros, criterios);
-  const columnas = obtenerColumnasTabla('periodos', ancho);
-  const puedeCrear = !sesion || puedeEjecutar('crear', sesion, 'periodos');
-  const formulario = puedeCrear
-    ? `<section class="panel-formulario">${renderFormularioPeriodo(parametros.periodoEditar ?? {})}</section>`
-    : '';
-
-  return `<section id="vista-periodos" class="vista vista-periodos" data-vista="periodos">
-  <header class="cabecera-vista">
-    <h1>Periodos contables</h1>
-    <p>Defina rangos de trabajo, consulte su estado y cierre los periodos autorizados.</p>
-  </header>
-  <div id="periodos-filtro">
-    ${renderFiltrosMovimientos(criterios)}
-  </div>
-  ${formulario}
-  ${renderTabla({
-    idTabla: 'tabla-periodos',
-    titulo: 'Periodos contables',
-    tipo: 'periodo',
+  const tabla = renderizarTabla({
     columnas,
-    filas: periodos,
-    sesion,
-    ancho,
-    vacio: 'No hay periodos contables registrados.',
-    accionesPorFila: (fila) => obtenerAccionesParaFila(fila, 'periodo', sesion)
-  })}
-</section>`;
+    registros,
+    tipo: 'periodo',
+    permisos: contexto.permisos ?? sesion,
+    acciones: true,
+    estado: contexto.estado ?? 'listo',
+    mensaje: contexto.mensaje ?? '',
+    orden: contexto.orden ?? null,
+    sentido: contexto.sentido ?? 'asc',
+    ancho: contexto.ancho ?? 'escritorio'
+  });
+  const confirmacion = contexto.periodoACerrar ? renderizarConfirmacionCierre(contexto.periodoACerrar) : '';
+  return `<section class="vista-periodos" data-vista="periodos" aria-labelledby="titulo-periodos">
+    <header class="cabecera-vista"><h1 id="titulo-periodos">Periodos contables</h1>${renderizarBoton({ etiqueta: 'Crear periodo', accion: 'crear-periodo', modificador: 'primario' })}</header>
+    ${renderizarFormularioPeriodo({ periodo: contexto.periodo ?? {}, errores: contexto.errores ?? {} })}
+    ${renderizarFiltros({ tipo: 'periodos' }, contexto.valoresFiltros ?? {})}
+    ${renderizarResultadoFiltrado(resultado)}
+    ${tabla}
+    ${confirmacion}
+  </section>`;
 }

@@ -1,163 +1,116 @@
-import { obtenerAccionesParaFila } from '../../contabilidad/acciones-tabla.js';
-import { compararFechas, fechaHoyISO } from '../../contabilidad/fechas.js';
-import { sumarCentavos } from '../../contabilidad/dinero.js';
-import { obtenerColumnasTabla } from '../../contabilidad/interfaz-config.js';
-import { puedeEjecutar } from '../../contabilidad/permisos.js';
-import { renderAlertasVencimientos } from '../alertas.js';
-import { renderFiltrosMovimientos } from '../filtros.js';
-import { renderFormularioPago } from '../formularios.js';
-import { renderTabla } from '../tabla.js';
-import { escapeHtml, formatearCentavos } from '../utiles.js';
+import { alertasDeVencimientos } from '../../contabilidad/alertas-vencimientos.js';
+import { filtrarPagosDetallado } from '../../contabilidad/filtros-movimientos.js';
+import { formatearFecha } from '../../contabilidad/fechas.js';
+import { tieneAcceso } from '../../contabilidad/permisos.js';
+import { calcularEstadoPago, formatearResumen, resumirPagos } from '../../contabilidad/resumen-pagos.js';
+import { renderizarAlertasVencimientos, renderizarMensaje } from '../alertas.js';
+import { renderizarFiltros, renderizarResultadoFiltrado } from '../filtros.js';
+import { renderizarFormularioPago } from '../formularios.js';
+import { obtenerMapaNavegacion } from '../menu.js';
+import { renderizarTabla } from '../tabla.js';
+import { escapeHtml, formatearMonto, insigniaEstado, renderizarBoton } from '../utiles.js';
 
-function lista(valor) {
-  return Array.isArray(valor) ? valor : [];
+function rolDe(sesion) {
+  return String(sesion?.rolId ?? sesion?.rol_id ?? sesion?.rol ?? '').toLowerCase();
 }
 
-function objeto(valor) {
-  return valor && typeof valor === 'object' ? valor : {};
+function tieneAccesoVista(sesion) {
+  if (!sesion) return true;
+  const rolId = rolDe(sesion);
+  const roles = obtenerMapaNavegacion().pagos.roles;
+  return tieneAcceso('pagos', sesion) && (!rolId || roles.includes(rolId));
 }
 
-function texto(valor) {
-  return String(valor ?? '').trim();
+function nombreEntidad(entidades, pago) {
+  const referencia = pago?.entidadId ?? pago?.entity_id ?? pago?.entidad_id;
+  const entidad = entidades.find((item) => (
+    (item?.id ?? item?.entity_id) === referencia || item?.nombre === pago?.tercero
+  ));
+  return entidad?.nombre ?? entidad?.name ?? pago?.tercero ?? '';
 }
 
-function centavosDe(valor) {
-  if (Number.isInteger(valor)) return valor;
-  try {
-    return aCentavosSeguro(valor);
-  } catch {
-    return 0;
-  }
-}
-
-function aCentavosSeguro(valor) {
-  if (typeof valor === 'number' && Number.isFinite(valor)) return Math.trunc(valor * 100);
-  const numerico = Number(String(valor ?? '').replace(/[^\d-]/g, ''));
-  return Number.isFinite(numerico) ? numerico : 0;
-}
-
-function anchoDe(estado, filtros) {
-  return texto(filtros.ancho ?? estado.ancho) === 'movil' ? 'movil' : 'escritorio';
-}
-
-function estadoVisible(pago, fechaActual) {
-  const estado = texto(pago?.status ?? pago?.estado);
-  if (estado === 'anulado' || estado === 'pagado') return estado;
-  const vencimiento = texto(pago?.fechaVencimiento ?? pago?.vencimiento);
-  if (vencimiento && compararFechas(vencimiento, fechaActual) < 0) return 'vencido';
-  return 'pendiente';
-}
-
-function entidadesIndice(entidades) {
-  const mapa = new Map();
-  lista(entidades).forEach((entidad) => {
-    const clave = texto(entidad?.id ?? entidad?.entity_id ?? entidad?.entidadId);
-    if (clave) mapa.set(clave, entidad);
-  });
-  return mapa;
-}
-
-function nombreEntidad(entidad, identificador) {
-  return texto(entidad?.name ?? entidad?.nombre)
-    || texto(entidad?.code ?? entidad?.codigo)
-    || texto(identificador)
-    || 'Tercero sin nombre';
-}
-
-function pagosDe(estado, fechaActual) {
-  const indiceEntidades = entidadesIndice(estado.entidades);
-  const origen = lista(estado.pagos ?? estado.registros ?? estado.resultados ?? estado.datos);
-  return origen.map((pago) => {
-    const identificador = texto(pago?.entity_id ?? pago?.entidadId);
-    const entidad = indiceEntidades.get(identificador);
-    return {
-      ...pago,
-      id: texto(pago?.id),
-      numero: texto(pago?.numero ?? pago?.id),
-      fecha: texto(pago?.date ?? pago?.fecha),
-      vencimiento: texto(pago?.fechaVencimiento ?? pago?.vencimiento ?? pago?.fecha_vencimiento),
-      tercero: nombreEntidad(entidad, identificador),
-      tipo: texto(pago?.tipo),
-      monto: centavosDe(pago?.amount ?? pago?.monto),
-      estado: estadoVisible(pago, fechaActual),
-      metodo: texto(pago?.method ?? pago?.metodo)
-    };
-  });
-}
-
-function resumenDe(estado, pagos) {
-  const resumen = objeto(estado.resumenPagos ?? estado.resumen);
-  const etiquetas = [
-    { clave: 'pendiente', etiqueta: 'Pendientes' },
-    { clave: 'vencido', etiqueta: 'Vencidos' },
-    { clave: 'pagado', etiqueta: 'Pagados' }
+export function renderizarResumenPagos(resumen = {}) {
+  const formateado = formatearResumen(resumen);
+  const estados = [
+    ['pendiente', 'Pendiente'],
+    ['pagado', 'Pagado'],
+    ['vencido', 'Vencido']
   ];
-  return etiquetas.map(({ clave, etiqueta }) => {
-    const origen = resumen[clave];
-    const cantidad = origen?.cantidad ?? pagos.filter((pago) => pago.estado === clave).length;
-    const total = origen?.totalCentavos !== undefined
-      ? centavosDe(origen.totalCentavos)
-      : sumarCentavos(pagos.filter((pago) => pago.estado === clave).map((pago) => pago.monto));
-    return { clave, etiqueta, cantidad, total };
-  });
-}
-
-function renderTarjetasResumen(resumen) {
-  return resumen.map((grupo) => `<article class="tarjeta-resumen tarjeta-${escapeHtml(grupo.clave)}" data-estado-pago="${escapeHtml(grupo.clave)}">
-  <h2>${escapeHtml(grupo.etiqueta)}</h2>
-  <p class="cantidad-resumen">${escapeHtml(grupo.cantidad)}</p>
-  <p class="monto-resumen">${escapeHtml(formatearCentavos(grupo.total))}</p>
-</article>`).join('');
-}
-
-export function renderVistaPagos(estado = {}, filtros = {}) {
-  const parametros = objeto(estado);
-  const criterios = objeto(filtros);
-  const fechaActual = texto(criterios.fechaActual ?? parametros.fechaActual) || fechaHoyISO();
-  const pagos = pagosDe(parametros, fechaActual);
-  const resumen = resumenDe(parametros, pagos);
-  const sesion = parametros.sesion || null;
-  const ancho = anchoDe(parametros, criterios);
-  const columnas = obtenerColumnasTabla('pagos', ancho);
-  const puedeCrear = !sesion || puedeEjecutar('crear', sesion, 'pagos');
-  const formulario = puedeCrear
-    ? `<section class="panel-formulario">${renderFormularioPago(
-      parametros.pagoEditar ?? {},
-      parametros.entidades ?? [],
-      parametros.periodos ?? []
-    )}</section>`
+  const sinPagos = estados.every(([estado]) => Number(formateado[estado].cantidad ?? 0) === 0);
+  const vacio = sinPagos
+    ? '<p class="estado-vacio" data-estado-vacio-resumen role="status">No hay pagos registrados.</p>'
     : '';
-  const totalCentavos = sumarCentavos(pagos.map((pago) => pago.monto));
+  return `<section class="resumen-pagos" data-resumen-pagos aria-label="Resumen de pagos y cobros">
+    <div class="tarjetas-resumen">${estados.map(([estado, etiqueta]) => `
+      <article class="tarjeta-resumen" data-resumen-pago="${estado}" data-estado="${estado}" data-total-centavos="${resumen?.[estado]?.totalCentavos ?? 0}">
+        <span>${etiqueta}</span><strong>${escapeHtml(formateado[estado].total)}</strong><small>${formateado[estado].cantidad} movimiento(s)</small>
+      </article>
+    `).join('')}</div>
+    ${vacio}
+  </section>`;
+}
 
-  return `<section id="vista-pagos" class="vista vista-pagos" data-vista="pagos">
-  <header class="cabecera-vista">
-    <h1>Pagos y cobros</h1>
-    <p>Registre, consulte y deje constancia de pagos y cobros pendientes.</p>
-  </header>
-  <section class="resumen-pagos" aria-label="Resumen de pagos y cobros">
-    ${renderTarjetasResumen(resumen)}
-  </section>
-  <section id="alertas-vencimientos-pagos" aria-label="Alertas de vencimiento">
-    ${renderAlertasVencimientos(lista(parametros.alertas ?? parametros.alertasVencimientos))}
-  </section>
-  <div data-filtros-pagos>
-    ${renderFiltrosMovimientos(criterios)}
-  </div>
-  ${formulario}
-  <div data-listado-filtrado>
-    ${renderTabla({
-      idTabla: 'tabla-pagos',
-      titulo: 'Pagos y cobros',
-      tipo: 'pago',
-      columnas,
-      filas: pagos,
-      sesion,
-      ancho,
-      fechaActual,
-      vacio: 'No hay pagos ni cobros registrados.',
-      accionesPorFila: (fila) => obtenerAccionesParaFila(fila, 'pago', sesion, { fechaActual })
-    })}
-  </div>
-  <output id="pagos-total-resultados" class="total-resultados">${escapeHtml(`${pagos.length} registro(s) · ${formatearCentavos(totalCentavos)}`)}</output>
-</section>`;
+export function renderizarDetallePago(pago = {}, entidades = []) {
+  const asiento = pago?.asiento_id ?? pago?.asientoId ?? pago?.idAsiento ?? '';
+  return `<section class="detalle-pago" data-detalle-pago="${escapeHtml(pago?.id ?? '')}" aria-label="Detalle del pago o cobro">
+    <header><h3>${escapeHtml(pago?.numero ?? '')}</h3><p>${escapeHtml(pago?.concepto ?? '')}</p></header>
+    <dl class="datos-detalle">
+      <div><dt>Tipo</dt><dd>${escapeHtml(pago?.tipo ?? '')}</dd></div>
+      <div><dt>Estado</dt><dd>${insigniaEstado(calcularEstadoPago(pago))}</dd></div>
+      <div><dt>Fecha</dt><dd>${escapeHtml(formatearFecha(pago?.fecha))}</dd></div>
+      <div><dt>Vencimiento</dt><dd>${escapeHtml(formatearFecha(pago?.vencimiento))}</dd></div>
+      <div><dt>Entidad</dt><dd>${escapeHtml(nombreEntidad(entidades, pago))}</dd></div>
+      <div><dt>Monto</dt><dd>${escapeHtml(formatearMonto(pago?.monto ?? 0))}</dd></div>
+      <div><dt>Asiento vinculado</dt><dd>${escapeHtml(asiento || 'Sin asiento vinculado')}</dd></div>
+    </dl>
+  </section>`;
+}
+
+export function renderizarPagos(contexto = {}) {
+  const sesion = contexto.sesion ?? null;
+  if (!tieneAccesoVista(sesion)) {
+    return `<section class="vista-pagos" data-vista="pagos">${renderizarMensaje('error', 'Acceso no disponible')}</section>`;
+  }
+  const pagos = Array.isArray(contexto.pagos) ? contexto.pagos : [];
+  const entidades = Array.isArray(contexto.entidades) ? contexto.entidades : [];
+  const resultado = filtrarPagosDetallado(pagos, entidades, contexto.valoresFiltros ?? {}, contexto.fechaReferencia);
+  const resumen = resumirPagos(pagos, contexto.fechaReferencia);
+  const alertas = alertasDeVencimientos(pagos, entidades, contexto.fechaReferencia);
+  const columnas = [
+    { clave: 'numero', etiqueta: 'Número' },
+    { clave: 'fecha', etiqueta: 'Fecha' },
+    { clave: 'tercero', etiqueta: 'Tercero', ocultarEnMovil: true },
+    { clave: 'concepto', etiqueta: 'Concepto' },
+    { clave: 'monto', etiqueta: 'Monto (CLP)' },
+    { clave: 'estado', etiqueta: 'Estado' },
+    { clave: 'vencimiento', etiqueta: 'Vencimiento' }
+  ];
+  const tabla = renderizarTabla({
+    columnas,
+    registros: resultado.registros.map((pago) => ({
+      ...pago,
+      tercero: nombreEntidad(entidades, pago),
+      estado: calcularEstadoPago(pago, contexto.fechaReferencia)
+    })),
+    tipo: 'pago',
+    permisos: contexto.permisos ?? sesion,
+    acciones: true,
+    estado: contexto.estado ?? 'listo',
+    mensaje: contexto.mensaje ?? '',
+    orden: contexto.orden ?? null,
+    sentido: contexto.sentido ?? 'asc',
+    ancho: contexto.ancho ?? 'escritorio'
+  });
+  const detalle = contexto.pagoSeleccionado ? renderizarDetallePago(contexto.pagoSeleccionado, entidades) : '';
+  return `<section class="vista-pagos" data-vista="pagos" aria-labelledby="titulo-pagos">
+    <header class="cabecera-vista"><h1 id="titulo-pagos">Pagos y cobros</h1>${renderizarBoton({ etiqueta: 'Registrar pago o cobro', accion: 'crear-pago', modificador: 'primario' })}</header>
+    ${renderizarResumenPagos(resumen)}
+    ${renderizarAlertasVencimientos(alertas)}
+    ${renderizarFormularioPago({ pago: contexto.pago ?? {}, entidades, errores: contexto.errores ?? {} })}
+    ${renderizarFiltros({ tipo: 'pagos' }, contexto.valoresFiltros ?? {})}
+    ${renderizarResultadoFiltrado(resultado)}
+    ${resultado.sinResultados ? '<p class="estado-vacio" data-estado-vacio-filtro role="status">No hay pagos para el estado seleccionado.</p>' : ''}
+    <div data-lista-pagos>${tabla}</div>
+    ${detalle}
+  </section>`;
 }

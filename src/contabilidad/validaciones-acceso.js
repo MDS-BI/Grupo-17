@@ -1,24 +1,42 @@
-import { validarRUT, normalizarRUT } from './usuarios.js';
+import { CLAVES, inicializarEstadoContable, leerColeccion } from './almacenamiento.js';
+import { normalizarRUT } from './usuarios.js';
+import { obtenerRol } from './roles.js';
 
-export const MENSAJE_CREDENCIALES = 'RUT o contraseña incorrectos';
-export const MENSAJE_RUT_INVALIDO = 'El RUT ingresado no es válido';
-export const MENSAJE_INACTIVO = 'Usuario inactivo. Contacta al administrador.';
-export const MENSAJE_ROL_INVALIDO = 'El usuario no tiene un rol válido asignado.';
-export const MENSAJE_ACCESO = 'Acceso no disponible';
-export const MENSAJE_SECCION_NO_DISPONIBLE = 'Sección no disponible';
-
-export function validarCredenciales(rut, contraseña) {
-  const errores = {};
-  if (!String(rut ?? '').trim()) errores.rut = 'Ingrese su RUT.';
-  else if (!validarRUT(rut)) errores.rut = MENSAJE_RUT_INVALIDO;
-  if (!String(contraseña ?? '')) errores.contraseña = 'Ingrese su contraseña.';
-  return { valido: Object.keys(errores).length === 0, errores, rutNormalizado: normalizarRUT(rut) };
-}
-
-export function mensajeParaUsuarioInactivo() {
-  return MENSAJE_INACTIVO;
-}
-
-export function mensajeParaRolInvalido() {
-  return MENSAJE_ROL_INVALIDO;
+export function validarAcceso(rut, contraseña) {
+  inicializarEstadoContable();
+  const erroresVacios = { rut: '', contraseña: '' };
+  const normalizado = normalizarRUT(rut);
+  if (!normalizado) {
+    const mensaje = 'El RUT no es válido.';
+    return { valido: false, errores: { rut: mensaje, contraseña: '' }, mensaje };
+  }
+  const usuarios = leerColeccion(CLAVES.usuarios, []);
+  const usuario = usuarios.find((registro) => (
+    registro.rutNormalizado === normalizado || normalizarRUT(registro.rut) === normalizado
+  ));
+  if (!usuario || usuario.contraseña !== contraseña) {
+    return {
+      valido: false,
+      errores: { rut: '', contraseña: 'Contraseña incorrecta.' },
+      mensaje: 'RUT o contraseña incorrectos'
+    };
+  }
+  if (usuario.activo === false) {
+    return {
+      valido: false,
+      errores: { ...erroresVacios },
+      mensaje: 'Usuario inactivo. Contacta al administrador.'
+    };
+  }
+  const rolId = usuario.rol_id ?? usuario.rolId;
+  const roles = leerColeccion(CLAVES.roles, []);
+  const rolValido = roles.some((rol) => (rol.id ?? rol.rolId) === rolId) || obtenerRol(rolId) !== null;
+  if (!rolValido) {
+    return {
+      valido: false,
+      errores: { ...erroresVacios },
+      mensaje: 'El usuario no tiene un rol válido asignado.'
+    };
+  }
+  return { valido: true, errores: { ...erroresVacios }, mensaje: '' };
 }

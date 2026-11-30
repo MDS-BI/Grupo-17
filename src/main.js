@@ -1,3 +1,4 @@
-import { boot } from './app.js';
+import './styles.css';
+import { initApp } from './app.js';
 
-boot();
+initApp(document.getElementById('app'));

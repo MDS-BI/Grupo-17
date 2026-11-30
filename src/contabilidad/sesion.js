@@ -1,83 +1,114 @@
-import { CLAVES, cargarColeccion, guardarColeccion } from './almacenamiento.js';
-import { ROLES_SEMILLA } from './semilla.js';
-import { buscarUsuarioPorRUT } from './usuarios.js';
-import {
-  validarCredenciales, MENSAJE_CREDENCIALES, MENSAJE_INACTIVO, MENSAJE_ROL_INVALIDO
-} from './validaciones-acceso.js';
-import {
-  construirPermisos, puedeAcceder as verificarAcceso, puedeEjecutar as verificarEjecucion
-} from './permisos.js';
+import { CLAVES, guardarSesion, inicializarEstadoContable, leerColeccion, leerSesion } from './almacenamiento.js';
+import { validarAcceso } from './validaciones-acceso.js';
+import { formatearRUT, normalizarRUT } from './usuarios.js';
+import { obtenerRol } from './roles.js';
+import { obtenerPermiso, puedeAcceder as tieneAcceso, puedeExportar } from './permisos.js';
 
-export function obtenerSesionActiva() {
-  const sesion = cargarColeccion(CLAVES.sesion, null);
-  if (!sesion || sesion.estado !== 'autenticada') return null;
-  return sesion;
+function despacharEvento(nombre, detalle) {
+  if (typeof globalThis.window === 'undefined' || typeof globalThis.window.dispatchEvent !== 'function') return;
+  const ventana = globalThis.window;
+  const evento = typeof ventana.CustomEvent === 'function'
+    ? new ventana.CustomEvent(nombre, { detail: detalle })
+    : new ventana.Event(nombre);
+  ventana.dispatchEvent(evento);
+}
+
+function rolDeSesion(sesion) {
+  return sesion?.rolId ?? sesion?.rol_id ?? sesion?.rol ?? null;
+}
+
+function usuarioPorRut(rut) {
+  const normalizado = normalizarRUT(rut);
+  return leerColeccion(CLAVES.usuarios, []).find((usuario) => (
+    usuario.rutNormalizado === normalizado || normalizarRUT(usuario.rut) === normalizado
+  )) ?? null;
 }
 
 export function iniciarSesion(rut, contraseña) {
-  const validacion = validarCredenciales(rut, contraseña);
-  if (!validacion.valido) {
-    return { ok: false, errores: validacion.errores };
+  inicializarEstadoContable();
+  const resultado = validarAcceso(rut, contraseña);
+  if (!resultado.valido) {
+    guardarSesion(null);
+    const fallido = {
+      sesion: null,
+      errores: resultado.errores,
+      mensaje: resultado.mensaje
+    };
+    return Object.defineProperty(fallido, 'ok', { value: false, enumerable: false });
   }
-  const usuarios = cargarColeccion(CLAVES.usuarios, []);
-  const usuario = buscarUsuarioPorRUT(rut, usuarios.length ? usuarios : undefined);
-  const rolId = usuario?.rol_id || usuario?.rolId;
-  if (!usuario || usuario.contraseña !== contraseña) {
-    return { ok: false, mensaje: MENSAJE_CREDENCIALES };
-  }
-  if (usuario.activo === false) {
-    return { ok: false, mensaje: MENSAJE_INACTIVO };
-  }
-  const rolesGuardados = cargarColeccion(CLAVES.roles, []);
-  const roles = rolesGuardados.length ? rolesGuardados : ROLES_SEMILLA;
-  const rol = roles.find((registro) => registro.id === rolId);
-  if (!rol) {
-    return { ok: false, mensaje: MENSAJE_ROL_INVALIDO };
-  }
+  const usuario = usuarioPorRut(rut);
+  const rolId = usuario?.rol_id ?? usuario?.rolId;
+  const rol = obtenerRol(rolId);
   const sesion = {
-    id: `ses-${Date.now()}`,
-    usuarioRut: usuario.rut,
-    usuarioNombre: usuario.nombre,
-    rolId,
-    rolNombre: rol.nombre,
-    permisos: (rol.permisos || construirPermisos(rolId)).map((permiso) => ({ ...permiso })),
-    panelInicio: rol.panelInicio,
+    id: 'ses-1',
     estado: 'autenticada',
+    usuarioId: usuario?.id ?? null,
+    rut: normalizarRUT(rut),
+    rutVisible: formatearRUT(rut),
+    nombre: usuario?.nombre ?? '',
+    rolId,
+    rolIdNormalizado: rolId,
+    rolNombre: rol?.nombre ?? '',
+    panelInicio: rol?.panelInicio ?? 'integral',
     iniciadaEn: new Date().toISOString()
   };
-  guardarColeccion(CLAVES.sesion, sesion);
-  return { ok: true, sesion };
+  guardarSesion(sesion);
+  despacharEvento('acceso:sesion-iniciada', sesion);
+  return Object.defineProperty({ sesion, errores: resultado.errores, mensaje: '' }, 'ok', {
+    value: true,
+    enumerable: false
+  });
 }
 
 export function cerrarSesion() {
-  guardarColeccion(CLAVES.sesion, null);
+  const sesion = leerSesion();
+  guardarSesion(null);
+  despacharEvento('acceso:sesion-cerrada', sesion);
   return true;
 }
 
-export function obtenerPermisos(seccion, sesion = obtenerSesionActiva()) {
-  if (!sesion) return null;
-  return (sesion.permisos || construirPermisos(sesion.rolId)).find((permiso) => permiso.seccion === seccion) || null;
+export function obtenerSesion() {
+  inicializarEstadoContable();
+  return leerSesion();
 }
 
-export function puedeAcceder(seccion, sesion = obtenerSesionActiva()) {
-  return verificarAcceso(seccion, sesion);
+export const obtenerSesionActiva = obtenerSesion;
+
+export function obtenerPermisos(seccion, sesion = obtenerSesion()) {
+  if (!seccion) return sesion?.permisos ?? [];
+  return obtenerPermiso(seccion, sesion);
 }
 
-export function puedeEjecutar(accion, sesion = obtenerSesionActiva(), seccion) {
-  return verificarEjecucion(accion, sesion, seccion);
+export function puedeAcceder(seccion, sesion = obtenerSesion()) {
+  return tieneAcceso(seccion, sesion);
 }
 
-export function obtenerPanelInicio(sesion = obtenerSesionActiva()) {
-  return sesion?.panelInicio || null;
+export function puedeEjecutar(accion, seccion = null, sesion = null) {
+  let seccionEfectiva = seccion;
+  let sesionEfectiva = sesion ?? obtenerSesion();
+  if (seccion && typeof seccion === 'object' && seccion.rolId) {
+    sesionEfectiva = seccion;
+    seccionEfectiva = sesion;
+  }
+  if (!sesionEfectiva || sesionEfectiva.estado !== 'autenticada') return false;
+  if (!accion) return false;
+  const rolId = rolDeSesion(sesionEfectiva);
+  if (accion === 'cargarDatos' || accion === 'restablecerDatos') {
+    return rolId === 'administrador' && (!seccionEfectiva || seccionEfectiva === 'datosDemo');
+  }
+  if (accion === 'verAuditoria') {
+    if (rolId !== 'auditor' && rolId !== 'administrador') return false;
+    return !seccionEfectiva || ['reportes', 'auditoria'].includes(seccionEfectiva);
+  }
+  if (accion === 'exportarExcel' || accion === 'exportarPdf' || accion === 'imprimir') {
+    return puedeExportar(seccionEfectiva ?? 'reportes', sesionEfectiva);
+  }
+  const secciones = seccionEfectiva
+    ? [seccionEfectiva]
+    : ['panel', 'resumen', 'cuentas', 'asientos', 'pagos', 'periodos', 'reportes', 'auditoria', 'datosDemo'];
+  return secciones.some((nombre) => obtenerPermiso(nombre, sesionEfectiva).acciones.includes(accion));
 }
 
-export function obtenerSesionParaEvento() {
-  const sesion = obtenerSesionActiva();
-  if (!sesion) return null;
-  return {
-    usuarioRut: sesion.usuarioRut,
-    usuarioNombre: sesion.usuarioNombre,
-    rolId: sesion.rolId,
-    rolNombre: sesion.rolNombre
-  };
+export function obtenerPanelInicio(sesion = obtenerSesion()) {
+  return obtenerRol(rolDeSesion(sesion))?.panelInicio ?? 'integral';
 }

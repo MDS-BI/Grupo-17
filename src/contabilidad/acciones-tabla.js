@@ -1,104 +1,94 @@
-import { compararFechas, fechaHoyISO } from './fechas.js';
-import { puedeEjecutar } from './sesion.js';
+import { obtenerPermiso } from './permisos.js';
 
-function texto(valor) {
-  return String(valor ?? '').trim().toLowerCase();
+const MATRIZ_BASE = {
+  asiento: {
+    borrador: ['Editar', 'Aprobar', 'Eliminar', 'Historial'],
+    aprobado: ['Ver detalle', 'Anular', 'Historial'],
+    cancelado: ['Ver detalle', 'Historial'],
+    anulado: ['Ver detalle', 'Historial']
+  },
+  pago: {
+    pendiente: ['Editar', 'Marcar pagado', 'Anular', 'Historial'],
+    vencido: ['Editar', 'Marcar pagado', 'Anular', 'Historial'],
+    pagado: ['Ver detalle', 'Historial'],
+    anulado: ['Ver detalle', 'Historial']
+  },
+  periodo: {
+    abierto: ['Editar', 'Cerrar'],
+    cerrado: []
+  }
+};
+
+const ACCIONES_PERMISO = {
+  'Editar': 'editar',
+  'Aprobar': 'cambiarEstado',
+  'Eliminar': 'eliminar',
+  'Anular': 'cambiarEstado',
+  'Marcar pagado': 'cambiarEstado',
+  'Cerrar': 'consultarCerrarPeriodo',
+  'Ver detalle': 'verDetalle',
+  'Historial': 'historial'
+};
+
+const ACCIONES_NEUTRAS = new Set(['Ver detalle', 'Historial']);
+const ACCIONES_PELIGRO = new Set(['Eliminar', 'Anular']);
+const ACCIONES_PRIMARIAS = new Set(['Editar', 'Aprobar', 'Marcar pagado', 'Cerrar']);
+
+function normalizar(valor) {
+  return String(valor ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '')
+    .replace(/s$/, '');
 }
 
-function estadoVisible(movimiento, fechaActual) {
-  const estado = texto(movimiento?.status ?? movimiento?.estado);
-  if (estado !== 'pendiente') return estado;
-  const vencimiento = movimiento?.fechaVencimiento ?? movimiento?.vencimiento;
-  if (vencimiento && compararFechas(vencimiento, fechaActual) < 0) return 'vencido';
-  return estado;
+function accionesPermitidas(permisos, seccion) {
+  if (!permisos) return null;
+  if (Array.isArray(permisos)) return permisos;
+  if (Array.isArray(permisos.acciones)) return permisos.acciones;
+  if (permisos.sesion) return obtenerPermiso(seccion ?? permisos.seccion, permisos.sesion).acciones;
+  if (permisos.rolId || permisos.rol_id || permisos.rol) {
+    return obtenerPermiso(seccion ?? 'asientos', permisos).acciones;
+  }
+  return null;
 }
 
-function agregarAccion(lista, configuracion) {
-  const permitidoPorRol = puedeEjecutar(configuracion.permiso, configuracion.sesion, configuracion.seccion);
-  const deshabilitada = !configuracion.permitidoPorEstado || !permitidoPorRol;
-  let motivo = '';
-  if (!configuracion.permitidoPorEstado) motivo = configuracion.motivo;
-  else if (!permitidoPorRol) motivo = `No tienes permiso para ${configuracion.etiqueta.toLowerCase()}.`;
-  lista.push({
-    accion: configuracion.accion,
-    etiqueta: configuracion.etiqueta,
-    deshabilitada,
-    motivo
+export function filtrarAccionesPermitidas(acciones, permisos = null) {
+  if (!Array.isArray(acciones)) return [];
+  const permitidas = accionesPermitidas(permisos);
+  if (!permitidas) return [...acciones];
+  return acciones.filter((accion) => {
+    if (ACCIONES_NEUTRAS.has(accion)) return true;
+    const requerida = ACCIONES_PERMISO[accion] ?? 'verDetalle';
+    return permitidas.includes(requerida);
   });
 }
 
-export function obtenerAccionesParaFila(movimiento = {}, tipo = 'asiento', sesion = null, opciones = {}) {
-  const resultado = [];
-  const fechaActual = opciones?.fechaActual || fechaHoyISO();
-  const tipoNormalizado = texto(tipo);
+export function obtenerAcciones(tipo, estado, permisos = null) {
+  const grupo = MATRIZ_BASE[normalizar(tipo)];
+  if (!grupo) return [];
+  const acciones = grupo[normalizar(estado)] ?? [];
+  return filtrarAccionesPermitidas(acciones, permisos);
+}
 
-  if (tipoNormalizado === 'asiento') {
-    const estado = texto(movimiento?.status ?? movimiento?.estado) || 'borrador';
-    const editable = estado === 'borrador';
-    agregarAccion(resultado, {
-      accion: 'editar', etiqueta: 'Editar', seccion: 'asientos', permiso: 'editar', sesion,
-      permitidoPorEstado: editable,
-      motivo: 'El estado del asiento no permite editarlo.'
-    });
-    agregarAccion(resultado, {
-      accion: 'eliminar', etiqueta: 'Eliminar', seccion: 'asientos', permiso: 'eliminar', sesion,
-      permitidoPorEstado: editable,
-      motivo: 'El estado del asiento no permite eliminarlo.'
-    });
-    agregarAccion(resultado, {
-      accion: 'cambiarEstado', etiqueta: 'Cambiar estado', seccion: 'asientos', permiso: 'cambiarEstado', sesion,
-      permitidoPorEstado: estado === 'borrador' || estado === 'aprobado',
-      motivo: 'El estado del asiento no permite cambios posteriores.'
-    });
-  }
+export function obtenerClaseAccion(accion) {
+  if (ACCIONES_NEUTRAS.has(accion)) return 'neutro';
+  if (ACCIONES_PELIGRO.has(accion)) return 'peligro';
+  if (ACCIONES_PRIMARIAS.has(accion)) return 'primario';
+  return 'neutro';
+}
 
-  if (tipoNormalizado === 'pago') {
-    const estado = estadoVisible(movimiento, fechaActual) || 'pendiente';
-    const pendiente = estado === 'pendiente' || estado === 'vencido';
-    agregarAccion(resultado, {
-      accion: 'editar', etiqueta: 'Editar', seccion: 'pagos', permiso: 'editar', sesion,
-      permitidoPorEstado: pendiente,
-      motivo: 'El estado del pago o cobro no permite editarlo.'
-    });
-    agregarAccion(resultado, {
-      accion: 'cambiarEstado', etiqueta: 'Cambiar estado', seccion: 'pagos', permiso: 'cambiarEstado', sesion,
-      permitidoPorEstado: pendiente,
-      motivo: 'El estado del pago o cobro no permite cambios posteriores.'
-    });
-    agregarAccion(resultado, {
-      accion: 'eliminar', etiqueta: 'Eliminar', seccion: 'pagos', permiso: 'eliminar', sesion,
-      permitidoPorEstado: false,
-      motivo: 'Los pagos y cobros no se eliminan; se anulan.'
-    });
-  }
+export function claseAccion(accion) {
+  return obtenerClaseAccion(accion);
+}
 
-  if (tipoNormalizado === 'cuenta') {
-    const conMovimiento = movimiento?.tieneMovimiento === true || opciones?.tieneMovimiento === true;
-    agregarAccion(resultado, {
-      accion: 'editar', etiqueta: 'Editar', seccion: 'cuentas', permiso: 'editar', sesion,
-      permitidoPorEstado: true,
-      motivo: ''
-    });
-    agregarAccion(resultado, {
-      accion: 'eliminar', etiqueta: 'Eliminar', seccion: 'cuentas', permiso: 'eliminar', sesion,
-      permitidoPorEstado: !conMovimiento,
-      motivo: 'La cuenta tiene movimientos o cuentas hijas; se marca como inactiva.'
-    });
-  }
+export const obtenerAccionesTabla = obtenerAcciones;
 
-  if (tipoNormalizado === 'periodo') {
-    const abierto = texto(movimiento?.status ?? movimiento?.estado) === 'abierto';
-    agregarAccion(resultado, {
-      accion: 'editar', etiqueta: 'Editar', seccion: 'periodos', permiso: 'editar', sesion,
-      permitidoPorEstado: abierto,
-      motivo: 'El periodo está cerrado y no permite modificaciones.'
-    });
-    agregarAccion(resultado, {
-      accion: 'cerrar', etiqueta: 'Cerrar', seccion: 'periodos', permiso: 'cerrarPeriodo', sesion,
-      permitidoPorEstado: abierto,
-      motivo: 'El periodo ya está cerrado.'
-    });
-  }
+export function obtenerEtiquetasVisibles(tipo, estado, permisos = null) {
+  return obtenerAcciones(tipo, estado, permisos);
+}
 
-  return resultado;
+export function puedeMostrarAccion(tipo, estado, etiqueta, permisos = null) {
+  return obtenerAcciones(tipo, estado, permisos).includes(etiqueta);
 }

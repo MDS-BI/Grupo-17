@@ -1,5 +1,6 @@
-import * as almacen from '../storage.js';
-import { crearSemilla } from './semilla.js';
+import { migrarAlmacenLegado, leer, escribir } from '../storage.js';
+import { ROLES_DEMO } from './roles.js';
+import { USUARIOS_DEMO } from './usuarios.js';
 
 export const CLAVES = {
   cuentas: 'erp_contabilidad:cuentas',
@@ -12,75 +13,119 @@ export const CLAVES = {
   usuarios: 'erp_contabilidad:usuarios',
   roles: 'erp_contabilidad:roles',
   sesion: 'erp_contabilidad:sesion',
-  auditoria: 'erp_contabilidad:auditoria',
-  inicializado: 'erp_contabilidad:inicializado',
-  vistaActiva: 'erp_contabilidad:vista-activa'
+  auditoria: 'erp_contabilidad:auditoria'
 };
 
-const COLECCIONES = [
-  'cuentas', 'asientos', 'lineas', 'pagos', 'periodos', 'entidades',
-  'documentos', 'usuarios', 'roles', 'auditoria'
-];
+const CLAVE_INICIALIZADO = 'erp_contabilidad:inicializado';
+const CLAVE_VISTA_ACTIVA = 'erp_contabilidad:vista-activa';
+const COLECCIONES = Object.keys(CLAVES).filter((clave) => clave !== 'sesion');
 
-export function cargarColeccion(clave, valorPorDefecto = []) {
-  return almacen.leer(clave, valorPorDefecto);
+function clonar(valor) {
+  if (valor === null || valor === undefined) return valor;
+  return JSON.parse(JSON.stringify(valor));
 }
 
-export function guardarColeccion(clave, datos) {
-  return almacen.escribir(clave, datos);
+export function leerColeccion(clave, defecto = []) {
+  migrarAlmacenLegado();
+  const valor = leer(clave, null);
+  if (Array.isArray(defecto)) {
+    return Array.isArray(valor) ? valor : clonar(defecto);
+  }
+  return valor === null || valor === undefined ? clonar(defecto) : valor;
 }
 
-export function obtenerEstado() {
+export function escribirColeccion(clave, valor) {
+  migrarAlmacenLegado();
+  return escribir(clave, valor);
+}
+
+export const guardarColeccion = escribirColeccion;
+
+export function guardarSesion(sesion) {
+  return escribir(CLAVES.sesion, sesion);
+}
+
+export function leerSesion() {
+  migrarAlmacenLegado();
+  return leer(CLAVES.sesion, null);
+}
+
+export function cargarEstadoContable() {
+  migrarAlmacenLegado();
   const estado = {};
-  for (const nombre of COLECCIONES) {
-    estado[nombre] = cargarColeccion(CLAVES[nombre], []);
+  for (const clave of Object.keys(CLAVES)) {
+    estado[clave] = clave === 'sesion' ? leerSesion() : leerColeccion(CLAVES[clave], []);
   }
-  estado.sesion = cargarColeccion(CLAVES.sesion, null);
-  estado.inicializado = cargarColeccion(CLAVES.inicializado, false);
+  estado.inicializado = leer(CLAVE_INICIALIZADO, false) === true;
+  estado.vistaActiva = leer(CLAVE_VISTA_ACTIVA, 'panel');
   return estado;
 }
 
-export function guardarEstado(estado) {
-  for (const nombre of COLECCIONES) {
-    if (estado[nombre] !== undefined) guardarColeccion(CLAVES[nombre], estado[nombre]);
+export function guardarEstadoContable(estado) {
+  const origen = estado && typeof estado === 'object' ? estado : {};
+  for (const clave of Object.keys(CLAVES)) {
+    if (Object.prototype.hasOwnProperty.call(origen, clave)) {
+      escribirColeccion(CLAVES[clave], origen[clave]);
+    }
   }
-  if (estado.sesion !== undefined) guardarColeccion(CLAVES.sesion, estado.sesion);
-  if (estado.inicializado !== undefined) guardarColeccion(CLAVES.inicializado, estado.inicializado);
-  return estado;
+  if (Object.prototype.hasOwnProperty.call(origen, 'inicializado')) {
+    escribir(CLAVE_INICIALIZADO, origen.inicializado === true);
+  }
+  if (Object.prototype.hasOwnProperty.call(origen, 'vistaActiva')) {
+    escribir(CLAVE_VISTA_ACTIVA, origen.vistaActiva);
+  }
+  return cargarEstadoContable();
 }
 
-export function cargarDatosEjemplo() {
-  const semilla = crearSemilla();
-  guardarEstado({ ...semilla, inicializado: true });
-  return semilla;
+function asegurarIdentidad() {
+  const usuarios = leerColeccion(CLAVES.usuarios, []);
+  if (!Array.isArray(usuarios) || usuarios.length === 0) {
+    escribirColeccion(CLAVES.usuarios, clonar(USUARIOS_DEMO));
+  }
+  const roles = leerColeccion(CLAVES.roles, []);
+  if (!Array.isArray(roles) || roles.length === 0) {
+    escribirColeccion(CLAVES.roles, clonar(ROLES_DEMO));
+  }
 }
 
-export function asegurarEstadoInicial() {
-  const estado = obtenerEstado();
-  if (estado.inicializado) return estado;
-  const semilla = crearSemilla();
-  const usuarios = estado.usuarios.length ? estado.usuarios : semilla.usuarios;
-  const roles = estado.roles.length ? estado.roles : semilla.roles;
-  guardarEstado({ ...semilla, usuarios, roles, inicializado: true, sesion: estado.sesion });
-  return obtenerEstado();
+export function inicializarEstadoContable() {
+  migrarAlmacenLegado();
+  if (leer(CLAVE_INICIALIZADO, false) !== true) {
+    for (const clave of COLECCIONES) {
+      if (clave !== 'usuarios' && clave !== 'roles') {
+        escribirColeccion(CLAVES[clave], []);
+      }
+    }
+    if (leer(CLAVES.sesion, null) === null) guardarSesion(null);
+    escribir(CLAVE_INICIALIZADO, true);
+    escribir(CLAVE_VISTA_ACTIVA, 'panel');
+  }
+  asegurarIdentidad();
+  return cargarEstadoContable();
 }
 
-export function restablecerDatos() {
-  const estado = obtenerEstado();
-  const usuarios = estado.usuarios.length ? estado.usuarios : crearSemilla().usuarios;
-  const roles = estado.roles.length ? estado.roles : crearSemilla().roles;
-  guardarEstado({
-    cuentas: [], asientos: [], lineas: [], pagos: [], periodos: [],
-    entidades: [], documentos: [], auditoria: [], usuarios, roles,
-    sesion: estado.sesion, inicializado: true
-  });
-  return obtenerEstado();
+export function restaurarEstadoInicial() {
+  migrarAlmacenLegado();
+  for (const clave of COLECCIONES) {
+    if (clave !== 'usuarios' && clave !== 'roles') {
+      escribirColeccion(CLAVES[clave], []);
+    }
+  }
+  escribir(CLAVE_INICIALIZADO, true);
+  escribir(CLAVE_VISTA_ACTIVA, 'panel');
+  asegurarIdentidad();
+  return cargarEstadoContable();
 }
 
-export function limpiarSesionContabilidad() {
-  for (const clave of Object.values(CLAVES)) almacen.eliminar(clave);
+export function obtenerEstadoContable() {
+  return cargarEstadoContable();
 }
 
-export function migrarAlmacenLegado() {
-  almacen.migrarAlmacenLegado();
+export function reemplazarEstadoContable(estado) {
+  return guardarEstadoContable(estado);
+}
+
+export function limpiarSesionContable() {
+  guardarSesion(null);
+  return null;
 }

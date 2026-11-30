@@ -1,5 +1,6 @@
-import { aCentavos } from './dinero.js';
-import { compararFechas, esFechaISO, fechaHoyISO } from './fechas.js';
+import { formatearCLP, sumarCentavos } from './dinero.js';
+import { compararFechas, convertirFechaVisible, esFechaValida, fechaHoyISO } from './fechas.js';
+import { calcularEstadoPago } from './resumen-pagos.js';
 
 function texto(valor) {
   return String(valor ?? '').trim();
@@ -12,123 +13,211 @@ function normalizar(valor) {
     .toLowerCase();
 }
 
-function centavosSeguros(valor) {
-  if (valor === undefined || valor === null || valor === '') return null;
-  try {
-    return aCentavos(valor);
-  } catch {
-    return null;
-  }
+function centavos(valor) {
+  if (typeof valor === 'number' && Number.isInteger(valor)) return valor;
+  const numero = Number(valor);
+  return Number.isInteger(numero) ? numero : 0;
 }
 
-function fechaDe(movimiento) {
-  return movimiento?.date ?? movimiento?.fecha ?? null;
+function fechaFiltro(valor) {
+  if (valor === null || valor === undefined || texto(valor) === '') return null;
+  return convertirFechaVisible(valor) || null;
 }
 
-function montoDe(movimiento) {
-  const valor = movimiento?.amount ?? movimiento?.monto ?? movimiento?.total ?? movimiento?.totalDebit;
-  return Number.isInteger(valor) ? valor : 0;
+function periodoFiltrable(registro) {
+  return texto(registro?.periodoId ?? registro?.period_id ?? registro?.periodo);
 }
 
-function estadoDe(movimiento, fechaActual) {
-  const estado = texto(movimiento?.status ?? movimiento?.estado);
-  if (estado === 'anulado' || estado === 'pagado' || estado === 'cancelado' || estado === 'aprobado') return estado;
-  const vencimiento = movimiento?.fechaVencimiento ?? movimiento?.vencimiento;
-  if (estado === 'pendiente' || estado === 'borrador') {
-    if (vencimiento && compararFechas(vencimiento, fechaActual) < 0) return 'vencido';
-    return estado;
-  }
-  return estado || 'pendiente';
+function estadoFiltrable(registro) {
+  return texto(registro?.estado ?? registro?.status).toLowerCase();
 }
 
-export function normalizarFiltros(filtros = {}) {
-  const criterios = filtros || {};
-  const errores = {};
-  const fechaDesde = criterios.fechaDesde ?? criterios.desde ?? null;
-  const fechaHasta = criterios.fechaHasta ?? criterios.hasta ?? null;
-  const montoDesde = centavosSeguros(criterios.montoDesde ?? criterios.montoMin);
-  const montoHasta = centavosSeguros(criterios.montoHasta ?? criterios.montoMax);
+function tipoFiltrable(registro) {
+  return texto(registro?.tipo ?? registro?.type ?? registro?.tipoPago).toLowerCase();
+}
 
-  if (fechaDesde && !esFechaISO(fechaDesde)) errores.fechaDesde = 'La fecha desde no es válida.';
-  if (fechaHasta && !esFechaISO(fechaHasta)) errores.fechaHasta = 'La fecha hasta no es válida.';
-  if (criterios.montoDesde !== undefined && criterios.montoDesde !== null && montoDesde === null) {
-    errores.montoDesde = 'El importe mínimo no es válido.';
-  }
-  if (criterios.montoHasta !== undefined && criterios.montoHasta !== null && montoHasta === null) {
-    errores.montoHasta = 'El importe máximo no es válido.';
-  }
-  if (!errores.fechaDesde && !errores.fechaHasta && fechaDesde && fechaHasta
-    && compararFechas(fechaHasta, fechaDesde) < 0) {
-    errores.rangoFechas = 'La fecha hasta no puede ser anterior a la fecha desde.';
-  }
-  if (montoDesde !== null && montoHasta !== null && montoHasta < montoDesde) {
-    errores.rangoMontos = 'El importe máximo no puede ser menor que el mínimo.';
-  }
+function totalAsiento(registro) {
+  return centavos(registro?.totalDebe ?? registro?.totalDebit ?? registro?.debe ?? registro?.monto ?? 0);
+}
 
-  const fechasValidas = !errores.fechaDesde && !errores.fechaHasta && !errores.rangoFechas;
-  const montosValidos = !errores.montoDesde && !errores.montoHasta && !errores.rangoMontos;
+function totalPago(registro) {
+  return centavos(registro?.monto ?? registro?.amount ?? 0);
+}
+
+function totalCuenta(registro) {
+  return centavos(registro?.saldoCentavos ?? registro?.saldo ?? registro?.monto ?? 0);
+}
+
+function construirResultado(registros, errores, total) {
   return {
-    fechaDesde: fechasValidas ? fechaDesde : null,
-    fechaHasta: fechasValidas ? fechaHasta : null,
-    cuentaId: texto(criterios.cuentaId),
-    montoDesde: montosValidos ? montoDesde : null,
-    montoHasta: montosValidos ? montoHasta : null,
-    estado: texto(criterios.estado) || 'todos',
-    texto: texto(criterios.texto ?? criterios.busqueda),
-    tipoPago: texto(criterios.tipoPago ?? criterios.tipo),
-    entidadId: texto(criterios.entidadId),
-    asientoId: texto(criterios.asientoId),
-    fechaActual: criterios.fechaActual || fechaHoyISO(),
-    errores
+    registros,
+    errores,
+    totalCentavos: total,
+    sinResultados: Object.keys(errores).length === 0 && registros.length === 0
   };
 }
 
-export function aplicarBusquedaTexto(movimientos = [], textoBusqueda = '') {
-  const termino = normalizar(textoBusqueda);
-  if (!termino) return (movimientos || []).slice();
-  return (movimientos || []).filter((movimiento) => {
-    const campos = [
-      movimiento?.numero,
-      movimiento?.folio,
-      movimiento?.concept,
-      movimiento?.concepto,
-      movimiento?.glosa,
-      movimiento?.name,
-      movimiento?.nombre,
-      movimiento?.code,
-      movimiento?.codigo,
-      movimiento?.type,
-      movimiento?.tipo,
-      movimiento?.method,
-      movimiento?.metodo,
-      movimiento?.notes,
-      movimiento?.notas,
-      movimiento?.serie,
-      movimiento?.series,
-      movimiento?.id
-    ];
-    return normalizar(campos.join(' ')).includes(termino);
-  });
+export function validarFiltro(filtro = {}) {
+  const errores = {};
+  const desdeTexto = filtro?.fechaDesde ?? filtro?.desde ?? null;
+  const hastaTexto = filtro?.fechaHasta ?? filtro?.hasta ?? null;
+  const desde = fechaFiltro(desdeTexto);
+  const hasta = fechaFiltro(hastaTexto);
+
+  if (desdeTexto !== null && texto(desdeTexto) !== '' && !desde) {
+    errores.fechaDesde = 'La fecha desde no es válida.';
+  }
+  if (hastaTexto !== null && texto(hastaTexto) !== '' && !hasta) {
+    errores.fechaHasta = 'La fecha hasta no es válida.';
+  }
+  if (desde && hasta && compararFechas(desde, hasta) > 0) {
+    errores.rango = 'La fecha desde no puede ser posterior a la fecha hasta.';
+  }
+
+  return { valido: Object.keys(errores).length === 0, errores };
 }
 
-export function filtrarMovimientos(movimientos = [], filtros = {}) {
-  const criterios = normalizarFiltros(filtros);
-  return aplicarBusquedaTexto(movimientos, criterios.texto).filter((movimiento) => {
-    const fecha = fechaDe(movimiento);
-    if (criterios.fechaDesde && (!fecha || compararFechas(fecha, criterios.fechaDesde) < 0)) return false;
-    if (criterios.fechaHasta && (!fecha || compararFechas(fecha, criterios.fechaHasta) > 0)) return false;
-    if (criterios.montoDesde !== null && montoDe(movimiento) < criterios.montoDesde) return false;
-    if (criterios.montoHasta !== null && montoDe(movimiento) > criterios.montoHasta) return false;
-    if (criterios.estado !== 'todos' && estadoDe(movimiento, criterios.fechaActual) !== criterios.estado) return false;
-    if (criterios.cuentaId && !(
-      (movimiento?.cuenta_id ?? movimiento?.idCuenta) === criterios.cuentaId
-      || (movimiento?.lineas || []).some((linea) => (
-        (linea?.cuenta_id ?? linea?.idCuenta) === criterios.cuentaId
-      ))
-    )) return false;
-    if (criterios.tipoPago && texto(movimiento?.tipo).toLowerCase() !== criterios.tipoPago.toLowerCase()) return false;
-    if (criterios.entidadId && (movimiento?.entity_id ?? movimiento?.entidadId) !== criterios.entidadId) return false;
-    if (criterios.asientoId && (movimiento?.asiento_id ?? movimiento?.asientoId) !== criterios.asientoId) return false;
-    return true;
+export function limpiarFiltros() {
+  return {
+    texto: '',
+    tipo: '',
+    tipoPago: '',
+    estado: '',
+    periodo: '',
+    fechaDesde: null,
+    fechaHasta: null,
+    desde: null,
+    hasta: null
+  };
+}
+
+export function filtrarCuentas(cuentas = [], filtro = {}) {
+  const original = Array.isArray(cuentas) ? cuentas : [];
+  const validacion = validarFiltro(filtro);
+  const totalOriginal = sumarCentavos(original.map(totalCuenta));
+  if (!validacion.valido) return construirResultado([...original], validacion.errores, totalOriginal);
+
+  const textoFiltro = normalizar(filtro?.texto ?? filtro?.busqueda);
+  const tipo = texto(filtro?.tipo ?? filtro?.type).toLowerCase();
+  const estado = texto(filtro?.estado ?? filtro?.status).toLowerCase();
+  const registros = original.filter((cuenta) => {
+    const coincideTexto = !textoFiltro
+      || normalizar(cuenta?.codigo ?? cuenta?.code ?? cuenta?.numero).includes(textoFiltro)
+      || normalizar(cuenta?.nombre ?? cuenta?.name).includes(textoFiltro);
+    return coincideTexto
+      && (!tipo || tipoFiltrable({ ...cuenta, tipo: cuenta?.tipo ?? cuenta?.type }) === tipo)
+      && (!estado || estadoFiltrable(cuenta) === estado);
   });
+  return construirResultado(registros, {}, sumarCentavos(registros.map(totalCuenta)));
+}
+
+export function filtrarPeriodos(periodos = [], filtro = {}) {
+  const original = Array.isArray(periodos) ? periodos : [];
+  const validacion = validarFiltro(filtro);
+  if (!validacion.valido) return construirResultado([...original], validacion.errores, 0);
+  const textoFiltro = normalizar(filtro?.texto ?? filtro?.busqueda);
+  const estado = texto(filtro?.estado ?? filtro?.status).toLowerCase();
+  const registros = original.filter((periodo) => (
+    (!textoFiltro || normalizar(periodo?.nombre ?? periodo?.name ?? periodo?.periodo).includes(textoFiltro))
+    && (!estado || estadoFiltrable(periodo) === estado)
+  ));
+  return construirResultado(registros, {}, 0);
+}
+
+export function filtrarAsientosDetallado(asientos = [], filtro = {}) {
+  const original = Array.isArray(asientos) ? asientos : [];
+  const validacion = validarFiltro(filtro);
+  const totalOriginal = sumarCentavos(original.map(totalAsiento));
+  if (!validacion.valido) return construirResultado([...original], validacion.errores, totalOriginal);
+
+  const textoFiltro = normalizar(filtro?.texto ?? filtro?.busqueda);
+  const estado = texto(filtro?.estado ?? filtro?.status).toLowerCase();
+  const periodo = texto(filtro?.periodo ?? filtro?.period_id);
+  const desde = fechaFiltro(filtro?.fechaDesde ?? filtro?.desde);
+  const hasta = fechaFiltro(filtro?.fechaHasta ?? filtro?.hasta);
+  const registros = original.filter((asiento) => {
+    const numero = texto(asiento?.numero ?? asiento?.numeroAsiento);
+    const serie = texto(asiento?.serie ?? asiento?.series);
+    const folio = texto(asiento?.folio);
+    const numeroCompleto = `${serie}-${folio}`;
+    const coincideTexto = !textoFiltro
+      || normalizar(numero).includes(textoFiltro)
+      || normalizar(numeroCompleto).includes(textoFiltro)
+      || normalizar(asiento?.concepto ?? asiento?.descripcion ?? asiento?.glosa).includes(textoFiltro);
+    const fecha = asiento?.fecha ?? asiento?.date ?? null;
+    return coincideTexto
+      && (!estado || estadoFiltrable(asiento) === estado)
+      && (!periodo || periodoFiltrable(asiento) === periodo)
+      && (!desde || (fecha && compararFechas(fecha, desde) >= 0))
+      && (!hasta || (fecha && compararFechas(fecha, hasta) <= 0));
+  });
+  return construirResultado(registros, {}, sumarCentavos(registros.map(totalAsiento)));
+}
+
+function nombreTercero(pago, entidades) {
+  const id = pago?.entidadId ?? pago?.entity_id ?? pago?.entidad_id ?? null;
+  const entidad = id
+    ? (entidades || []).find((item) => (
+      item?.id === id || item?.entity_id === id || item?.entidadId === id
+    )) ?? null
+    : null;
+  return texto(entidad?.nombre ?? entidad?.name ?? pago?.tercero ?? pago?.entityName);
+}
+
+export function filtrarPagosDetallado(pagos = [], entidades = [], filtro = {}, fechaActual = fechaHoyISO()) {
+  const original = Array.isArray(pagos) ? pagos : [];
+  const validacion = validarFiltro(filtro);
+  const totalOriginal = sumarCentavos(original.map(totalPago));
+  if (!validacion.valido) return construirResultado([...original], validacion.errores, totalOriginal);
+
+  const textoFiltro = normalizar(filtro?.texto ?? filtro?.busqueda);
+  const tipo = texto(filtro?.tipoPago ?? filtro?.tipo ?? filtro?.type).toLowerCase();
+  const estado = texto(filtro?.estado ?? filtro?.status).toLowerCase();
+  const desde = fechaFiltro(filtro?.fechaDesde ?? filtro?.desde);
+  const hasta = fechaFiltro(filtro?.fechaHasta ?? filtro?.hasta);
+  const registros = original.filter((pago) => {
+    const coincideTexto = !textoFiltro
+      || normalizar(pago?.numero ?? pago?.numeroPago).includes(textoFiltro)
+      || normalizar(nombreTercero(pago, entidades)).includes(textoFiltro)
+      || normalizar(pago?.notas ?? pago?.notes ?? pago?.concepto ?? pago?.concept).includes(textoFiltro);
+    const fecha = pago?.fecha ?? pago?.date ?? null;
+    const estadoVisible = calcularEstadoPago(pago, fechaActual);
+    return coincideTexto
+      && (!tipo || tipoFiltrable(pago) === tipo)
+      && (!estado || estado === 'todos' || estadoVisible === estado || estadoFiltrable(pago) === estado)
+      && (!desde || (fecha && compararFechas(fecha, desde) >= 0))
+      && (!hasta || (fecha && compararFechas(fecha, hasta) <= 0));
+  });
+  return construirResultado(registros, {}, sumarCentavos(registros.map(totalPago)));
+}
+
+export function filtrarReportes(reportes = [], filtro = {}) {
+  const original = Array.isArray(reportes) ? reportes : [];
+  const validacion = validarFiltro(filtro);
+  if (!validacion.valido) return construirResultado([...original], validacion.errores, 0);
+  const periodo = texto(filtro?.periodo ?? filtro?.periodoId);
+  const registros = !periodo
+    ? [...original]
+    : original.filter((reporte) => (
+      periodoFiltrable(reporte) === periodo
+      || texto(reporte?.periodo?.id ?? reporte?.periodo?.nombre) === periodo
+    ));
+  return construirResultado(registros, {}, 0);
+}
+
+export function filtrarAsientos(asientos = [], filtro = {}) {
+  return filtrarAsientosDetallado(asientos, filtro).registros;
+}
+
+export function filtrarPagos(pagos = [], entidades = [], filtro = {}, fechaActual = fechaHoyISO()) {
+  return filtrarPagosDetallado(pagos, entidades, filtro, fechaActual).registros;
+}
+
+export function mostrarTotalResultados(id, cantidad, totalCentavos = 0) {
+  if (typeof globalThis.document === 'undefined') return null;
+  const elemento = globalThis.document.getElementById(id);
+  if (!elemento) return null;
+  elemento.textContent = `${cantidad} registro(s) · ${formatearCLP(totalCentavos || 0)}`;
+  elemento.setAttribute('role', 'status');
+  return elemento;
 }

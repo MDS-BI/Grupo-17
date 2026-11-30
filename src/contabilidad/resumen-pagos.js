@@ -1,79 +1,60 @@
-import { sumarCentavos, formatearCLP } from './dinero.js';
+import { formatearCLP, sumarCentavos } from './dinero.js';
 import { compararFechas, fechaHoyISO } from './fechas.js';
 
-function texto(valor) {
-  return String(valor ?? '').trim();
+function estadoPersistido(pago) {
+  return String(pago?.estado ?? pago?.status ?? 'pendiente').trim().toLowerCase();
 }
 
-function estadoVisible(pago, fechaActual) {
-  const estado = texto(pago?.status ?? pago?.estado);
+function vencimientoPago(pago) {
+  return pago?.vencimiento ?? pago?.fechaVencimiento ?? pago?.dueDate ?? null;
+}
+
+function montoPago(pago) {
+  const monto = pago?.monto ?? pago?.amount ?? 0;
+  return Number.isInteger(monto) ? monto : 0;
+}
+
+export function calcularEstadoPago(pago, fechaActual = fechaHoyISO()) {
+  const estado = estadoPersistido(pago);
   if (estado === 'anulado') return 'anulado';
   if (estado === 'pagado') return 'pagado';
-  const vencimiento = pago?.fechaVencimiento ?? pago?.vencimiento;
+  const vencimiento = vencimientoPago(pago);
   if (vencimiento && compararFechas(vencimiento, fechaActual) < 0) return 'vencido';
   return 'pendiente';
 }
 
-function categoriaDe(pago) {
-  return texto(pago?.categoria) || texto(pago?.tipo) || 'sinCategoria';
+export function resumirPagos(pagos = [], fechaActual = fechaHoyISO()) {
+  const resumen = {
+    pendiente: { cantidad: 0, totalCentavos: 0 },
+    pagado: { cantidad: 0, totalCentavos: 0 },
+    vencido: { cantidad: 0, totalCentavos: 0 }
+  };
+  const montos = { pendiente: [], pagado: [], vencido: [] };
+
+  for (const pago of pagos || []) {
+    const estado = calcularEstadoPago(pago, fechaActual);
+    if (estado === 'anulado') continue;
+    resumen[estado].cantidad += 1;
+    montos[estado].push(montoPago(pago));
+  }
+  for (const estado of Object.keys(resumen)) {
+    resumen[estado].totalCentavos = sumarCentavos(montos[estado]);
+  }
+  return resumen;
 }
 
-export function calcularResumenPagos(pagos = [], fechaActual = fechaHoyISO()) {
-  const grupos = { pendiente: [], pagado: [], vencido: [] };
-  let anulados = 0;
+export function filtrarPagosEstado(pagos = [], filtro = 'todos', fechaActual = fechaHoyISO()) {
+  const estadoFiltro = String(filtro ?? 'todos').trim().toLowerCase();
+  if (!estadoFiltro || estadoFiltro === 'todos' || estadoFiltro === 'todas') return [...(pagos || [])];
+  return (pagos || []).filter((pago) => calcularEstadoPago(pago, fechaActual) === estadoFiltro);
+}
 
-  (pagos || []).forEach((pago) => {
-    const estado = estadoVisible(pago, fechaActual);
-    if (estado === 'anulado') {
-      anulados += 1;
-      return;
+export function formatearResumen(resumen = {}) {
+  return Object.fromEntries(['pendiente', 'pagado', 'vencido'].map((estado) => [
+    estado,
+    {
+      cantidad: resumen?.[estado]?.cantidad ?? 0,
+      total: formatearCLP(resumen?.[estado]?.totalCentavos ?? 0)
     }
-    grupos[estado].push(pago);
-  });
-
-  const resultado = {};
-  Object.entries(grupos).forEach(([estado, lista]) => {
-    const totalCentavos = sumarCentavos(lista.map((pago) => pago?.amount ?? 0));
-    resultado[estado] = {
-      cantidad: lista.length,
-      totalCentavos,
-      total: formatearCLP(totalCentavos)
-    };
-  });
-  resultado.anulados = anulados;
-  resultado.totalCentavos = sumarCentavos(Object.values(resultado)
-    .filter((grupo) => grupo && typeof grupo === 'object' && 'totalCentavos' in grupo)
-    .map((grupo) => grupo.totalCentavos));
-  resultado.total = formatearCLP(resultado.totalCentavos);
-  return resultado;
-}
-
-export function filtrarPagosPorRango(pagos = [], desde = null, hasta = null, fechaActual = fechaHoyISO()) {
-  const referencia = fechaActual;
-  return (pagos || []).filter((pago) => {
-    const fecha = pago?.date ?? pago?.fecha ?? referencia;
-    if (desde && compararFechas(fecha, desde) < 0) return false;
-    if (hasta && compararFechas(fecha, hasta) > 0) return false;
-    return true;
-  });
-}
-
-export function agruparPagosPorCategoria(pagos = []) {
-  const grupos = {};
-  (pagos || []).forEach((pago) => {
-    const categoria = categoriaDe(pago);
-    if (!grupos[categoria]) grupos[categoria] = [];
-    grupos[categoria].push(pago);
-  });
-  const resultado = {};
-  Object.entries(grupos).forEach(([categoria, lista]) => {
-    const totalCentavos = sumarCentavos(lista.map((pago) => pago?.amount ?? 0));
-    resultado[categoria] = {
-      cantidad: lista.length,
-      totalCentavos,
-      total: formatearCLP(totalCentavos),
-      pagos: lista
-    };
-  });
-  return resultado;
+  ]));
 }

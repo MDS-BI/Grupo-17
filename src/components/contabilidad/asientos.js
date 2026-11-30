@@ -1,124 +1,121 @@
-import { obtenerAccionesParaFila } from '../../contabilidad/acciones-tabla.js';
-import { sumarCentavos } from '../../contabilidad/dinero.js';
-import { obtenerColumnasTabla } from '../../contabilidad/interfaz-config.js';
-import { puedeEjecutar } from '../../contabilidad/permisos.js';
-import { renderFiltrosMovimientos } from '../filtros.js';
-import { renderFormularioAsiento } from '../formularios.js';
-import { renderTabla } from '../tabla.js';
+import { totalesAsiento } from '../../contabilidad/asientos.js';
+import { filtrarAsientosDetallado } from '../../contabilidad/filtros-movimientos.js';
+import { formatearFecha, formatearFechaHora } from '../../contabilidad/fechas.js';
+import { tieneAcceso } from '../../contabilidad/permisos.js';
+import { renderizarMensaje } from '../alertas.js';
+import { renderizarFiltros, renderizarResultadoFiltrado } from '../filtros.js';
+import { renderizarFormularioAsiento } from '../formularios.js';
+import { obtenerMapaNavegacion } from '../menu.js';
+import { renderizarTabla } from '../tabla.js';
+import { escapeHtml, formatearMonto, insigniaEstado, renderizarBoton } from '../utiles.js';
 
-function lista(valor) {
-  return Array.isArray(valor) ? valor : [];
+function rolDe(sesion) {
+  return String(sesion?.rolId ?? sesion?.rol_id ?? sesion?.rol ?? '').toLowerCase();
 }
 
-function objeto(valor) {
-  return valor && typeof valor === 'object' ? valor : {};
+function tieneAccesoVista(sesion) {
+  if (!sesion) return true;
+  const rolId = rolDe(sesion);
+  const roles = obtenerMapaNavegacion().asientos.roles;
+  return tieneAcceso('asientos', sesion) && (!rolId || roles.includes(rolId));
 }
 
-function texto(valor) {
-  return String(valor ?? '').trim();
+function nombreCuenta(cuentas, referencia) {
+  const cuenta = cuentas.find((item) => (
+    (item?.id ?? item?.codigo) === referencia || item?.codigo === referencia
+  ));
+  if (!cuenta) return String(referencia ?? '');
+  return `${cuenta?.codigo ?? ''} - ${cuenta?.nombre ?? ''}`.replace(/^- /, '');
 }
 
-function centavosDe(valor) {
-  if (Number.isInteger(valor)) return valor;
-  try {
-    return Number(String(valor ?? 0)) || 0;
-  } catch {
-    return 0;
+export function renderizarDetalleAsiento(asiento = {}, lineas = [], cuentas = []) {
+  const filas = lineas.map((linea, indice) => `<tr>
+    <td>${indice + 1}</td>
+    <td>${escapeHtml(nombreCuenta(cuentas, linea?.cuentaId ?? linea?.cuenta ?? ''))}</td>
+    <td>${escapeHtml(linea?.descripcion ?? '')}</td>
+    <td class="importe">${escapeHtml(formatearMonto(linea?.debe ?? 0))}</td>
+    <td class="importe">${escapeHtml(formatearMonto(linea?.haber ?? 0))}</td>
+  </tr>`).join('');
+  const totales = totalesAsiento(lineas);
+  return `<section class="detalle-asiento" data-detalle-asiento="${escapeHtml(asiento?.id ?? '')}" aria-label="Detalle del asiento">
+    <header><h3>${escapeHtml(asiento?.numero ?? '')}</h3><p>${escapeHtml(asiento?.descripcion ?? '')}</p></header>
+    <dl class="datos-detalle">
+      <div><dt>Fecha</dt><dd>${escapeHtml(formatearFecha(asiento?.fecha))}</dd></div>
+      <div><dt>Estado</dt><dd>${insigniaEstado(asiento?.estado ?? '')}</dd></div>
+      <div><dt>Periodo</dt><dd>${escapeHtml(asiento?.periodoId ?? '')}</dd></div>
+    </dl>
+    <table class="tabla-datos"><caption>Líneas del asiento</caption>
+      <thead><tr><th scope="col">N°</th><th scope="col">Cuenta</th><th scope="col">Descripción</th><th scope="col">Debe (CLP)</th><th scope="col">Haber (CLP)</th></tr></thead>
+      <tbody>${filas}</tbody>
+      <tfoot><tr><th scope="row" colspan="3">Totales</th><td class="importe">${escapeHtml(formatearMonto(totales.totalDebe))}</td><td class="importe">${escapeHtml(formatearMonto(totales.totalHaber))}</td></tr></tfoot>
+    </table>
+  </section>`;
+}
+
+export function renderizarHistorialAsiento(eventos = []) {
+  const lista = Array.isArray(eventos) ? eventos : [];
+  if (lista.length === 0) return '<p class="estado-vacio" role="status">Sin historial disponible.</p>';
+  const filas = lista.map((evento) => `<tr>
+    <td>${escapeHtml(formatearFechaHora(evento?.fechaHora ?? evento?.fecha))}</td>
+    <td>${escapeHtml(evento?.accion ?? '')}</td>
+    <td>${escapeHtml(evento?.detalle ?? '')}</td>
+    <td>${escapeHtml(evento?.usuarioNombre ?? evento?.usuarioRut ?? '')}</td>
+  </tr>`).join('');
+  return `<section class="historial-asiento" data-historial-asiento aria-label="Historial del asiento">
+    <table class="tabla-datos"><caption>Historial de cambios</caption>
+      <thead><tr><th scope="col">Fecha y hora</th><th scope="col">Acción</th><th scope="col">Detalle</th><th scope="col">Usuario</th></tr></thead>
+      <tbody>${filas}</tbody>
+    </table>
+  </section>`;
+}
+
+export function renderizarAsientos(contexto = {}) {
+  const sesion = contexto.sesion ?? null;
+  if (!tieneAccesoVista(sesion)) {
+    return `<section class="vista-asientos" data-vista="asientos">${renderizarMensaje('error', 'Acceso no disponible')}</section>`;
   }
-}
-
-function anchoDe(estado, filtros) {
-  return texto(filtros.ancho ?? estado.ancho) === 'movil' ? 'movil' : 'escritorio';
-}
-
-function cuentasIndice(cuentas) {
-  const mapa = new Map();
-  lista(cuentas).forEach((cuenta) => {
-    const claveCuenta = texto(cuenta?.id ?? cuenta?.code ?? cuenta?.codigo);
-    if (claveCuenta) mapa.set(claveCuenta, cuenta);
-  });
-  return mapa;
-}
-
-function nombreCuenta(cuenta) {
-  const etiqueta = `${texto(cuenta?.code ?? cuenta?.codigo)} ${texto(cuenta?.name ?? cuenta?.nombre)}`.trim();
-  return etiqueta || 'Cuenta sin nombre';
-}
-
-function asientosDe(estado) {
-  const indiceCuentas = cuentasIndice(estado.cuentas);
-  const lineasPorAsiento = new Map();
-  lista(estado.lineas).forEach((linea) => {
-    const clave = texto(linea?.asiento_id ?? linea?.asientoId ?? linea?.idAsiento);
-    if (!clave) return;
-    if (!lineasPorAsiento.has(clave)) lineasPorAsiento.set(clave, []);
-    lineasPorAsiento.get(clave).push(linea);
-  });
-  const origen = lista(estado.asientos ?? estado.registros ?? estado.resultados ?? estado.datos);
-  return origen.map((asiento) => {
-    const id = texto(asiento?.id);
-    const lineas = lista(asiento?.lineas ?? lineasPorAsiento.get(id));
-    const debito = asiento?.debito !== undefined
-      ? centavosDe(asiento.debito)
-      : sumarCentavos(lineas.map((linea) => centavosDe(linea?.debit ?? linea?.debito)));
-    const credito = asiento?.credito !== undefined
-      ? centavosDe(asiento.credito)
-      : sumarCentavos(lineas.map((linea) => centavosDe(linea?.credit ?? linea?.credito)));
-    const cuentas = lineas.map((linea) => {
-      const clave = texto(linea?.cuenta_id ?? linea?.idCuenta ?? linea?.cuenta);
-      return nombreCuenta(indiceCuentas.get(clave) || { code: clave });
-    });
-    return {
-      ...asiento,
-      id: id || texto(asiento?.numero),
-      numero: texto(asiento?.numero ?? asiento?.id),
-      fecha: texto(asiento?.date ?? asiento?.fecha),
-      concepto: texto(asiento?.concept ?? asiento?.concepto ?? asiento?.glosa),
-      cuentas: cuentas.length ? cuentas.join(', ') : (texto(asiento?.cuentas) || 'Sin cuentas'),
-      debito,
-      credito,
-      estado: texto(asiento?.status ?? asiento?.estado),
-      lineas
-    };
-  });
-}
-
-export function renderVistaAsientos(estado = {}, filtros = {}) {
-  const parametros = objeto(estado);
-  const criterios = objeto(filtros);
-  const asientos = asientosDe(parametros);
-  const sesion = parametros.sesion || null;
-  const ancho = anchoDe(parametros, criterios);
-  const columnas = obtenerColumnasTabla('asientos', ancho);
-  const puedeCrear = !sesion || puedeEjecutar('crear', sesion, 'asientos');
-  const formulario = puedeCrear
-    ? `<section class="panel-formulario">${renderFormularioAsiento(
-      parametros.asientoEditar ?? {},
-      parametros.lineasEditar ?? [],
-      parametros.cuentas ?? [],
-      parametros.periodos ?? []
-    )}</section>`
-    : '';
-
-  return `<section id="vista-asientos" class="vista vista-asientos" data-vista="asientos">
-  <header class="cabecera-vista">
-    <h1>Asientos contables</h1>
-    <p>Registre movimientos con partida doble y revise su estado.</p>
-  </header>
-  <div data-filtros-asientos>
-    ${renderFiltrosMovimientos(criterios)}
-  </div>
-  ${formulario}
-  ${renderTabla({
-    idTabla: 'tabla-asientos',
-    titulo: 'Asientos contables',
-    tipo: 'asiento',
+  const asientos = Array.isArray(contexto.asientos) ? contexto.asientos : [];
+  const cuentas = Array.isArray(contexto.cuentas) ? contexto.cuentas : [];
+  const periodos = Array.isArray(contexto.periodos) ? contexto.periodos : [];
+  const resultado = filtrarAsientosDetallado(asientos, contexto.valoresFiltros ?? {});
+  const columnas = [
+    { clave: 'numero', etiqueta: 'Número' },
+    { clave: 'fecha', etiqueta: 'Fecha' },
+    { clave: 'descripcion', etiqueta: 'Descripción' },
+    { clave: 'estado', etiqueta: 'Estado' },
+    { clave: 'totalDebe', etiqueta: 'Total debe (CLP)' }
+  ];
+  const editable = sesion ? (contexto.permisos?.acciones ?? ['editar']).includes('editar') : true;
+  const tabla = renderizarTabla({
     columnas,
-    filas: asientos,
-    sesion,
-    ancho,
-    vacio: 'No hay asientos contables registrados.',
-    accionesPorFila: (fila) => obtenerAccionesParaFila(fila, 'asiento', sesion)
-  })}
-</section>`;
+    registros: resultado.registros,
+    tipo: 'asiento',
+    permisos: contexto.permisos ?? sesion,
+    acciones: true,
+    estado: contexto.estado ?? 'listo',
+    mensaje: contexto.mensaje ?? '',
+    orden: contexto.orden ?? null,
+    sentido: contexto.sentido ?? 'asc',
+    ancho: contexto.ancho ?? 'escritorio'
+  });
+  const detalle = contexto.asientoSeleccionado
+    ? renderizarDetalleAsiento(contexto.asientoSeleccionado, contexto.lineasSeleccionadas ?? [], cuentas)
+    : '';
+  const historial = contexto.historialSeleccionado
+    ? renderizarHistorialAsiento(contexto.historialSeleccionado)
+    : '';
+  return `<section class="vista-asientos" data-vista="asientos" aria-labelledby="titulo-asientos">
+    <header class="cabecera-vista"><h1 id="titulo-asientos">Asientos contables</h1>${editable ? renderizarBoton({ etiqueta: 'Nuevo asiento', accion: 'crear-asiento', modificador: 'primario' }) : ''}</header>
+    ${renderizarFormularioAsiento({
+      asiento: { ...(contexto.asiento ?? {}), periodos },
+      lineas: contexto.lineas ?? [],
+      cuentas,
+      errores: contexto.errores ?? {}
+    })}
+    ${renderizarFiltros({ tipo: 'asientos', periodos }, contexto.valoresFiltros ?? {})}
+    ${renderizarResultadoFiltrado(resultado)}
+    ${tabla}
+    ${detalle}
+    ${historial}
+  </section>`;
 }

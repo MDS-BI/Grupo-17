@@ -1,178 +1,123 @@
-import { esFechaISO, formatearFecha } from '../contabilidad/fechas.js';
-import { obtenerAccionesParaFila } from '../contabilidad/acciones-tabla.js';
-import { obtenerColumnasTabla } from '../contabilidad/interfaz-config.js';
-import { escapeHtml, renderBoton, renderEtiquetaEstado, formatearCentavos } from './utiles.js';
+import { claseAccion, obtenerAcciones } from '../contabilidad/acciones-tabla.js';
+import { ordenarRegistros } from '../contabilidad/interfaz-config.js';
+import { escapeHtml, formatearFecha, formatearMonto, insigniaEstado } from './utiles.js';
 
-const ETIQUETAS_ACCION = new Map([
-  ['editar', 'Editar'],
-  ['eliminar', 'Eliminar'],
-  ['cambiarEstado', 'Cambiar estado'],
-  ['cerrar', 'Cerrar'],
-  ['ver', 'Ver'],
-  ['verHistorial', 'Ver historial'],
-  ['verAuditoria', 'Ver auditoría'],
-  ['exportarPDF', 'Exportar PDF'],
-  ['exportarExcel', 'Exportar Excel']
-]);
-
-const TIPO_COLUMNAS = new Map([
-  ['cuenta', 'cuentas'],
-  ['asiento', 'asientos'],
-  ['pago', 'pagos'],
-  ['periodo', 'periodos'],
-  ['reporte', 'reportes'],
-  ['auditoria', 'auditoria']
-]);
-
-function texto(valor) {
-  return String(valor ?? '').trim();
-}
-
-function lista(valor) {
-  return Array.isArray(valor) ? valor : [];
-}
+const ACCIONES_DATO = {
+  'Ver detalle': 'ver-detalle',
+  Editar: 'editar',
+  Aprobar: 'aprobar',
+  Eliminar: 'eliminar',
+  Anular: 'anular',
+  Historial: 'historial',
+  'Marcar pagado': 'marcar-pagado',
+  Cerrar: 'cerrar-periodo'
+};
 
 function normalizarColumnas(columnas) {
-  return lista(columnas)
-    .filter((columna) => columna && columna.visible !== false && texto(columna.clave))
-    .map((columna) => (typeof columna === 'string'
-      ? { clave: columna, etiqueta: columna.charAt(0).toUpperCase() + columna.slice(1) }
-      : { ...columna, etiqueta: columna.etiqueta ?? columna.clave }));
+  return (Array.isArray(columnas) ? columnas : []).map((columna) => (
+    typeof columna === 'string' ? { clave: columna, etiqueta: columna } : { ...columna }
+  ));
 }
 
-function columnasDe(config) {
-  if (config.columnas) return normalizarColumnas(config.columnas);
-  const tipoColumnas = TIPO_COLUMNAS.get(texto(config.tipo)) || texto(config.tipo) || 'asientos';
-  return normalizarColumnas(obtenerColumnasTabla(tipoColumnas, config.ancho));
+function tipoColumna(columna) {
+  if (columna.tipo) return columna.tipo;
+  const clave = String(columna.clave ?? '').toLowerCase();
+  if (clave.includes('fecha') || clave.includes('vencimiento')) return 'fecha';
+  if (/monto|importe|debe|haber|saldo|centavos|valor|total/.test(clave)) return 'centavos';
+  if (clave.includes('estado')) return 'estado';
+  return 'texto';
 }
 
-function valorDe(fila, clave) {
-  if (fila && Object.prototype.hasOwnProperty.call(fila, clave)) return fila[clave];
-  return '';
-}
-
-function celdaDe(valor, columna) {
-  if (columna.tipo === 'acciones' || columna.clave === 'acciones') return String(valor ?? '');
-  if (columna.tipo === 'estado') return renderEtiquetaEstado(valor);
-  if (columna.tipo === 'centavos') return formatearCentavos(valor);
-  if (columna.tipo === 'fecha' && esFechaISO(texto(valor))) return formatearFecha(texto(valor));
-  if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
+export function renderizarCelda(valor, tipo) {
+  if (tipo === 'html') return String(valor ?? '');
+  if (valor === null || valor === undefined || valor === '') return '—';
+  if (tipo === 'centavos') return escapeHtml(formatearMonto(valor));
+  if (tipo === 'fecha') return escapeHtml(formatearFecha(valor));
+  if (tipo === 'estado') return insigniaEstado(valor);
   return escapeHtml(valor);
 }
 
-function atributosFila(fila) {
-  const partes = [];
-  if (fila?.id !== undefined && fila?.id !== null) partes.push(` data-id="${escapeHtml(fila.id)}"`);
-  if (fila?.numero !== undefined && fila?.numero !== null) partes.push(` data-numero="${escapeHtml(fila.numero)}"`);
-  if (fila?.atributos && typeof fila.atributos === 'object') {
-    Object.entries(fila.atributos).forEach(([clave, valor]) => {
-      if (valor !== undefined && valor !== null && valor !== false) {
-        partes.push(` ${clave}="${escapeHtml(valor)}"`);
+export function renderizarAccionesTabla(tipo, estado, permisos = null) {
+  const acciones = obtenerAcciones(tipo, estado, permisos);
+  if (acciones.length === 0) return '<span class="sin-acciones">—</span>';
+  const botones = acciones.map((etiqueta) => {
+    const modificador = claseAccion(etiqueta);
+    const dato = ACCIONES_DATO[etiqueta] ?? 'ver-detalle';
+    return `<button type="button" class="btn-accion btn-accion-${escapeHtml(modificador)}" data-accion-tabla data-accion="${escapeHtml(dato)}" aria-label="${escapeHtml(etiqueta)}">${escapeHtml(etiqueta)}</button>`;
+  }).join('');
+  return `<div class="acciones-tabla" data-acciones-tabla role="group" aria-label="Acciones de la fila">${botones}</div>`;
+}
+
+export function renderizarEstadoVista(estado = 'listo', mensaje = '') {
+  const texto = String(mensaje ?? '').trim();
+  let contenido = '';
+  let oculto = '';
+  let tipoDato = estado;
+  if (estado === 'cargando') {
+    contenido = 'Cargando…';
+  } else if (estado === 'vacio') {
+    contenido = texto || 'No hay registros para mostrar.';
+  } else if (estado === 'error') {
+    contenido = texto || 'No se pudo cargar la información.';
+  } else {
+    tipoDato = 'listo';
+    oculto = 'hidden';
+  }
+  return `<div class="estado-vista estado-vista-${escapeHtml(tipoDato)}" data-estado-vista data-estado="${escapeHtml(tipoDato)}" role="status" ${oculto}>${escapeHtml(contenido)}</div>`;
+}
+
+export function renderizarTabla({
+  columnas = [],
+  registros = [],
+  tipo = '',
+  permisos = null,
+  acciones = true,
+  estado = 'listo',
+  mensaje = '',
+  orden = null,
+  sentido = 'asc',
+  ancho = 'escritorio'
+} = {}) {
+  const original = Array.isArray(registros) ? registros : [];
+  const esMovil = ancho !== 'escritorio';
+  const definiciones = normalizarColumnas(columnas)
+    .filter((columna) => !(esMovil && columna.ocultarEnMovil));
+  const conAcciones = definiciones.some((columna) => columna.clave === 'acciones');
+  if (acciones && !conAcciones) definiciones.push({ clave: 'acciones', etiqueta: 'Acciones', tipo: 'html' });
+  const filasOrdenadas = orden ? ordenarRegistros(original, orden, sentido) : [...original];
+  const cabeceras = definiciones.map((columna) => {
+    const direccion = orden === columna.clave
+      ? (sentido === 'desc' ? 'descending' : 'ascending')
+      : 'none';
+    const indicador = direccion === 'ascending' ? ' ↑' : direccion === 'descending' ? ' ↓' : ' ↕';
+    return `<th scope="col" data-ordenar="${escapeHtml(columna.clave)}" aria-sort="${direccion}">${escapeHtml(columna.etiqueta)}<span aria-hidden="true">${indicador}</span></th>`;
+  }).join('');
+  const cuerpo = filasOrdenadas.map((registro) => {
+    const estadoFila = String(registro?.estado ?? registro?.status ?? '');
+    const celdas = definiciones.map((columna) => {
+      if (columna.clave === 'acciones') {
+        return `<td>${acciones ? renderizarAccionesTabla(tipo, estadoFila, permisos) : renderizarCelda(registro?.[columna.clave], 'html')}</td>`;
       }
-    });
-  }
-  return partes.join('');
-}
-
-export function renderAccionesFila(acciones = [], fila = {}) {
-  const botones = lista(acciones).map((item) => {
-    const accion = typeof item === 'string' ? { accion: item } : (item || {});
-    const nombre = texto(accion.accion ?? accion.nombre);
-    const etiqueta = texto(accion.etiqueta) || ETIQUETAS_ACCION.get(nombre) || nombre || 'Acción';
-    const variante = texto(accion.variante)
-      || (['eliminar', 'anular'].includes(nombre) ? 'peligro' : 'secundario');
-    const datos = {
-      id: fila?.id ?? fila?.numero ?? fila?.codigo ?? '',
-      ...(accion.datos && typeof accion.datos === 'object' ? accion.datos : {})
-    };
-
-    return renderBoton({
-      texto: etiqueta,
-      accion: nombre,
-      variante,
-      deshabilitado: accion.deshabilitada === true || accion.deshabilitado === true,
-      titulo: accion.motivo ?? accion.titulo ?? '',
-      datos
-    });
-  }).join('');
-
-  return `<div class="acciones-tabla" data-acciones-tabla="true" role="group" aria-label="Acciones de fila">${botones || '<span class="sin-acciones">Sin acciones disponibles.</span>'}</div>`;
-}
-
-export function renderFila(config = {}) {
-  const parametros = config || {};
-  const columnas = normalizarColumnas(parametros.columnas);
-  const fila = parametros.fila && typeof parametros.fila === 'object' ? parametros.fila : {};
-  const conAcciones = columnas.some((columna) => columna.clave === 'acciones' || columna.tipo === 'acciones');
-  let accionesHtml = '';
-
-  if (conAcciones) {
-    if (typeof parametros.acciones === 'string') accionesHtml = parametros.acciones;
-    else {
-      const acciones = lista(parametros.acciones).length
-        ? lista(parametros.acciones)
-        : (parametros.tipo
-          ? obtenerAccionesParaFila(fila, parametros.tipo, parametros.sesion || null, {
-            fechaActual: parametros.fechaActual,
-            ...(parametros.opcionesAcciones && typeof parametros.opcionesAcciones === 'object'
-              ? parametros.opcionesAcciones
-              : {})
-          })
-          : []);
-      accionesHtml = renderAccionesFila(acciones, fila);
-    }
-  }
-
-  const celdas = columnas.map((columna) => {
-    const valor = columna.clave === 'acciones'
-      ? accionesHtml
-      : celdaDe(valorDe(fila, columna.clave), columna);
-    return `<td data-columna="${escapeHtml(columna.clave)}">${valor}</td>`;
-  }).join('');
-
-  return `<tr${atributosFila(fila)}>${celdas}</tr>`;
-}
-
-export function renderTabla(config = {}) {
-  const parametros = config || {};
-  const columnas = columnasDe(parametros);
-  const filas = lista(parametros.filas ?? parametros.registros ?? parametros.datos);
-  const orden = parametros.orden && typeof parametros.orden === 'object' ? parametros.orden : {};
-  const ordenable = parametros.ordenable !== false;
-  const cabeceras = columnas.map((columna) => {
-    const puedeOrdenar = ordenable && columna.ordenable !== false && columna.tipo !== 'acciones';
-    const sentido = orden.columna === columna.clave ? texto(orden.sentido) : '';
-    const atributosOrden = puedeOrdenar ? ` data-ordenar="${escapeHtml(columna.clave)}"` : '';
-    const ariaSort = sentido
-      ? ` aria-sort="${sentido.toLowerCase() === 'desc' ? 'descending' : 'ascending'}"`
+      const tipoCelda = tipoColumna(columna);
+      let contenido = renderizarCelda(registro?.[columna.clave], tipoCelda);
+      if (columna.clave === 'estado' && String(tipo) === 'periodo') {
+        contenido = `<span data-estado-periodo="${escapeHtml(estadoFila)}">${contenido}</span>`;
+      }
+      return `<td>${contenido}</td>`;
+    }).join('');
+    const idFila = registro?.id ?? registro?.numero ?? '';
+    const atributoId = idFila === '' ? '' : ` data-id="${escapeHtml(idFila)}"`;
+    const atributoPago = String(tipo) === 'pago'
+      ? ` data-pago-id="${escapeHtml(idFila)}" data-estado-pago="${escapeHtml(estadoFila)}"`
       : '';
-    return `<th scope="col" data-columna="${escapeHtml(columna.clave)}"${atributosOrden}${ariaSort}>${escapeHtml(columna.etiqueta)}</th>`;
+    return `<tr data-fila-tabla data-tipo="${escapeHtml(tipo)}" data-estado="${escapeHtml(estadoFila)}"${atributoId}${atributoPago}>${celdas}</tr>`;
   }).join('');
-  const cuerpo = filas.length
-    ? filas.map((fila) => {
-      let acciones = [];
-      if (typeof parametros.accionesPorFila === 'function') acciones = parametros.accionesPorFila(fila);
-      else if (Array.isArray(parametros.acciones)) acciones = parametros.acciones;
-      else if (texto(parametros.tipo)) {
-        acciones = obtenerAccionesParaFila(fila, texto(parametros.tipo), parametros.sesion || null, {
-          fechaActual: parametros.fechaActual,
-          ...(parametros.opcionesAcciones && typeof parametros.opcionesAcciones === 'object'
-            ? parametros.opcionesAcciones
-            : {})
-        });
-      }
-      return renderFila({
-        ...parametros,
-        columnas,
-        fila,
-        acciones
-      });
-    }).join('')
-    : `<tr class="fila-vacia"><td colspan="${Math.max(columnas.length, 1)}" role="status">${escapeHtml(parametros.vacio ?? 'No hay registros.')}</td></tr>`;
-  const idTabla = texto(parametros.idTabla ?? parametros.id) || 'tabla-datos';
-  const caption = parametros.titulo
-    ? `<caption class="tabla-caption">${escapeHtml(parametros.titulo)}</caption>`
-    : '';
-
-  return `<div class="contenedor-tabla"${parametros.tipo ? ` data-tabla="${escapeHtml(parametros.tipo)}"` : ''}><table id="${escapeHtml(idTabla)}" class="tabla-datos">${caption}<thead><tr>${cabeceras}</tr></thead><tbody>${cuerpo}</tbody></table></div>`;
+  return `<div class="tabla-contenedor" data-tabla="${escapeHtml(tipo)}">
+    ${renderizarEstadoVista(estado, mensaje)}
+    <table class="tabla-datos tabla-ordenable">
+      <caption>Listado de ${escapeHtml(tipo || 'registros')}</caption>
+      <thead><tr>${cabeceras}</tr></thead>
+      <tbody>${cuerpo}</tbody>
+    </table>
+  </div>`;
 }

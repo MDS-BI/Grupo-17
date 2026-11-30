@@ -1,357 +1,518 @@
-import { sumarCentavos, formatearCLP } from './dinero.js';
+import { CLAVES, leerColeccion } from './almacenamiento.js';
+import { sumarCentavos } from './dinero.js';
 import { compararFechas } from './fechas.js';
 
 function texto(valor) {
   return String(valor ?? '').trim();
 }
 
-function copiar(registro) {
-  return { ...registro };
+function centavos(valor) {
+  if (typeof valor === 'number' && Number.isInteger(valor)) return valor;
+  const numero = Number(valor);
+  return Number.isInteger(numero) ? numero : 0;
+}
+
+function identificador(registro) {
+  return registro?.id ?? registro?.cuentaId ?? null;
+}
+
+function codigoCuenta(cuenta) {
+  return texto(cuenta?.codigo ?? cuenta?.code ?? cuenta?.numero ?? cuenta?.number);
+}
+
+function cuentaPorReferencia(cuentas, referencia) {
+  if (referencia === null || referencia === undefined || referencia === '') return null;
+  return (cuentas || []).find((cuenta) => (
+    identificador(cuenta) === referencia
+    || codigoCuenta(cuenta) === texto(referencia)
+    || cuenta?.code === referencia
+  )) ?? null;
+}
+
+function tipoCuenta(cuenta) {
+  return texto(cuenta?.tipo ?? cuenta?.type).toLowerCase();
+}
+
+function naturalezaCuenta(cuenta) {
+  const naturaleza = texto(cuenta?.naturaleza ?? cuenta?.naturalBalance ?? cuenta?.balance).toLowerCase();
+  if (['deudora', 'debit', 'debe'].includes(naturaleza)) return 'deudora';
+  if (['acreedora', 'credit', 'haber'].includes(naturaleza)) return 'acreedora';
+  return ['activo', 'gasto'].includes(tipoCuenta(cuenta)) ? 'deudora' : 'acreedora';
 }
 
 function esAprobado(asiento) {
-  return texto(asiento?.status ?? asiento?.estado) === 'aprobado';
+  return texto(asiento?.estado ?? asiento?.status).toLowerCase() === 'aprobado';
 }
 
-function dentroDePeriodos(fecha, periodos) {
-  if (!(periodos || []).length) return true;
-  return periodos.some((periodo) => {
-    const inicio = periodo?.startDate ?? periodo?.fechaInicio;
-    const fin = periodo?.endDate ?? periodo?.fechaFin;
-    return Boolean(inicio && fin && compararFechas(fecha, inicio) >= 0 && compararFechas(fecha, fin) <= 0);
-  });
+function fechaAsiento(asiento) {
+  return asiento?.fecha ?? asiento?.date ?? null;
 }
 
-function asientosAprobados(asientos = [], periodos = []) {
-  return (asientos || []).filter((asiento) => esAprobado(asiento) && dentroDePeriodos(
-    asiento?.date ?? asiento?.fecha,
-    periodos
+function idAsiento(asiento) {
+  return asiento?.id ?? null;
+}
+
+function periodoIdAsiento(asiento) {
+  return asiento?.periodoId ?? asiento?.period_id ?? asiento?.periodo ?? null;
+}
+
+function identificadorPeriodo(periodo) {
+  return periodo?.id ?? periodo?.periodoId ?? periodo?.period_id ?? null;
+}
+
+function fechaInicioPeriodo(periodo) {
+  return periodo?.startDate ?? periodo?.fechaInicio ?? periodo?.fechaInicial ?? null;
+}
+
+function fechaFinPeriodo(periodo) {
+  return periodo?.endDate ?? periodo?.fechaFin ?? periodo?.fechaFinal ?? null;
+}
+
+function etiquetaPeriodo(periodo) {
+  return texto(periodo?.nombre ?? periodo?.name ?? periodo?.periodo)
+    || String(fechaInicioPeriodo(periodo) ?? identificadorPeriodo(periodo) ?? '');
+}
+
+function enPeriodo(asiento, periodo) {
+  if (!periodo) return false;
+  const idPeriodo = identificadorPeriodo(periodo);
+  if (idPeriodo && idPeriodo === periodoIdAsiento(asiento)) return true;
+  const fecha = fechaAsiento(asiento);
+  const inicio = fechaInicioPeriodo(periodo);
+  const fin = fechaFinPeriodo(periodo);
+  return Boolean(fecha && inicio && fin
+    && compararFechas(fecha, inicio) >= 0
+    && compararFechas(fecha, fin) <= 0);
+}
+
+function cuentaIdLinea(linea) {
+  return linea?.cuentaId ?? linea?.cuenta_id ?? linea?.idCuenta ?? linea?.cuenta ?? linea?.accountId ?? null;
+}
+
+function debeLinea(linea) {
+  return centavos(linea?.debe ?? linea?.debit ?? linea?.debito ?? 0);
+}
+
+function haberLinea(linea) {
+  return centavos(linea?.haber ?? linea?.credit ?? linea?.credito ?? 0);
+}
+
+function lineasDisponibles(asientos = [], lineas = null) {
+  if (Array.isArray(lineas) && lineas.length > 0) return lineas;
+  const anidadas = (asientos || []).flatMap((asiento) => (
+    (asiento?.lineas ?? asiento?.detalle ?? []).map((linea) => ({
+      ...linea,
+      asientoId: linea?.asientoId ?? idAsiento(asiento),
+      numeroAsiento: linea?.numeroAsiento ?? asiento?.numero ?? asiento?.numeroAsiento ?? ''
+    }))
+  ));
+  if (anidadas.length > 0) return anidadas;
+  return leerColeccion(CLAVES.lineas, []);
+}
+
+function lineasDeAsientos(asientos, lineas) {
+  const ids = new Set((asientos || []).map(idAsiento));
+  const numeros = new Set((asientos || []).map((asiento) => asiento?.numero ?? asiento?.numeroAsiento));
+  return lineas.filter((linea) => (
+    ids.has(linea?.asientoId ?? linea?.asiento_id)
+    || numeros.has(linea?.numeroAsiento ?? linea?.numero)
   ));
 }
 
-function lineasAprobadas(asientos, lineas = []) {
-  if (!(asientos || []).length) return (lineas || []).map(copiar);
-  const ids = new Set(asientos.map((asiento) => asiento.id));
-  return (lineas || []).filter((linea) => ids.has(linea?.asiento_id)).map(copiar);
+function saldoNatural(naturaleza, debe, haber) {
+  return naturaleza === 'deudora' ? sumarCentavos([debe, -haber]) : sumarCentavos([haber, -debe]);
 }
 
-function indiceCuentas(cuentas = []) {
-  const mapa = new Map();
-  (cuentas || []).forEach((cuenta) => {
-    if (cuenta?.id) mapa.set(cuenta.id, cuenta);
-    if (cuenta?.code) mapa.set(cuenta.code, cuenta);
-  });
-  return mapa;
+export function asientosAprobadosDelPeriodo(periodoId, asientos = []) {
+  if (!periodoId) return (asientos || []).filter(esAprobado);
+  return (asientos || []).filter((asiento) => esAprobado(asiento) && (
+    periodoIdAsiento(asiento) === periodoId
+    || texto(periodoId).endsWith(String(fechaAsiento(asiento) ?? '').slice(0, 7))
+  ));
 }
 
-function cuentaDeLinea(linea, cuentas) {
-  const id = linea?.cuenta_id ?? linea?.idCuenta ?? linea?.cuenta;
-  return cuentas.get(id) || cuentas.get(String(id)) || null;
-}
+export function obtenerMovimientos(asientos = [], lineas = [], cuentas = [], periodoId = null) {
+  const aprobados = (asientos || []).filter(esAprobado);
+  const seleccionados = periodoId ? aprobados.filter((asiento) => (
+    periodoIdAsiento(asiento) === periodoId
+    || texto(periodoId).endsWith(String(fechaAsiento(asiento) ?? '').slice(0, 7))
+  )) : aprobados;
+  const disponibles = lineasDisponibles(seleccionados, lineas);
+  const porAsiento = new Map(seleccionados.map((asiento) => [idAsiento(asiento), asiento]));
 
-function tipoDeCuenta(cuenta) {
-  const tipo = texto(cuenta?.type ?? cuenta?.tipo).toLowerCase();
-  return ['activo', 'pasivo', 'patrimonio', 'ingreso', 'gasto'].includes(tipo) ? tipo : null;
-}
-
-function importeLinea(linea, campo) {
-  const valor = linea?.[campo];
-  return Number.isInteger(valor) ? valor : 0;
-}
-
-function saldosPorCuenta(cuentas = [], lineas = []) {
-  const mapa = indiceCuentas(cuentas);
-  const acumulados = new Map();
-  (cuentas || []).forEach((cuenta) => {
-    acumulados.set(cuenta.id, {
-      cuentaId: cuenta.id,
-      codigo: cuenta.code ?? cuenta.codigo ?? '',
-      nombre: cuenta.name ?? cuenta.nombre ?? '',
-      tipo: tipoDeCuenta(cuenta),
-      normalBalance: cuenta.normalBalance ?? (['activo', 'gasto'].includes(tipoDeCuenta(cuenta)) ? 'debit' : 'credit'),
-      debitos: 0,
-      creditos: 0
-    });
-  });
-  (lineas || []).forEach((linea) => {
-    const cuenta = cuentaDeLinea(linea, mapa);
-    if (!cuenta) return;
-    const destino = acumulados.get(cuenta.id);
-    if (!destino) return;
-    destino.debitos += importeLinea(linea, 'debit');
-    destino.creditos += importeLinea(linea, 'credit');
-  });
-  acumulados.forEach((registro) => {
-    registro.saldo = registro.debitos - registro.creditos;
-    registro.saldoDeudor = registro.normalBalance === 'debit' ? Math.max(registro.saldo, 0) : Math.max(-registro.saldo, 0);
-    registro.saldoAcreedor = registro.normalBalance === 'debit' ? Math.max(-registro.saldo, 0) : Math.max(registro.saldo, 0);
-    registro.saldoFormateado = formatearCLP(registro.saldo);
-  });
-  return acumulados;
-}
-
-function listaSaldos(cuentas = [], lineas = []) {
-  return Array.from(saldosPorCuenta(cuentas, lineas).values())
-    .sort((primera, segunda) => texto(primera.codigo).localeCompare(texto(segunda.codigo)));
-}
-
-function codigoEs(cuenta, codigo) {
-  return texto(cuenta?.code ?? cuenta?.codigo) === codigo;
-}
-
-export function calcularResumen(periodos = [], cuentas = [], asientos = [], pagos = [], lineas = []) {
-  const aprobados = asientosAprobados(asientos, periodos);
-  const usadas = lineasAprobadas(aprobados, lineas);
-  const mapa = indiceCuentas(cuentas);
-  const saldos = saldosPorCuenta(cuentas, usadas);
-  const porCuenta = {};
-
-  saldos.forEach((registro, id) => {
-    const detalle = { ...registro };
-    porCuenta[id] = detalle;
-    if (registro.codigo) porCuenta[registro.codigo] = detalle;
-  });
-
-  let ingresos = 0;
-  let gastos = 0;
-  usadas.forEach((linea) => {
-    const cuenta = cuentaDeLinea(linea, mapa);
-    const tipo = tipoDeCuenta(cuenta);
-    if (tipo === 'ingreso') ingresos += importeLinea(linea, 'credit') - importeLinea(linea, 'debit');
-    if (tipo === 'gasto') gastos += importeLinea(linea, 'debit') - importeLinea(linea, 'credit');
-  });
-
-  const caja = Array.from(saldos.values())
-    .filter((registro) => codigoEs({ code: registro.codigo }, '1010') || texto(registro.nombre).toLowerCase() === 'caja')
-    .reduce((total, registro) => total + registro.debitos - registro.creditos, 0);
-  const bancos = Array.from(saldos.values())
-    .filter((registro) => codigoEs({ code: registro.codigo }, '1020') || texto(registro.nombre).toLowerCase() === 'bancos')
-    .reduce((total, registro) => total + registro.debitos - registro.creditos, 0);
-
-  return {
-    ingresos,
-    gastos,
-    resultado: ingresos - gastos,
-    caja,
-    bancos,
-    porCuenta,
-    totales: {
-      ingresos: formatearCLP(ingresos),
-      gastos: formatearCLP(gastos),
-      resultado: formatearCLP(ingresos - gastos),
-      caja: formatearCLP(caja),
-      bancos: formatearCLP(bancos)
-    },
-    cantidadAsientos: aprobados.length,
-    cantidadPagos: (pagos || []).filter((pago) => texto(pago?.status ?? pago?.estado) !== 'anulado').length
-  };
-}
-
-export function calcularSaldosCuentas(cuentas = [], asientos = [], pagos = [], lineas = []) {
-  const aprobados = asientosAprobados(asientos);
-  const usadas = lineasAprobadas(aprobados, lineas);
-  return listaSaldos(cuentas, usadas);
-}
-
-export function calcularLibroDiario(asientos = [], lineas = [], cuentas = []) {
-  const aprobados = asientosAprobados(asientos);
-  const mapa = indiceCuentas(cuentas);
-  const registros = aprobados.map((asiento) => {
-    const propias = lineasAprobadas([asiento], lineas);
-    const totalDebito = sumarCentavos(propias.map((linea) => importeLinea(linea, 'debit')));
-    const totalCredito = sumarCentavos(propias.map((linea) => importeLinea(linea, 'credit')));
+  return lineasDeAsientos(seleccionados, disponibles).map((linea) => {
+    const asiento = porAsiento.get(linea?.asientoId ?? linea?.asiento_id) ?? seleccionados.find((item) => (
+      (item?.numero ?? item?.numeroAsiento) === (linea?.numeroAsiento ?? linea?.numero)
+    )) ?? {};
+    const cuenta = cuentaPorReferencia(cuentas, cuentaIdLinea(linea));
     return {
-      ...copiar(asiento),
-      lineas: propias.map((linea) => {
-        const cuenta = cuentaDeLinea(linea, mapa);
-        return {
-          ...linea,
-          codigoCuenta: cuenta?.code ?? cuenta?.codigo ?? '',
-          nombreCuenta: cuenta?.name ?? cuenta?.nombre ?? ''
-        };
-      }),
-      totalDebito,
-      totalCredito,
-      valido: totalDebito === totalCredito
+      id: linea?.id ?? null,
+      asientoId: asiento.id ?? linea?.asientoId ?? null,
+      numeroAsiento: asiento.numero ?? asiento.numeroAsiento ?? linea?.numeroAsiento ?? '',
+      numero: asiento.numero ?? asiento.numeroAsiento ?? '',
+      fecha: fechaAsiento(asiento),
+      concepto: texto(asiento.descripcion ?? asiento.concepto ?? asiento.glosa ?? linea?.descripcion),
+      descripcion: texto(linea?.descripcion ?? asiento.descripcion ?? asiento.concepto),
+      cuentaId: cuentaIdLinea(linea),
+      codigo: codigoCuenta(cuenta),
+      cuenta: texto(cuenta?.nombre) ? `${codigoCuenta(cuenta)} - ${cuenta.nombre}` : codigoCuenta(cuenta),
+      nombreCuenta: texto(cuenta?.nombre),
+      tipo: tipoCuenta(cuenta),
+      debe: debeLinea(linea),
+      haber: haberLinea(linea),
+      debito: debeLinea(linea),
+      credito: haberLinea(linea),
+      estado: asiento.estado ?? 'aprobado'
+    };
+  }).filter((movimiento) => movimiento.numeroAsiento || movimiento.fecha || movimiento.cuentaId);
+}
+
+function importesPorCuenta(asientos, cuentas, lineas = null, fechaLimite = null) {
+  const aprobados = (asientos || []).filter(esAprobado);
+  const disponibles = lineasDisponibles(aprobados, lineas);
+  const importes = new Map();
+
+  for (const movimiento of obtenerMovimientos(aprobados, disponibles, cuentas)) {
+    if (fechaLimite && movimiento.fecha && compararFechas(movimiento.fecha, fechaLimite) > 0) continue;
+    const clave = movimiento.cuentaId ?? movimiento.codigo;
+    const actual = importes.get(clave) ?? { debe: 0, haber: 0 };
+    actual.debe = sumarCentavos([actual.debe, movimiento.debe]);
+    actual.haber = sumarCentavos([actual.haber, movimiento.haber]);
+    importes.set(clave, actual);
+  }
+  return importes;
+}
+
+export function calcularResumen(periodos = [], cuentas = [], asientos = [], pagos = null, periodoId = null) {
+  const todos = Array.isArray(periodos) ? periodos : [];
+  const seleccionados = periodoId ? todos.filter((periodo) => identificadorPeriodo(periodo) === periodoId) : todos;
+  const porPeriodo = seleccionados.map((periodo) => {
+    const aprobados = asientosAprobadosDelPeriodo(identificadorPeriodo(periodo), asientos);
+    const movimientos = obtenerMovimientos(aprobados, null, cuentas);
+    const ingresos = [];
+    const gastos = [];
+
+    for (const movimiento of movimientos) {
+      if (movimiento.tipo === 'ingreso') ingresos.push(sumarCentavos([movimiento.haber, -movimiento.debe]));
+      if (movimiento.tipo === 'gasto') gastos.push(sumarCentavos([movimiento.debe, -movimiento.haber]));
+    }
+    if (ingresos.length === 0 && gastos.length === 0) {
+      for (const asiento of aprobados) {
+        const cuenta = cuentaPorReferencia(cuentas, asiento.cuentaId ?? asiento.cuenta_id);
+        const tipo = texto(asiento.tipoCuenta ?? asiento.tipoMovimiento ?? asiento.tipo).toLowerCase() || tipoCuenta(cuenta);
+        const monto = centavos(asiento.monto ?? asiento.totalDebe ?? asiento.debe ?? 0);
+        if (tipo === 'ingreso') ingresos.push(monto);
+        if (tipo === 'gasto') gastos.push(monto);
+      }
+    }
+
+    const ingresosCentavos = sumarCentavos(ingresos);
+    const gastosCentavos = sumarCentavos(gastos);
+    return {
+      periodoId: identificadorPeriodo(periodo),
+      etiqueta: etiquetaPeriodo(periodo),
+      periodo: etiquetaPeriodo(periodo),
+      ingresosCentavos,
+      gastosCentavos,
+      resultadoCentavos: sumarCentavos([ingresosCentavos, -gastosCentavos])
     };
   });
-  const totales = {
-    debitos: sumarCentavos(registros.map((asiento) => asiento.totalDebito)),
-    creditos: sumarCentavos(registros.map((asiento) => asiento.totalCredito))
+
+  return {
+    ingresosCentavos: sumarCentavos(porPeriodo.map((item) => item.ingresosCentavos)),
+    gastosCentavos: sumarCentavos(porPeriodo.map((item) => item.gastosCentavos)),
+    resultadoCentavos: sumarCentavos(porPeriodo.map((item) => item.resultadoCentavos)),
+    porPeriodo
   };
-  registros.asientos = registros;
-  registros.totales = totales;
-  registros.totalDebito = totales.debitos;
-  registros.totalCredito = totales.creditos;
-  registros.valido = totales.debitos === totales.creditos;
-  registros.vacio = registros.length === 0;
-  return registros;
 }
 
-export function calcularBalanceGeneral(cuentas = [], asientos = [], pagos = [], lineas = []) {
-  const aprobados = asientosAprobados(asientos);
-  const usadas = lineasAprobadas(aprobados, lineas);
-  const saldos = listaSaldos(cuentas, usadas);
-  const mapa = indiceCuentas(cuentas);
+export function calcularSaldosCuentas(
+  cuentas = [],
+  asientos = [],
+  pagos = null,
+  fechaLimite = null,
+  cuentasBase = null
+) {
+  const importes = importesPorCuenta(asientos, cuentas, null, fechaLimite);
+  const bases = Array.isArray(cuentasBase) ? cuentasBase : [];
+
+  for (const base of bases) {
+    const referencia = base?.cuentaId ?? base?.codigo ?? base?.id;
+    const clave = referencia ?? '';
+    const cuenta = cuentaPorReferencia(cuentas, referencia);
+    const naturaleza = naturalezaCuenta(cuenta ?? base);
+    const saldoBase = centavos(base?.saldoCentavos ?? base?.saldo ?? 0);
+    const debeBase = base?.debitoCentavos !== undefined
+      ? centavos(base.debitoCentavos)
+      : (naturaleza === 'deudora' && saldoBase > 0 ? saldoBase : 0);
+    const haberBase = base?.creditoCentavos !== undefined
+      ? centavos(base.creditoCentavos)
+      : (naturaleza === 'acreedora' && saldoBase > 0 ? saldoBase : 0);
+    const actual = importes.get(clave) ?? { debe: 0, haber: 0 };
+    actual.debe = sumarCentavos([actual.debe, debeBase]);
+    actual.haber = sumarCentavos([actual.haber, haberBase]);
+    importes.set(clave, actual);
+  }
+
+  for (const pago of pagos || []) {
+    if (texto(pago?.estado ?? pago?.status) === 'anulado') continue;
+    const fecha = pago?.fecha ?? pago?.date ?? null;
+    if (fechaLimite && fecha && compararFechas(fecha, fechaLimite) > 0) continue;
+    const referencia = pago?.cuentaId ?? pago?.cuenta_id ?? null;
+    if (!referencia) continue;
+    const clave = cuentaPorReferencia(cuentas, referencia)?.id ?? referencia;
+    const cuenta = cuentaPorReferencia(cuentas, referencia);
+    const naturaleza = naturalezaCuenta(cuenta);
+    const monto = centavos(pago?.monto ?? pago?.amount ?? 0);
+    const esCobro = texto(pago?.tipo ?? pago?.type) === 'cobro';
+    const actual = importes.get(clave) ?? { debe: 0, haber: 0 };
+    const alDebe = esCobro ? naturaleza === 'deudora' : naturaleza === 'acreedora';
+    actual.debe = sumarCentavos([actual.debe, alDebe ? monto : 0]);
+    actual.haber = sumarCentavos([actual.haber, alDebe ? 0 : monto]);
+    importes.set(clave, actual);
+  }
+
+  return (cuentas || []).map((cuenta) => {
+    const clave = identificador(cuenta) ?? codigoCuenta(cuenta);
+    const valores = importes.get(clave) ?? { debe: 0, haber: 0 };
+    const naturaleza = naturalezaCuenta(cuenta);
+    return {
+      cuentaId: identificador(cuenta),
+      codigo: codigoCuenta(cuenta),
+      nombre: texto(cuenta?.nombre ?? cuenta?.name),
+      tipo: tipoCuenta(cuenta),
+      naturaleza,
+      debitoCentavos: valores.debe,
+      creditoCentavos: valores.haber,
+      saldoCentavos: saldoNatural(naturaleza, valores.debe, valores.haber)
+    };
+  });
+}
+
+export function calcularGastosPorCuenta(cuentas = [], asientos = [], periodoId = null) {
+  const movimientos = obtenerMovimientos(asientos, null, cuentas, periodoId)
+    .filter((movimiento) => movimiento.tipo === 'gasto');
+  const agrupado = new Map();
+
+  for (const movimiento of movimientos) {
+    const clave = movimiento.cuentaId ?? movimiento.codigo;
+    const cuenta = cuentaPorReferencia(cuentas, clave);
+    const monto = sumarCentavos([movimiento.debe, -movimiento.haber]);
+    if (monto <= 0) continue;
+    const actual = agrupado.get(clave) ?? {
+      cuentaId: movimiento.cuentaId,
+      codigo: movimiento.codigo,
+      nombre: cuenta?.nombre ?? movimiento.nombreCuenta,
+      montoCentavos: 0
+    };
+    actual.montoCentavos = sumarCentavos([actual.montoCentavos, monto]);
+    agrupado.set(clave, actual);
+  }
+
+  const total = sumarCentavos([...agrupado.values()].map((item) => item.montoCentavos));
+  return [...agrupado.values()]
+    .map((item) => ({
+      ...item,
+      porcentaje: total === 0 ? 0 : Math.round((item.montoCentavos / total) * 10000) / 100
+    }))
+    .sort((primero, segundo) => segundo.montoCentavos - primero.montoCentavos);
+}
+
+export function libroMayor(periodo = {}, cuentas = [], asientos = []) {
+  const inicio = fechaInicioPeriodo(periodo);
+  const fin = fechaFinPeriodo(periodo);
+  const idPeriodo = identificadorPeriodo(periodo);
+  const aprobados = (asientos || []).filter(esAprobado);
+  const disponibles = lineasDisponibles(aprobados);
+  const movimientos = obtenerMovimientos(aprobados, disponibles, cuentas);
+  const anteriores = movimientos.filter((movimiento) => (
+    inicio && movimiento.fecha && compararFechas(movimiento.fecha, inicio) < 0
+  ));
+  const delPeriodo = movimientos.filter((movimiento) => {
+    if (!idPeriodo && !inicio && !fin) return true;
+    const coincideId = idPeriodo && (
+      movimiento.numeroAsiento && aprobados.some((asiento) => (
+        (asiento.numero ?? asiento.numeroAsiento) === movimiento.numeroAsiento
+        && periodoIdAsiento(asiento) === idPeriodo
+      ))
+    );
+    return Boolean(coincideId || (
+      movimiento.fecha
+      && (!inicio || compararFechas(movimiento.fecha, inicio) >= 0)
+      && (!fin || compararFechas(movimiento.fecha, fin) <= 0)
+    ));
+  });
+
+  const agrupado = new Map();
+  const asegurar = (referencia) => {
+    const clave = referencia ?? '';
+    if (!agrupado.has(clave)) agrupado.set(clave, { debeInicial: 0, haberInicial: 0, debitos: 0, creditos: 0 });
+    return agrupado.get(clave);
+  };
+  for (const movimiento of anteriores) {
+    const valores = asegurar(movimiento.cuentaId ?? movimiento.codigo);
+    valores.debeInicial = sumarCentavos([valores.debeInicial, movimiento.debe]);
+    valores.haberInicial = sumarCentavos([valores.haberInicial, movimiento.haber]);
+  }
+  for (const movimiento of delPeriodo) {
+    const valores = asegurar(movimiento.cuentaId ?? movimiento.codigo);
+    valores.debitos = sumarCentavos([valores.debitos, movimiento.debe]);
+    valores.creditos = sumarCentavos([valores.creditos, movimiento.haber]);
+  }
+
   const errores = [];
-  let activos = 0;
-  let pasivos = 0;
-  let patrimonio = 0;
-  let ingresos = 0;
-  let gastos = 0;
+  const filas = [];
+  for (const [clave, valores] of agrupado.entries()) {
+    const cuenta = cuentaPorReferencia(cuentas, clave);
+    if (!cuenta) {
+      errores.push(`La cuenta ${clave} no existe en el plan de cuentas.`);
+      continue;
+    }
+    if (!tipoCuenta(cuenta)) errores.push(`La cuenta ${codigoCuenta(cuenta)} no tiene un tipo válido.`);
+    const naturaleza = naturalezaCuenta(cuenta);
+    const saldoInicial = saldoNatural(naturaleza, valores.debeInicial, valores.haberInicial);
+    const saldoFinal = saldoNatural(
+      naturaleza,
+      sumarCentavos([valores.debeInicial, valores.debitos]),
+      sumarCentavos([valores.haberInicial, valores.creditos])
+    );
+    filas.push({
+      cuentaId: identificador(cuenta),
+      codigo: codigoCuenta(cuenta),
+      nombre: texto(cuenta?.nombre ?? cuenta?.name),
+      naturaleza,
+      saldoInicial,
+      debitos: valores.debitos,
+      creditos: valores.creditos,
+      saldoFinal
+    });
+  }
 
-  saldos.forEach((registro) => {
-    if (!registro.tipo) errores.push(`La cuenta ${registro.codigo || registro.nombre} no tiene un tipo válido.`);
-    if (registro.tipo === 'activo') activos += registro.saldo;
-    if (registro.tipo === 'pasivo') pasivos -= registro.saldo;
-    if (registro.tipo === 'patrimonio') patrimonio -= registro.saldo;
-  });
-  usadas.forEach((linea) => {
-    const cuenta = cuentaDeLinea(linea, mapa);
-    const tipo = tipoDeCuenta(cuenta);
-    if (tipo === 'ingreso') ingresos += importeLinea(linea, 'credit') - importeLinea(linea, 'debit');
-    if (tipo === 'gasto') gastos += importeLinea(linea, 'debit') - importeLinea(linea, 'credit');
-  });
+  filas.sort((primero, segundo) => codigoCuenta(primero).localeCompare(codigoCuenta(segundo), 'es'));
+  const totales = {
+    saldoInicial: sumarCentavos(filas.map((fila) => fila.saldoInicial)),
+    debitos: sumarCentavos(filas.map((fila) => fila.debitos)),
+    creditos: sumarCentavos(filas.map((fila) => fila.creditos)),
+    saldoFinal: sumarCentavos(filas.map((fila) => fila.saldoFinal))
+  };
+  if (totales.debitos !== totales.creditos) errores.push('Los débitos y créditos del periodo no son iguales.');
 
-  const resultadoAcumulado = ingresos - gastos;
-  const totalPasivoPatrimonio = pasivos + patrimonio + resultadoAcumulado;
   return {
+    periodo,
+    cuentas: filas,
+    filas,
+    totales,
+    valido: errores.length === 0,
+    errores
+  };
+}
+
+export function balanceComprobacion(periodo = {}, cuentas = [], asientos = []) {
+  const mayor = libroMayor(periodo, cuentas, asientos);
+  const saldos = [];
+  for (const fila of mayor.filas) {
+    if (fila.saldoFinal === 0) continue;
+    const deudor = fila.naturaleza === 'deudora' ? fila.saldoFinal : -fila.saldoFinal;
+    const acreedor = fila.naturaleza === 'acreedora' ? fila.saldoFinal : -fila.saldoFinal;
+    saldos.push({
+      cuentaId: fila.cuentaId,
+      codigo: fila.codigo,
+      nombre: fila.nombre,
+      saldoDeudor: Math.max(0, deudor),
+      saldoAcreedor: Math.max(0, acreedor)
+    });
+  }
+  const totalDeudor = sumarCentavos(saldos.map((saldo) => saldo.saldoDeudor));
+  const totalAcreedor = sumarCentavos(saldos.map((saldo) => saldo.saldoAcreedor));
+  return {
+    periodo,
+    saldos,
+    filas: saldos,
+    totalDeudor,
+    totalAcreedor,
+    totales: { totalDeudor, totalAcreedor },
+    valido: totalDeudor === totalAcreedor && mayor.valido,
+    errores: mayor.errores
+  };
+}
+
+export function estadoResultados(periodo = {}, cuentas = [], asientos = []) {
+  const resumen = calcularResumen([periodo], cuentas, asientos);
+  const detalle = obtenerMovimientos(asientosAprobadosDelPeriodo(identificadorPeriodo(periodo), asientos), null, cuentas)
+    .filter((movimiento) => ['ingreso', 'gasto'].includes(movimiento.tipo));
+  return {
+    periodo,
+    ingresos: resumen.ingresosCentavos,
+    gastos: resumen.gastosCentavos,
+    resultado: resumen.resultadoCentavos,
+    ingresosCentavos: resumen.ingresosCentavos,
+    gastosCentavos: resumen.gastosCentavos,
+    resultadoCentavos: resumen.resultadoCentavos,
+    detalle,
+    filas: detalle,
+    totales: {
+      ingresos: resumen.ingresosCentavos,
+      gastos: resumen.gastosCentavos,
+      resultado: resumen.resultadoCentavos
+    }
+  };
+}
+
+export function balanceGeneral(periodo = {}, cuentas = [], asientos = []) {
+  const fin = fechaFinPeriodo(periodo);
+  const saldos = calcularSaldosCuentas(cuentas, asientos, null, fin);
+  const sumarTipo = (tipo, natural) => sumarCentavos(saldos
+    .filter((saldo) => saldo.tipo === tipo)
+    .map((saldo) => (saldo.naturaleza === natural ? saldo.saldoCentavos : -saldo.saldoCentavos)));
+  const activos = sumarTipo('activo', 'deudora');
+  const pasivos = sumarTipo('pasivo', 'acreedora');
+  const patrimonio = sumarTipo('patrimonio', 'acreedora');
+  const periodoAcumulado = fin
+    ? { id: 'acumulado', fechaInicio: '0000-01-01', fechaFin: fin }
+    : periodo;
+  const resumen = calcularResumen([periodoAcumulado], cuentas, asientos);
+  const resultadoAcumulado = resumen.resultadoCentavos;
+  return {
+    periodo,
     activos,
     pasivos,
     patrimonio,
     resultadoAcumulado,
-    totalActivos: activos,
-    totalPasivoPatrimonio,
-    totales: {
-      activos: formatearCLP(activos),
-      pasivos: formatearCLP(pasivos),
-      patrimonio: formatearCLP(patrimonio),
-      resultadoAcumulado: formatearCLP(resultadoAcumulado)
-    },
-    saldos,
-    valido: errores.length === 0 && activos === totalPasivoPatrimonio,
-    errores,
-    vacio: activos === 0 && pasivos === 0 && patrimonio === 0 && resultadoAcumulado === 0
+    valido: sumarCentavos([pasivos, patrimonio, resultadoAcumulado]) === activos,
+    filas: saldos
   };
 }
 
-export function calcularEstadoResultados(cuentas = [], asientos = [], lineas = []) {
-  const aprobados = asientosAprobados(asientos);
-  const usadas = lineasAprobadas(aprobados, lineas);
-  const mapa = indiceCuentas(cuentas);
-  const detalle = [];
-  let ingresos = 0;
-  let gastos = 0;
-
-  listaSaldos(cuentas, usadas).forEach((registro) => {
-    if (!['ingreso', 'gasto'].includes(registro.tipo)) return;
-    const importe = registro.tipo === 'ingreso'
-      ? registro.creditos - registro.debitos
-      : registro.debitos - registro.creditos;
-    if (registro.tipo === 'ingreso') ingresos += importe;
-    else gastos += importe;
-    detalle.push({
-      cuentaId: registro.cuentaId,
-      codigo: registro.codigo,
-      nombre: registro.nombre,
-      tipo: registro.tipo,
-      debitos: registro.debitos,
-      creditos: registro.creditos,
-      importe,
-      importeFormateado: formatearCLP(importe)
-    });
-  });
-
-  const resultado = ingresos - gastos;
-  return {
-    ingresos,
-    gastos,
-    resultado,
-    detalle,
-    totales: {
-      ingresos: formatearCLP(ingresos),
-      gastos: formatearCLP(gastos),
-      resultado: formatearCLP(resultado)
-    },
-    vacio: detalle.length === 0
-  };
+export function seriesIngresosGastos(periodos = [], cuentas = [], asientos = [], periodoId = null) {
+  const seleccionados = periodoId
+    ? (periodos || []).filter((periodo) => identificadorPeriodo(periodo) === periodoId)
+    : periodos;
+  return calcularResumen(seleccionados, cuentas, asientos).porPeriodo.map((item) => ({
+    periodoId: item.periodoId,
+    etiqueta: item.etiqueta,
+    ingresosCentavos: item.ingresosCentavos,
+    gastosCentavos: item.gastosCentavos
+  }));
 }
 
-function tipoPorIdentificadorCuenta(id) {
-  const textoId = texto(id);
-  if (/30\d\d$/.test(textoId)) return 'patrimonio';
-  if (/40\d\d$/.test(textoId)) return 'ingreso';
-  if (/50\d\d$/.test(textoId)) return 'gasto';
-  if (/20\d\d$/.test(textoId)) return 'pasivo';
-  if (/10\d\d$/.test(textoId)) return 'activo';
-  return '';
+export function serieResultado(periodos = [], cuentas = [], asientos = []) {
+  const ordenados = [...(periodos || [])].sort((primero, segundo) => (
+    compararFechas(fechaInicioPeriodo(primero), fechaInicioPeriodo(segundo))
+  ));
+  return calcularResumen(ordenados, cuentas, asientos).porPeriodo.map((item) => ({
+    periodoId: item.periodoId,
+    etiqueta: item.etiqueta,
+    resultadoCentavos: item.resultadoCentavos
+  }));
 }
 
-export function calcularFlujoEfectivo(asientos = [], lineas = [], pagos = []) {
-  const aprobados = asientosAprobados(asientos);
-  const usadas = lineasAprobadas(aprobados, lineas);
-  const detalle = [];
-  let operaciones = 0;
-  let inversiones = 0;
-  let financiamiento = 0;
-
-  aprobados.forEach((asiento) => {
-    const propias = usadas.filter((linea) => linea?.asiento_id === asiento.id);
-    propias.forEach((linea) => {
-      const idCuenta = texto(linea?.cuenta_id ?? linea?.idCuenta ?? linea?.cuenta);
-      if (!idCuenta.endsWith('1010') && !idCuenta.endsWith('1020')) return;
-      const importe = importeLinea(linea, 'debit') - importeLinea(linea, 'credit');
-      const contrapartes = propias.filter((otra) => otra !== linea);
-      const tipos = contrapartes.map((otra) => texto(otra?.tipoCuenta ?? otra?.tipo)
-        || tipoPorIdentificadorCuenta(otra?.cuenta_id ?? otra?.idCuenta ?? otra?.cuenta));
-      let categoria = 'operaciones';
-      if (tipos.includes('financiamiento') || tipos.includes('patrimonio') || tipos.includes('pasivo')) categoria = 'financiamiento';
-      else if (tipos.includes('inversiones') || (tipos.includes('activo') && !tipos.includes('ingreso') && !tipos.includes('gasto'))) {
-        categoria = 'inversiones';
-      }
-      if (categoria === 'operaciones') operaciones += importe;
-      else if (categoria === 'inversiones') inversiones += importe;
-      else financiamiento += importe;
-      detalle.push({
-        origen: asiento.numero ?? asiento.id,
-        referencia: linea.cuenta_id ?? linea.idCuenta ?? '',
-        categoria,
-        importe,
-        importeFormateado: formatearCLP(importe)
-      });
-    });
-  });
-
-  (pagos || []).forEach((pago) => {
-    if (texto(pago?.status ?? pago?.estado) === 'anulado' || pago?.asiento_id) return;
-    const importe = texto(pago?.tipo) === 'cobro' ? pago.amount : -pago.amount;
-    operaciones += importe;
-    detalle.push({
-      origen: pago.numero ?? pago.id,
-      referencia: pago.entity_id ?? '',
-      categoria: 'operaciones',
-      importe,
-      importeFormateado: formatearCLP(importe)
-    });
-  });
-
-  const neto = operaciones + inversiones + financiamiento;
-  return {
-    operaciones,
-    inversiones,
-    financiamiento,
-    entradas: detalle.filter((item) => item.importe > 0).reduce((total, item) => total + item.importe, 0),
-    salidas: detalle.filter((item) => item.importe < 0).reduce((total, item) => total + item.importe, 0),
-    neto,
-    saldoInicial: 0,
-    saldoFinal: neto,
-    detalle,
-    totales: {
-      operaciones: formatearCLP(operaciones),
-      inversiones: formatearCLP(inversiones),
-      financiamiento: formatearCLP(financiamiento),
-      neto: formatearCLP(neto)
-    },
-    vacio: detalle.length === 0
-  };
+export function distribucionGastos(cuentas = [], asientos = [], periodoId = null) {
+  return calcularGastosPorCuenta(cuentas, asientos, periodoId).map((item) => ({
+    cuentaId: item.cuentaId,
+    codigo: item.codigo,
+    nombre: item.nombre,
+    gastoCentavos: item.montoCentavos,
+    montoCentavos: item.montoCentavos,
+    porcentaje: item.porcentaje
+  }));
 }

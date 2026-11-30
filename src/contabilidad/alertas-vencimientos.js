@@ -1,67 +1,103 @@
-import { formatearCLP } from './dinero.js';
-import {
-  compararFechas, esFechaISO, fechaHoyISO, finSemanaDomingo,
-  formatearFecha, sumarDias
-} from './fechas.js';
+import { formatearCLP, sumarCentavos } from './dinero.js';
+import { compararFechas, esFechaValida, formatearFecha, fechaHoyISO } from './fechas.js';
 
 function texto(valor) {
   return String(valor ?? '').trim();
 }
 
-function esBisiesto(anio) {
-  return anio % 4 === 0 && (anio % 100 !== 0 || anio % 400 === 0);
+function fechaVencimiento(pago) {
+  return pago?.vencimiento ?? pago?.fechaVencimiento ?? pago?.dueDate ?? null;
 }
 
-function aDias(iso) {
-  const [anio, mes, dia] = iso.split('-').map(Number);
-  const diasPorMes = [31, esBisiesto(anio) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const mesesAnteriores = diasPorMes.slice(0, mes - 1).reduce((total, cantidad) => total + cantidad, 0);
-  const anosAnteriores = anio - 1;
-  return anosAnteriores * 365 + Math.floor(anosAnteriores / 4)
-    - Math.floor(anosAnteriores / 100) + Math.floor(anosAnteriores / 400)
-    + mesesAnteriores + dia;
+function montoPago(pago) {
+  const monto = pago?.monto ?? pago?.amount ?? 0;
+  return Number.isInteger(monto) ? monto : 0;
 }
 
-function diasEntre(desde, hasta) {
-  return aDias(hasta) - aDias(desde);
+function identificadorEntidad(entidad) {
+  return entidad?.id ?? entidad?.entity_id ?? null;
 }
 
-function plural(cantidad, singular, pluralTexto) {
-  return cantidad === 1 ? singular : pluralTexto;
+function nombreEntidad(entidad) {
+  return texto(entidad?.nombre ?? entidad?.name ?? entidad?.razonSocial);
 }
 
-export function obtenerAlertasVencimientos(pagos = [], fechaActual = fechaHoyISO()) {
-  if (!esFechaISO(fechaActual)) return [];
-  const finSemana = finSemanaDomingo(fechaActual);
-  const limiteProximo = sumarDias(fechaActual, 30);
-  const alertas = [];
+export function semanaReferencia(fechaReferencia = fechaHoyISO()) {
+  if (!esFechaValida(fechaReferencia)) return { inicioLunes: '', finDomingo: '' };
+  const anio = Number(fechaReferencia.slice(0, 4));
+  const mes = Number(fechaReferencia.slice(5, 7));
+  const dia = Number(fechaReferencia.slice(8, 10));
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  const diaSemana = fecha.getUTCDay();
+  const desplazamientoLunes = diaSemana === 0 ? -6 : 1 - diaSemana;
+  const lunes = new Date(fecha.getTime() + desplazamientoLunes * 86400000);
+  const domingo = new Date(lunes.getTime() + 6 * 86400000);
+  return {
+    inicioLunes: lunes.toISOString().slice(0, 10),
+    finDomingo: domingo.toISOString().slice(0, 10)
+  };
+}
 
-  (pagos || []).forEach((pago) => {
-    const estado = texto(pago?.status ?? pago?.estado) || 'pendiente';
-    if (estado !== 'pendiente') return;
-    const vencimiento = pago?.fechaVencimiento ?? pago?.vencimiento ?? null;
-    if (!esFechaISO(vencimiento)) return;
-    const dias = diasEntre(fechaActual, vencimiento);
-    let nivel = null;
-    let mensaje = '';
+export function clasificarAlertaPago(pago, fechaReferencia = fechaHoyISO()) {
+  if (texto(pago?.estado ?? pago?.status) !== 'pendiente') return null;
+  const vencimiento = fechaVencimiento(pago);
+  if (!esFechaValida(vencimiento) || !esFechaValida(fechaReferencia)) return null;
+  if (compararFechas(vencimiento, fechaReferencia) < 0) return 'vencidos';
+  const semana = semanaReferencia(fechaReferencia);
+  if (compararFechas(vencimiento, fechaReferencia) >= 0
+    && compararFechas(vencimiento, semana.finDomingo) <= 0) return 'venceEstaSemana';
+  return null;
+}
 
-    if (compararFechas(vencimiento, fechaActual) < 0) {
-      nivel = 'vencido';
-      const atraso = Math.abs(dias);
-      mensaje = `El pago o cobro ${texto(pago.numero)} está vencido hace ${atraso} ${plural(atraso, 'día', 'días')} por ${formatearCLP(pago.amount ?? 0)}.`;
-    } else if (compararFechas(vencimiento, finSemana) <= 0) {
-      nivel = 'estaSemana';
-      mensaje = `El pago o cobro ${texto(pago.numero)} vence esta semana, el ${formatearFecha(vencimiento)}, por ${formatearCLP(pago.amount ?? 0)}.`;
-    } else if (compararFechas(vencimiento, limiteProximo) <= 0) {
-      nivel = 'proximo';
-      mensaje = `El pago o cobro ${texto(pago.numero)} vence en ${dias} ${plural(dias, 'día', 'días')}, el ${formatearFecha(vencimiento)}, por ${formatearCLP(pago.amount ?? 0)}.`;
-    }
+function entidadDePago(pago, entidades) {
+  const id = pago?.entidadId ?? pago?.entity_id ?? pago?.entidad_id ?? null;
+  const entidad = id
+    ? entidades.find((item) => identificadorEntidad(item) === id || item?.entity_id === id) ?? null
+    : entidades.find((item) => nombreEntidad(item) && nombreEntidad(item) === texto(pago?.tercero)) ?? null;
+  return nombreEntidad(entidad) || texto(pago?.tercero ?? pago?.entityName);
+}
 
-    if (nivel) alertas.push({ pago, nivel, dias, mensaje });
-  });
+export function alertasDeVencimientos(pagos = [], entidades = [], fechaReferencia = fechaHoyISO()) {
+  const agrupado = {
+    vencidos: [],
+    venceEstaSemana: []
+  };
 
-  return alertas.sort((primera, segunda) => compararFechas(
-    primera.pago?.fechaVencimiento ?? primera.pago?.vencimiento,
-    segunda.pago?.fechaVencimiento ?? segunda.pago?.vencimiento
-  ));
+  for (const pago of pagos || []) {
+    const categoria = clasificarAlertaPago(pago, fechaReferencia);
+    if (categoria) agrupado[categoria].push(pago);
+  }
+
+  return Object.fromEntries(Object.entries(agrupado).map(([categoria, lista]) => {
+    const ordenados = [...lista].sort((primero, segundo) => (
+      compararFechas(fechaVencimiento(primero), fechaVencimiento(segundo))
+    ));
+    return [categoria, {
+      categoria,
+      cantidad: ordenados.length,
+      totalCentavos: sumarCentavos(ordenados.map(montoPago)),
+      detalles: ordenados.slice(0, 3).map((pago) => ({
+        pagoId: pago?.id ?? null,
+        entidad: entidadDePago(pago, entidades || []),
+        montoCentavos: montoPago(pago),
+        fechaVencimiento: fechaVencimiento(pago)
+      })),
+      adicionales: Math.max(0, ordenados.length - 3)
+    }];
+  }));
+}
+
+export function formatearAlerta(alerta = {}) {
+  return {
+    categoria: alerta.categoria ?? '',
+    cantidad: alerta.cantidad ?? 0,
+    total: formatearCLP(alerta.totalCentavos ?? 0),
+    totalCentavos: alerta.totalCentavos ?? 0,
+    detalles: (alerta.detalles ?? []).map((detalle) => ({
+      ...detalle,
+      monto: formatearCLP(detalle.montoCentavos ?? 0),
+      fechaVencimientoVisible: formatearFecha(detalle.fechaVencimiento)
+    })),
+    adicionales: alerta.adicionales ?? 0
+  };
 }
