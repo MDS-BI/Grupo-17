@@ -12,6 +12,14 @@
   --advertencia: #b7791f;
   --informacion: #1d5f8a;
   --neutro: #6b7280;
+  --grafica-1: #2b567d;
+  --grafica-2: #d4a72c;
+  --grafica-3: #1b7a4b;
+  --grafica-4: #a3282c;
+  --grafica-5: #1d5f8a;
+  --grafica-6: #7c3aed;
+  --grafica-7: #b7791f;
+  --grafica-8: #6b7280;
   --sombra: 0 10px 30px rgba(23, 50, 77, 0.12);
   --radio: 12px;
   --espacio: 1rem;
@@ -714,15 +722,37 @@ textarea {
   stroke-width: 1.5;
 }
 
-.bara-ingresos,
-.linea-resultado {
-  fill: var(--primario-claro);
-  stroke: var(--primario-claro);
+.bara-ingresos {
+  fill: var(--exito);
+  stroke: var(--exito);
 }
 
-.bara-gastos,
+.bara-gastos {
+  fill: var(--error);
+  stroke: var(--error);
+}
+
+.linea-resultado {
+  fill: none;
+  stroke: var(--primario-claro);
+  stroke-width: 2.5;
+}
+
 .punto-resultado {
-  fill: var(--acento);
+  fill: var(--primario-claro);
+  stroke: var(--superficie);
+  stroke-width: 2;
+}
+
+.linea-cero {
+  stroke: var(--texto-suave);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.marca-eje {
+  stroke: var(--borde);
+  stroke-width: 1;
 }
 
 .etiqueta-eje {
@@ -730,12 +760,102 @@ textarea {
   fill: var(--texto-suave);
 }
 
+.valor-barra {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--texto);
+}
+
+.grafica-con-leyenda,
+.grafica-dona-contenedor {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.leyenda-grafica {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+}
+
+.leyenda-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.muestra {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.leyenda-ingresos {
+  background: var(--exito);
+}
+
+.leyenda-gastos {
+  background: var(--error);
+}
+
 .fondo-dona {
   stroke: #e9eef3;
 }
 
 .segmento-dona {
-  stroke-linecap: round;
+  stroke-linecap: butt;
+}
+
+.total-dona-etiqueta {
+  font-size: 12px;
+  fill: var(--texto-suave);
+}
+
+.total-dona-valor {
+  font-size: 16px;
+  font-weight: 700;
+  fill: var(--texto);
+}
+
+.leyenda-dona {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.leyenda-dona-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.muestra-dona {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.leyenda-dona-cuenta {
+  color: var(--texto);
+}
+
+.leyenda-dona-monto {
+  font-weight: 700;
+  text-align: right;
+}
+
+.leyenda-dona-porcentaje {
+  color: var(--texto-suave);
+  text-align: right;
+  min-width: 3.5rem;
 }
 
 .seccion-panel {

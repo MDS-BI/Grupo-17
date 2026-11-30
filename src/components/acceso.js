@@ -36,7 +36,7 @@ export function renderizarAcceso(contexto = {}) {
       <form data-acceso="formulario" id="formulario-acceso" novalidate>
         <div class="campo-acceso">
           <label for="acceso-rut">RUT</label>
-          <input id="acceso-rut" data-acceso="rut" name="rut" type="text" inputmode="numeric" autocomplete="username" placeholder="11.111.111-1" value="${escapeHtml(rut)}" aria-describedby="mensaje-acceso" />
+          <input id="acceso-rut" data-acceso="rut" name="rut" type="text" inputmode="text" maxlength="12" autocomplete="username" placeholder="11.111.111-1" value="${escapeHtml(rut)}" aria-describedby="mensaje-acceso" />
         </div>
         <div class="campo-acceso">
           <label for="acceso-contrasena">Contraseña</label>

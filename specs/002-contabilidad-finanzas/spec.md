@@ -25,6 +25,8 @@
 **Entrada adicional**: Descripción del usuario: "Precisa la interfaz y los datos: en escritorio el menú lateral muestra siempre Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros, con ícono y texto blanco sobre fondo oscuro y resaltado de la sección activa; el botón 'Menú' solo se usa en pantallas pequeñas. Las acciones de asientos, pagos y periodos dependen del estado; los datos de ejemplo usan la tabla única TDE-002 con importes realistas en pesos chilenos; el resumen financiero parte del periodo abierto más reciente; y los botones de acción de las tablas usan el estilo de la aplicación."
 **Entrada adicional**: Descripción del usuario: "Precisa siete comportamientos: el Libro Mayor se agrupa por cuenta con saldo inicial, débitos, créditos y saldo final; la cuenta Bancos nunca queda con saldo negativo y `DI-1001` sube a $300.000; el resumen financiero usa solo el periodo seleccionado y la tendencia del resultado muestra un punto por periodo de 2026-07 a 2026-11; los filtros son distintos por pantalla; los asientos nuevos nacen en `borrador` con número y folio automáticos; las fechas visibles usan `dd/mm/aaaa` y `dd/mm/aaaa hh:mm`; y el RUT se formatea al escribir, acepta `K`/`k` y admite pegado con o sin puntos y guion."
 
+**Entrada adicional**: Descripción del usuario: "Precisa las gráficas y el acceso: la dona de gastos por cuenta muestra un segmento de color por cuenta con leyenda de cuenta, monto y porcentaje, y el total al centro, sin quedar vacía cuando el periodo tiene gastos; las barras de ingresos y gastos del periodo muestran dos barras en verde y rojo con montos visibles, leyenda y eje en CLP; la tendencia del resultado usa una línea sin relleno con un punto por periodo de 2026-07 a 2026-11, referencia en $0, eje en CLP y monto visible al pasar el mouse; y el campo RUT acepta hasta 12 caracteres, se formatea automáticamente en cada pulsación con o sin puntos y permite iniciar sesión en ambos formatos."
+
 ## Propósito
 
 El objetivo de este módulo es incorporar funcionalidades de contabilidad y finanzas a un sistema ERP, permitiendo organizar y consultar las operaciones económicas de una empresa.
@@ -180,6 +182,11 @@ Como gerente o analista financiero, quiero que el Panel del Administrador financ
 5. **Dado** que no existen periodos o movimientos registrados, **cuando** se cargan las gráficas, **entonces** se muestran mensajes de estado vacío en español en lugar de gráficas sin información.
 6. **Dado** que el usuario consulta una gráfica, **cuando** revisa las etiquetas o herramientas de cada punto, **entonces** los importes se muestran en CLP con el mismo formato que el resto del módulo.
 7. **Dado** que se compara la gráfica "Ingresos y gastos del periodo seleccionado", **cuando** se revisan sus series, **entonces** ingresos y gastos usan colores diferentes y diferenciables.
+8. **Dado** un periodo con gastos, **cuando** se abre "Gastos por cuenta", **entonces** la dona muestra un segmento de color por cada cuenta, una leyenda con cuenta, monto y porcentaje, y el total del periodo al centro, sin quedar vacía.
+9. **Dado** `TDE-002` cargada y el periodo `2026-11` seleccionado, **cuando** se abre "Gastos por cuenta", **entonces** la dona muestra el segmento `5020 Arriendo` por `$40.000` con `100 %` y el total central `$40.000`.
+10. **Dado** un periodo seleccionado, **cuando** se carga "Ingresos y gastos del periodo seleccionado", **entonces** se muestran exactamente dos barras, Ingresos en verde y Gastos en rojo, con sus montos visibles, leyenda y eje Y en CLP.
+11. **Dado** un periodo seleccionado, **cuando** se carga "Tendencia del resultado", **entonces** se muestra una línea sin relleno, una línea de referencia en `$0`, un eje Y en CLP y el monto de cada punto al pasar el mouse.
+12. **Dado** `TDE-002` cargada, **cuando** se abre "Tendencia del resultado", **entonces** se muestra exactamente un punto por cada periodo de `2026-07` a `2026-11`.
 
 ---
 
@@ -216,6 +223,9 @@ Como administrador financiero, contador, tesorero o auditor, quiero acceder al m
 21. **Dado** que un usuario de prueba está inactivo, **cuando** confirma el acceso con su RUT y contraseña, **entonces** el sistema muestra exactamente el mensaje "Usuario inactivo. Contacta al administrador.", no crea la sesión y no abre ningún panel.
 22. **Dado** que un usuario tiene credenciales válidas pero su rol no existe o no es válido, **cuando** confirma el acceso, **entonces** el sistema muestra exactamente el mensaje "El usuario no tiene un rol válido asignado.", no crea la sesión y no abre ningún panel.
 23. **Dado** que un usuario autenticado usa una pantalla amplia, **cuando** revisa el encabezado y el menú lateral, **entonces** el menú lateral está siempre visible y el botón "Menú" NO aparece.
+24. **Dado** que el usuario se encuentra en el campo RUT, **cuando** escribe o pega `111111111`, **entonces** el valor visible se transforma en `11.111.111-1` en cada pulsación, sin superar los 12 caracteres visibles y sin duplicar puntos ni guiones.
+25. **Dado** que el usuario pega un RUT con puntos y guion, sin puntos y guion o con `K`/`k`, **cuando** revisa el campo y confirma el acceso, **entonces** el campo conserva un formato único y la autenticación funciona con cualquiera de esas variantes.
+26. **Dado** que el usuario escribe solo dígitos, puntos, guion o `K`/`k` hasta ocho dígitos y dígito verificador, **cuando** intenta superar el largo máximo, **entonces** el campo no acepta más de 12 caracteres visibles.
 
 **Usuarios de prueba ficticios**:
 
@@ -956,9 +966,9 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-031**: El sistema DEBE manejar los estados `borrador`, `aprobado` y `cancelado` en los asientos contables, impidiendo modificar o eliminar las líneas de un asiento aprobado y conservando los asientos cancelados para auditoría.
 - **FR-033**: El sistema DEBE impedir crear un periodo contable cuyas fechas se superpongan con las de otro periodo existente, independientemente de su estado.
 - **FR-034**: El sistema DEBE operar con una sola moneda (CLP) y NO DEBE realizar conversiones de moneda durante el MVP.
-- **FR-035**: El sistema DEBE mostrar en la sección "Análisis financiero" del Panel del Administrador financiero, ubicada entre "Estado de periodos" y los botones "Cargar datos de ejemplo" y "Restablecer datos", la gráfica "Ingresos y gastos del periodo seleccionado", con barras calculadas solo con los movimientos aprobados de ese periodo y colores diferentes e inequívocos para cada serie.
-- **FR-036**: El sistema DEBE mostrar en la misma sección la gráfica "Tendencia del resultado", con exactamente un punto por cada periodo de `2026-07` a `2026-11` cuando esté cargada `TDE-002`.
-- **FR-037**: El sistema DEBE mostrar en la misma sección la gráfica "Gastos por cuenta" con la distribución de los gastos del periodo seleccionado.
+- **FR-035**: El sistema DEBE mostrar en la sección "Análisis financiero" del Panel del Administrador financiero, ubicada entre "Estado de periodos" y los botones "Cargar datos de ejemplo" y "Restablecer datos", la gráfica "Ingresos y gastos del periodo seleccionado", con exactamente dos barras calculadas solo con los movimientos aprobados de ese periodo: Ingresos en verde y Gastos en rojo, cada una con su monto visible, leyenda y eje Y con valores formateados en CLP.
+- **FR-036**: El sistema DEBE mostrar en la misma sección la gráfica "Tendencia del resultado" como una línea sin relleno, con exactamente un punto por cada periodo de `2026-07` a `2026-11` cuando esté cargada `TDE-002`, una línea de referencia en `$0`, eje Y con valores en CLP y el monto de cada punto visible al pasar el mouse.
+- **FR-037**: El sistema DEBE mostrar en la misma sección la gráfica "Gastos por cuenta" con un segmento de color por cada cuenta de gasto del periodo seleccionado, una leyenda con cuenta, monto y porcentaje, y el total del periodo al centro; la gráfica NO DEBE quedar vacía cuando el periodo tenga gastos. Con `TDE-002` y el periodo `2026-11`, DEBE mostrar el segmento `5020 Arriendo` por `$40.000` con `100 %` y total central `$40.000`.
 - **FR-038**: El sistema DEBE actualizar "Ingresos y gastos del periodo seleccionado" y "Gastos por cuenta" cuando el usuario seleccione un periodo contable diferente, conservar los cinco puntos de "Tendencia del resultado" y mostrar mensajes de estado vacío cuando no existan datos.
 - **FR-039**: Los importes presentados en las gráficas DEBEN formatearse en CLP mediante las utilidades compartidas del módulo.
 - **FR-040**: El sistema DEBE solicitar RUT y contraseña para permitir el acceso al módulo.
@@ -1316,7 +1326,7 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-408**: El formulario de creación de asientos NO DEBE permitir elegir `status`; todo asiento nuevo DEBE nacer en `borrador` y DEBE recibir número y folio automáticos.
 - **FR-409**: Toda fecha visible en listados, formularios, reportes y exportaciones DEBE presentarse como `dd/mm/aaaa`.
 - **FR-410**: Toda fecha con hora visible, incluido el registro de auditoría, DEBE presentarse como `dd/mm/aaaa hh:mm`, mientras la persistencia interna conserva marcas ISO.
-- **FR-411**: El campo RUT DEBE formatearse automáticamente mientras se escribe con puntos y guion (`111111111` → `11.111.111-1`), DEBE aceptar `K` o `k` y DEBE conservar la misma identidad al pegar un RUT con o sin puntos y guion.
+- **FR-411**: El campo RUT DEBE aceptar como máximo 12 caracteres visibles compuestos por dígitos, puntos, guion y `K`/`k`, DEBE formatearse automáticamente en cada pulsación y al pegar (`111111111` → `11.111.111-1`), DEBE aceptar `K` o `k`, DEBE conservar la misma identidad con o sin puntos y guion, y el inicio de sesión DEBE funcionar con cualquiera de esos formatos.
 
 ### Requisitos de Extensibilidad 
 
@@ -1590,6 +1600,10 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-195**: El 100% de las fechas con hora visibles, incluido cada evento del registro de auditoría, usa `dd/mm/aaaa hh:mm`, mientras 0 marcas ISO se muestran directamente en la interfaz.
 - **SC-196**: Al escribir `111111111` en el campo RUT, el valor visible pasa a `11.111.111-1`; al escribir o pegar `11111111K` o `11.111.111-K`, el valor conserva la identidad del RUT y se aceptan `K` y `k`.
 - **SC-197**: Al pegar un RUT con puntos y guion, sin puntos y guion o con `k` minúscula, el campo conserva un único valor normalizado para validación y autenticación, sin duplicar puntos ni guiones.
+- **SC-198**: El 100% de los periodos con gastos muestra la dona con al menos un segmento, leyenda de cuenta, monto y porcentaje, y total central; con `TDE-002` y `2026-11` muestra `5020 Arriendo`, `$40.000`, `100 %` y total `$40.000`.
+- **SC-199**: El 100% de los periodos seleccionados muestra la gráfica de ingresos y gastos con exactamente dos barras, Ingresos en verde y Gastos en rojo, con montos visibles, leyenda y eje Y en CLP.
+- **SC-200**: El 100% de las aperturas de la tendencia muestra una línea sin relleno, una referencia en `$0`, eje Y en CLP y el monto de cada punto al pasar el mouse; con `TDE-002` muestra exactamente cinco puntos entre `2026-07` y `2026-11`.
+- **SC-201**: El 100% de las entradas en el campo RUT se formatea en cada pulsación, el campo no supera los 12 caracteres visibles y el 100% de los accesos con RUT escrito con o sin puntos y guion autentica correctamente.
 
 ## Suposiciones
 

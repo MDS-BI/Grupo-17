@@ -958,6 +958,27 @@ description: "Task list for feature implementation"
 
 ---
 
+## Fase 42: Precisión de gráficas del resumen y autoformato del RUT
+
+**Propósito**: Completar y verificar los requisitos precisados sobre la dona de gastos por cuenta, las barras de ingresos/gastos, la tendencia del resultado y el campo RUT con autoformato (FR-035–FR-037, FR-411, SC-198–SC-201).
+
+**Prueba independiente**: Con `TDE-002` y `2026-11`, la dona muestra `5020 Arriendo` por `$40.000` con `100 %` y total central; las barras muestran Ingresos `$0` y Gastos `$40.000` con leyenda y eje CLP; la tendencia muestra cinco puntos y referencia en `$0`; y el RUT `111111111` se transforma en `11.111.111-1` y permite iniciar sesión con o sin puntos.
+
+### Documentación y pruebas
+
+- [X] T389 [US1] Documentar en `spec.md`, `contracts/dashboard-charts.md` y `contracts/acceso-roles.md` la dona con leyenda y total, las barras con montos visibles, la tendencia sin relleno con referencia en `$0`, y el RUT de máximo 12 caracteres con autoformato (FR-035–FR-037, FR-411, SC-198–SC-201)
+- [X] T390 [P] [US1] Agregar pruebas de integración de segmentos, leyenda y total de la dona, barras con montos visibles y tendencia con cinco puntos y línea cero en `tests/integration/contabilidad/graficas-periodo.test.js` per FR-035–FR-037, SC-198–SC-200
+- [X] T391 [P] [US22] Agregar pruebas unitarias y de integración de autoformato, límite de 12 caracteres, `K`/`k` y acceso con RUT con o sin puntos en `tests/unit/contabilidad/rut-formateo.test.js` y `tests/integration/contabilidad/rut-formateo.test.js` per FR-411, SC-196–SC-197, SC-201
+
+### Implementación y verificación
+
+- [X] T392 [US1] Ajustar `src/components/dashboard.js` y `src/styles.css` para renderizar la dona con colores por cuenta, leyenda y total central; las barras verde/rojo con montos visibles y eje CLP; y la tendencia sin relleno con línea cero, montos por punto y eje CLP
+- [X] T393 [US22] Ajustar `src/contabilidad/usuarios.js`, `src/components/acceso.js` y `src/app.js` para formatear el RUT en cada evento `input`, limitar el campo a 12 caracteres y autenticar con o sin puntos y guion
+- [X] T394 Verificar con `npx vitest run` y `npm run build` que las gráficas y el RUT cumplen los requisitos sin alterar otras funcionalidades
+- [ ] T395 Revisar manualmente en `npm run dev` el periodo `2026-11`, las tres gráficas y el acceso con `111111111` antes de cerrar la historia
+
+---
+
 ## Dependencias y Orden de Ejecución
 
 - La Fase 1 (Configuración) y la Fase 2 (Fundacional) bloquean todas las historias de usuario.

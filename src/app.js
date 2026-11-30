@@ -40,6 +40,7 @@ import {
 import { listarPeriodos, crearPeriodo, actualizarPeriodo, cerrarPeriodo } from './contabilidad/periodos.js';
 import { listarEventos, historialPorMovimiento } from './contabilidad/auditoria.js';
 import { iniciarSesion, cerrarSesion, obtenerSesion, puedeEjecutar } from './contabilidad/sesion.js';
+import { formatearRUTEnEdicion } from './contabilidad/usuarios.js';
 import { ACCESO_SECCIONES, tieneAcceso } from './contabilidad/permisos.js';
 import { REPORTES_EXPORTABLES, construirModeloExportacion, exportarPDF, exportarExcel } from './contabilidad/exportacion-reportes.js';
 import { libroMayor, balanceComprobacion, estadoResultados, balanceGeneral } from './contabilidad/reportes.js';
@@ -625,6 +626,14 @@ function gestionarCambio(estado, evento) {
   }
 }
 
+function gestionarEntrada(estado, evento) {
+  const objetivo = evento.target;
+  if (!objetivo || typeof objetivo.matches !== 'function') return;
+  if (!objetivo.matches('[data-acceso="rut"]')) return;
+  const formateado = formatearRUTEnEdicion(objetivo.value);
+  if (objetivo.value !== formateado) objetivo.value = formateado;
+}
+
 function gestionarReset(estado, evento) {
   const formulario = evento.target;
   if (!formulario?.matches?.('[data-filtros]')) return;
@@ -645,6 +654,7 @@ function agregarEscuchas(estado) {
     ['submit', (evento) => gestionarSubmit(estado, evento)],
     ['click', (evento) => gestionarClick(estado, evento)],
     ['change', (evento) => gestionarCambio(estado, evento)],
+    ['input', (evento) => gestionarEntrada(estado, evento)],
     ['reset', (evento) => gestionarReset(estado, evento)]
   ];
   for (const [nombre, manejador] of manejadores) {

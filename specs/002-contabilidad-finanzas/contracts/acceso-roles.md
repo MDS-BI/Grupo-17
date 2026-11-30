@@ -50,8 +50,9 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
 
 ## Operaciones
 
-- `formatearRUT(valor)`: inserta puntos y guion al escribir y al pegar (`111111111` → `11.111.111-1`); acepta `K` o `k` como dígito verificador y devuelve la representación visible canónica sin duplicar separadores.
-- `normalizarRUT(rut)`: elimina puntos y guion, normaliza `k`/`K` a `k` y devuelve la forma de comparación; un RUT pegado con o sin separadores produce el mismo valor.
+- `formatearRUT(valor)`: inserta puntos y guion (`111111111` → `11.111.111-1`); acepta `K` o `k` como dígito verificador y devuelve la representación visible canónica sin duplicar separadores.
+- `formatearRUTEnEdicion(valor)`: formatea en cada pulsación y al pegar, descarta caracteres distintos de dígitos, puntos, guion y `K`/`k`, limita la entrada a 9 dígitos (máximo 12 caracteres visibles con separadores) y devuelve el valor parcial listo para mostrarse en el campo.
+- `normalizarRUT(rut)`: elimina puntos y guion, normaliza `k`/`K` a `K` y devuelve la forma de comparación; un RUT pegado con o sin separadores produce el mismo valor.
 - `validarFormatoRUT(rut)`: comprueba 7 u 8 dígitos y dígito verificador numérico, `K` o `k`; no valida autenticidad.
 - `iniciarSesion(rut, contraseña)`: compara `normalizarRUT(rut)` y contraseña contra los usuarios de la semilla; crea `Sesion` o devuelve el mensaje correspondiente a credenciales inválidas, usuario inactivo o rol inválido.
 - `cerrarSesion()`: elimina la sesión activa y bloquea el acceso a cualquier panel.
@@ -73,7 +74,8 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
 - Toda sesión válida ve en el menú lateral de escritorio las siete secciones: Panel, Resumen financiero, Cuentas contables, Asientos contables, Pagos y cobros, Periodos contables y Reportes financieros.
 - Una sección visible sin acceso muestra "Acceso no disponible" y no revela información.
 - Entidades, Documentos y Búsqueda siempre son `noDisponible` y no generan `OpcionMenu`.
-- El campo RUT aplica `formatearRUT` en cada entrada y en el pegado; `K` y `k` son equivalentes para validar y autenticar.
+- El campo RUT aplica `formatearRUTEnEdicion` en cada evento `input`, incluso al pegar, y usa `maxlength="12"`; `K` y `k` son equivalentes para validar y autenticar.
+- El inicio de sesión acepta el RUT escrito con o sin puntos y guion; `normalizarRUT` produce la misma identidad antes de comparar contra los usuarios de prueba.
 - Toda fecha u hora visible del acceso, incluida la sesión iniciada, usa `dd/mm/aaaa` o `dd/mm/aaaa hh:mm`; la persistencia conserva ISO.
 - El error para RUT inexistente y contraseña incorrecta es exactamente "RUT o contraseña incorrectos".
 - Si el usuario existe pero `activo === false`, el error es exactamente "Usuario inactivo. Contacta al administrador." y no se crea sesión.
@@ -86,6 +88,7 @@ Definir la interfaz entre la pantalla de acceso, la capa centralizada de almacen
 ## Puntos de Montaje y Eventos
 
 - Pantalla de acceso: `[data-acceso="formulario"]`, campos `[data-acceso="rut"]` y `[data-acceso="contraseña"]`, acción `[data-acceso="ingresar"]`.
+- El campo `[data-acceso="rut"]` tiene `maxlength="12"` y un listener `input` que aplica `formatearRUTEnEdicion` antes de cualquier validación o envío.
 - Cierre de sesión: `[data-accion="cerrar-sesion"]`, presente en los cuatro paneles.
 - Eventos: `acceso:sesion-iniciada` con `detail = { usuarioRut, rolId, panelInicio }` y `acceso:sesion-cerrada` sin `detail`.
 - Los componentes de menú y panel escuchan estos eventos para renderizarse de nuevo.

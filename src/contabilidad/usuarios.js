@@ -7,11 +7,7 @@ export function normalizarRUT(rut) {
   return `${cuerpo}${limpio.slice(-1)}`;
 }
 
-export function formatearRUT(rut) {
-  const normalizado = normalizarRUT(rut);
-  if (!normalizado) return '';
-  const cuerpo = normalizado.slice(0, -1);
-  const digito = normalizado.slice(-1);
+function agruparCuerpoRUT(cuerpo) {
   const partes = [];
   let resto = cuerpo;
   while (resto.length > 3) {
@@ -19,7 +15,27 @@ export function formatearRUT(rut) {
     resto = resto.slice(0, -3);
   }
   partes.unshift(resto);
-  return `${partes.join('.')}-${digito}`;
+  return partes.join('.');
+}
+
+export function formatearRUT(rut) {
+  const normalizado = normalizarRUT(rut);
+  if (!normalizado) return '';
+  const cuerpo = normalizado.slice(0, -1);
+  const digito = normalizado.slice(-1);
+  return `${agruparCuerpoRUT(cuerpo)}-${digito}`;
+}
+
+export function formatearRUTEnEdicion(rut) {
+  const limpio = String(rut ?? '')
+    .replace(/[^0-9kK]/g, '')
+    .toUpperCase()
+    .slice(0, 9);
+  if (!limpio) return '';
+  if (limpio.length === 1) return limpio;
+  const cuerpo = limpio.slice(0, -1);
+  const digito = limpio.slice(-1);
+  return `${agruparCuerpoRUT(cuerpo)}-${digito}`;
 }
 
 export function validarFormatoRUT(rut) {
