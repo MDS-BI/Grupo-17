@@ -1,820 +1,870 @@
-import { userConfig } from './module-config.js';
-import { loadDocuments, loadEntities, migrarAlmacenLegado } from './storage.js';
 import {
-  cargarColeccion,
-  guardarColeccion,
-  inicializarAlmacenContabilidad,
-  restablecerDatos,
-  cargarSemilla
+  CLAVES, asegurarEstadoInicial, cargarColeccion, cargarDatosEjemplo,
+  migrarAlmacenLegado, restablecerDatos
 } from './contabilidad/almacenamiento.js';
+import { obtenerPeriodoInicialResumen } from './contabilidad/semilla.js';
 import { fechaHoyISO } from './contabilidad/fechas.js';
-import { formatearCLP } from './contabilidad/dinero.js';
-import { mostrarMensaje, estadoVista, confirmarEliminacion } from './contabilidad/interfaz-config.js';
-import { iniciarSesion, cerrarSesion, obtenerSesionActiva } from './contabilidad/sesion.js';
 import {
-  puedeAcceder,
-  puedeEjecutar,
-  puedeCerrarPeriodo,
-  puedeVerAuditoria
-} from './contabilidad/permisos.js';
-import { crearCuenta, actualizarCuenta, eliminarCuenta, obtenerCuenta } from './contabilidad/cuentas.js';
+  cerrarSesion, iniciarSesion, obtenerSesionActiva, puedeAcceder, puedeEjecutar
+} from './contabilidad/sesion.js';
+import { obtenerOpcionesMenu } from './contabilidad/permisos.js';
+import * as dominioCuentas from './contabilidad/cuentas.js';
+import * as dominioAsientos from './contabilidad/asientos.js';
+import * as dominioPagos from './contabilidad/pagos.js';
+import * as dominioPeriodos from './contabilidad/periodos.js';
+import { filtrarMovimientos } from './contabilidad/filtros-movimientos.js';
 import {
-  crearAsiento,
-  actualizarAsiento,
-  eliminarAsiento,
-  aprobarAsiento,
-  anularAsiento,
-  obtenerAsiento
-} from './contabilidad/asientos.js';
-import {
-  crearPago,
-  actualizarPago,
-  eliminarPago,
-  marcarPagado,
-  anularPago,
-  obtenerPago
-} from './contabilidad/pagos.js';
-import {
-  crearPeriodo,
-  actualizarPeriodo,
-  eliminarPeriodo,
-  cerrarPeriodo,
-  obtenerPeriodo
-} from './contabilidad/periodos.js';
-import {
-  calcularResumen,
-  calcularGastosPorCuenta,
-  libroMayor,
-  balanceComprobacion,
-  estadoResultados,
-  balanceGeneral,
-  obtenerMovimientos
+  calcularBalanceGeneral, calcularEstadoResultados, calcularFlujoEfectivo,
+  calcularLibroDiario, calcularResumen, calcularSaldosCuentas
 } from './contabilidad/reportes.js';
-import { registrarEvento, listarEventos } from './contabilidad/auditoria.js';
-import { alertasDeVencimientos } from './contabilidad/alertas-vencimientos.js';
-import {
-  construirModeloExportacion,
-  exportarPDF,
-  exportarExcel,
-  REPORTES_EXPORTABLES
-} from './contabilidad/exportacion-reportes.js';
-import { renderizarAcceso, leerFormularioAcceso, mostrarErroresAcceso, limpiarErroresAcceso, formatearRUTEnCampo } from './components/acceso.js';
-import { renderizarShell, ocultarShell, actualizarEncabezado, configurarMenuMovil } from './components/shell.js';
-import { renderizarMenu, navegar } from './components/menu.js';
-import { renderizarPanelInicio } from './components/panel-por-rol.js';
-import { renderDashboard } from './components/dashboard.js';
-import { renderizarFormularioCuenta, leerFormularioCuenta, limpiarFormularioCuenta, mostrarErroresCuenta } from './components/contabilidad/cuenta-form.js';
-import { renderizarListaCuentas } from './components/contabilidad/cuenta-list.js';
-import { renderizarFormularioAsiento, leerFormularioAsiento, agregarLinea, renderizarLineas, actualizarTotales, limpiarFormularioAsiento, mostrarErroresAsiento } from './components/contabilidad/asiento-form.js';
-import { renderizarListaAsientos } from './components/contabilidad/asiento-list.js';
-import { renderizarFormularioPago, leerFormularioPago, limpiarFormularioPago, mostrarErroresPago } from './components/contabilidad/pago-form.js';
-import { renderizarListaPagos } from './components/contabilidad/pago-list.js';
-import { renderizarResumenPagos, renderizarAlertas } from './components/contabilidad/resumen-pagos.js';
-import { renderizarFormularioPeriodo, leerFormularioPeriodo, limpiarFormularioPeriodo } from './components/contabilidad/periodo-form.js';
-import { renderizarListaPeriodos, mostrarConfirmacionCierre } from './components/contabilidad/periodo-list.js';
-import { renderizarReportes as renderizarVistaReportes } from './components/contabilidad/reportes-view.js';
-import { renderizarRegistroActividad } from './components/contabilidad/registro-actividad.js';
-import { renderizarAdvertenciaExportacion, obtenerSeleccionExportacion } from './components/contabilidad/exportacion.js';
+import { calcularResumenPagos } from './contabilidad/resumen-pagos.js';
+import { obtenerAlertasVencimientos } from './contabilidad/alertas-vencimientos.js';
+import { registrarAuditoria, registrarCambios } from './contabilidad/auditoria.js';
+import { exportarExcel, exportarPDF } from './contabilidad/exportacion-reportes.js';
+import { configurarInterfaz } from './contabilidad/interfaz-config.js';
+import { renderAcceso } from './components/acceso.js';
+import { renderShell } from './components/shell.js';
+import { renderPanel } from './components/panel.js';
+import { renderResumenFinanciero } from './components/analisis-financiero.js';
+import { renderVistaCuentas } from './components/contabilidad/cuentas.js';
+import { renderVistaAsientos } from './components/contabilidad/asientos.js';
+import { renderVistaPagos } from './components/contabilidad/pagos.js';
+import { renderVistaPeriodos } from './components/contabilidad/periodos.js';
+import { renderVistaReportes } from './components/contabilidad/reportes.js';
+import { renderVistaAuditoria } from './components/contabilidad/auditoria.js';
+import { renderVistaDatosDemo } from './components/contabilidad/datos-demo.js';
 
-const estado = {
-  sesion: null,
-  fechaActual: '',
-  vista: 'panel',
-  reporte: 'libroMayor',
-  lineasAsiento: [],
-  cuentas: [],
-  asientos: [],
-  pagos: [],
-  periodos: [],
-  entidades: [],
-  documentos: [],
-  auditoria: [],
-  eventosConfigurados: false,
-  configuracion: {}
+const VISTAS = {
+  panel: 'panel',
+  resumen: 'resumen',
+  cuentas: 'cuentas',
+  asientos: 'asientos',
+  pagos: 'pagos',
+  periodos: 'periodos',
+  reportes: 'reportes',
+  auditoria: 'reportes',
+  datosDemo: 'datosDemo'
 };
 
-function nodo(selector, raiz = null) {
-  if (typeof document === 'undefined') return null;
-  return (raiz || document).querySelector(selector);
+const ACCIONES_CLICK = new Set([
+  'menu', 'cerrar-sesion', 'cargarDatos', 'restablecerDatos', 'verAuditoria',
+  'limpiarFiltros', 'editar', 'eliminar', 'cambiarEstado', 'cerrar',
+  'verHistorial', 'exportarPDF', 'exportarExcel'
+]);
+
+const estado = {
+  raiz: null,
+  sesion: null,
+  vista: 'panel',
+  mensajeAcceso: '',
+  erroresAcceso: {},
+  filtros: {},
+  edicion: {},
+  modal: null,
+  toasts: [],
+  ancho: 'escritorio',
+  menuAbierto: true,
+  tamanoTexto: 'normal',
+  altoContraste: false,
+  reducirMovimiento: false,
+  contadorToast: 0
+};
+
+function texto(valor) {
+  return String(valor ?? '').trim();
 }
 
 function lista(valor) {
   return Array.isArray(valor) ? valor : [];
 }
 
-function texto(valor) {
-  return String(valor ?? '').trim();
+function objeto(valor) {
+  return valor && typeof valor === 'object' ? valor : {};
 }
 
-function entero(valor) {
-  const numero = Number(valor);
-  return Number.isSafeInteger(numero) ? numero : 0;
+function obtenerRaiz() {
+  if (estado.raiz && estado.raiz.isConnected !== false) return estado.raiz;
+  estado.raiz = typeof document !== 'undefined' ? document.querySelector('#app') : null;
+  return estado.raiz;
 }
 
-function emitir(nombre, detalle) {
-  if (typeof document === 'undefined') return;
-  document.dispatchEvent(new CustomEvent(nombre, { detail: detalle }));
+function obtenerFiltros(vista = estado.vista) {
+  if (!estado.filtros[vista]) estado.filtros[vista] = {};
+  return estado.filtros[vista];
 }
 
-function obtenerEstadoApp() {
-  return estado;
-}
-
-function aplicarConfiguracion(config) {
-  estado.configuracion = config && typeof config === 'object' ? { ...config } : {};
-  for (const clave of ['nombreEmpresa', 'moduleName', 'colorAcento']) {
-    const valor = texto(estado.configuracion[clave]);
-    if (valor !== '') userConfig[clave] = valor;
-  }
-  estado.fechaActual = texto(estado.configuracion.fechaActual) || fechaHoyISO();
-  if (typeof document === 'undefined') return;
-  const nombre = texto(userConfig.nombreEmpresa);
-  for (const elemento of document.querySelectorAll('[data-nombre-empresa]')) elemento.textContent = nombre;
-  const logo = nodo('[data-logo-empresa]');
-  if (logo) logo.setAttribute('aria-label', `Logo de ${nombre}`);
-  const encabezado = nodo('[data-encabezado-modulo]');
-  if (encabezado) encabezado.textContent = texto(userConfig.moduleName);
-  const color = texto(userConfig.colorAcento);
-  if (color && document.documentElement?.style) document.documentElement.style.setProperty('--color-acento', color);
-}
-
-function cargarDatosDesdeAlmacen() {
-  inicializarAlmacenContabilidad(estado.fechaActual);
-  estado.cuentas = lista(cargarColeccion('cuentas', []));
-  estado.asientos = lista(cargarColeccion('asientos', []));
-  estado.pagos = lista(cargarColeccion('pagos', []));
-  estado.periodos = lista(cargarColeccion('periodos', []));
-  estado.auditoria = lista(cargarColeccion('auditoria', []));
-  estado.entidades = lista(loadEntities());
-  estado.documentos = lista(loadDocuments());
-}
-
-function persistirColecciones() {
-  guardarColeccion('cuentas', estado.cuentas);
-  guardarColeccion('asientos', estado.asientos);
-  guardarColeccion('lineas', estado.asientos.flatMap((asiento) => lista(asiento.lineas)));
-  guardarColeccion('pagos', estado.pagos);
-  guardarColeccion('periodos', estado.periodos);
-  guardarColeccion('auditoria', estado.auditoria);
-}
-
-function registrar(accion, entidad, entidadId, detalle = '') {
-  estado.auditoria = registrarEvento(
-    estado.auditoria,
-    {
-      accion,
-      entidad,
-      entidadId,
-      detalle,
-      usuarioRut: estado.sesion?.usuarioRut ?? ''
-    },
-    estado.fechaActual
-  );
-}
-
-function datosParaPanel() {
-  const resumen = calcularResumen(estado.periodos, estado.cuentas, estado.asientos, estado.pagos);
-  return {
-    cuentas: estado.cuentas,
-    asientos: estado.asientos,
-    pagos: estado.pagos,
-    periodos: estado.periodos,
-    entidades: estado.entidades,
-    documentos: estado.documentos,
-    auditoria: estado.auditoria,
-    historial: estado.auditoria,
-    resumen,
-    puntos: resumen.puntos,
-    gastosPorCuenta: calcularGastosPorCuenta(estado.cuentas, estado.asientos),
-    alertas: alertasDeVencimientos(estado.pagos, estado.fechaActual),
-    reportes: ['libroMayor', 'balanceComprobacion', 'estadoResultados', 'balanceGeneral']
-  };
-}
-
-function renderizarResumen() {
-  return renderDashboard({
-    sesion: estado.sesion,
-    fechaActual: estado.fechaActual,
-    periodos: estado.periodos,
-    cuentas: estado.cuentas,
-    asientos: estado.asientos,
-    pagos: estado.pagos,
-    alertas: alertasDeVencimientos(estado.pagos, estado.fechaActual),
-    periodoSeleccionado: nodo('#resumen-periodo')?.value || estado.periodos[0]?.id || ''
-  });
-}
-
-function renderizarCuentas() {
-  renderizarFormularioCuenta(null);
-  renderizarListaCuentas(estado.cuentas, { texto: nodo('#cuentas-filtro')?.value ?? '' });
-}
-
-function renderizarAsientos() {
-  const filtro = {
-    texto: nodo('#asientos-filtro')?.value ?? '',
-    periodoId: nodo('#periodos-filtro')?.value ?? ''
-  };
-  const selectorPeriodos = nodo('#periodos-filtro');
-  if (selectorPeriodos) {
-    selectorPeriodos.replaceChildren();
-    const opcionTodos = document.createElement('option');
-    opcionTodos.value = '';
-    opcionTodos.textContent = 'Todos los periodos';
-    selectorPeriodos.append(opcionTodos);
-    for (const periodo of estado.periodos) {
-      const opcion = document.createElement('option');
-      opcion.value = periodo.id;
-      opcion.textContent = periodo.nombre;
-      selectorPeriodos.append(opcion);
-    }
-    selectorPeriodos.value = filtro.periodoId;
-  }
-  renderizarFormularioAsiento({ fecha: estado.fechaActual }, estado.cuentas, estado.periodos);
-  estado.lineasAsiento = [];
-  actualizarTotales([]);
-  renderizarListaAsientos(estado.asientos, filtro);
-}
-
-function renderizarPagos() {
-  renderizarFormularioPago({
-    fecha: estado.fechaActual,
-    vencimiento: estado.fechaActual
-  }, estado.entidades, estado.cuentas);
-  renderizarAlertas(estado.pagos, estado.sesion, estado.fechaActual);
-  renderizarResumenPagos(estado.pagos, estado.sesion, estado.fechaActual);
-  renderizarListaPagos(estado.pagos, {
-    texto: nodo('#pagos-filtro-texto')?.value ?? '',
-    tipo: nodo('#pagos-filtro-tipo')?.value ?? '',
-    entidad: nodo('#pagos-filtro-entidad')?.value ?? ''
-  }, estado.fechaActual);
-  const aviso = nodo('#mensaje-confirmacion');
-  if (aviso && texto(aviso.textContent) !== '') aviso.hidden = false;
-}
-
-function renderizarPeriodos() {
-  renderizarFormularioPeriodo(null);
-  renderizarListaPeriodos(estado.periodos, estado.sesion);
-  mostrarConfirmacionCierre(null, false);
-}
-
-function periodoSeleccionadoParaReportes() {
-  const selector = nodo('#resumen-periodo');
-  const id = texto(selector?.value) || estado.periodos[0]?.id || '';
-  return obtenerPeriodo(id, estado.periodos) ?? estado.periodos[0] ?? null;
-}
-
-function informeSeleccionado() {
-  const periodo = periodoSeleccionadoParaReportes();
-  if (estado.reporte === 'libroMayor') return libroMayor(periodo, estado.cuentas, estado.asientos);
-  if (estado.reporte === 'balanceComprobacion') return balanceComprobacion(periodo, estado.cuentas, estado.asientos);
-  if (estado.reporte === 'estadoResultados') return estadoResultados(periodo, estado.cuentas, estado.asientos);
-  if (estado.reporte === 'balanceGeneral') {
-    const informe = balanceGeneral(periodo, estado.cuentas, estado.asientos);
-    return {
-      ...informe,
-      cuentas: [
-        { nombre: 'Activos', saldo: informe.activos },
-        { nombre: 'Pasivos', saldo: informe.pasivos },
-        { nombre: 'Patrimonio', saldo: informe.patrimonio },
-        { nombre: 'Resultado acumulado', saldo: informe.resultadoAcumulado }
-      ],
-      totales: informe.totales
-    };
-  }
-  const filas = obtenerMovimientos(periodo, estado.asientos, estado.pagos, estado.cuentas);
-  return {
-    periodo,
-    filas,
-    totales: {
-      debitos: filas.reduce((total, fila) => total + entero(fila.debeCentavos ?? fila.debe), 0),
-      creditos: filas.reduce((total, fila) => total + entero(fila.haberCentavos ?? fila.haber), 0)
-    },
-    valido: true,
-    errores: []
-  };
-}
-
-function renderizarReportes() {
-  const informe = informeSeleccionado();
-  renderizarVistaReportes(estado.reporte, informe);
-  renderizarRegistroActividad(
-    puedeVerAuditoria(estado.sesion) ? listarEventos(estado.auditoria) : [],
-    { accion: nodo('[data-filtro-auditoria]')?.value ?? '' }
-  );
-  renderizarAdvertenciaExportacion('');
-  return informe;
-}
-
-function renderizarSegunVista(pantalla = estado.vista) {
-  if (!estado.sesion) return;
-  if (pantalla === 'panel') renderizarPanelInicio(estado.sesion, datosParaPanel());
-  else if (pantalla === 'resumen') renderizarResumen();
-  else if (pantalla === 'cuentas') renderizarCuentas();
-  else if (pantalla === 'asientos') renderizarAsientos();
-  else if (pantalla === 'pagos') renderizarPagos();
-  else if (pantalla === 'periodos') renderizarPeriodos();
-  else if (pantalla === 'reportes') renderizarReportes();
-}
-
-function actualizarTodo() {
-  if (!estado.sesion || typeof document === 'undefined') return;
-  actualizarEncabezado(estado.sesion);
-  renderizarMenu(estado.sesion, estado.vista);
-  renderizarSegunVista();
-}
-
-function mostrarAplicacion() {
-  renderizarShell(estado.sesion);
-  configurarMenuMovil();
-  actualizarTodo();
-}
-
-function entrar(sesion) {
-  estado.sesion = sesion;
-  estado.vista = 'panel';
-  cargarDatosDesdeAlmacen();
-  mostrarAplicacion();
-  emitir('acceso:sesion-iniciada', {
-    usuarioRut: sesion.usuarioRut,
-    rolId: sesion.rolId,
-    panelInicio: sesion.panelInicio
-  });
-}
-
-function salir() {
-  cerrarSesion();
+function resetearEstado() {
   estado.sesion = null;
   estado.vista = 'panel';
-  estado.lineasAsiento = [];
-  ocultarShell();
-  renderizarAcceso();
-  limpiarErroresAcceso();
-  emitir('acceso:sesion-cerrada', undefined);
+  estado.mensajeAcceso = '';
+  estado.erroresAcceso = {};
+  estado.filtros = {};
+  estado.edicion = {};
+  estado.modal = null;
+  estado.toasts = [];
+  estado.menuAbierto = true;
+  estado.tamanoTexto = 'normal';
+  estado.altoContraste = false;
+  estado.reducirMovimiento = false;
 }
 
-function procesarAcceso(evento) {
-  evento.preventDefault();
-  const credenciales = leerFormularioAcceso();
-  const resultado = iniciarSesion(credenciales.rut, credenciales.contraseña, estado.fechaActual);
-  if (resultado.error || !resultado.sesion) {
-    limpiarErroresAcceso();
-    const errores = resultado.errores && Object.keys(resultado.errores).length > 0
-      ? resultado.errores
-      : { general: resultado.error };
-    mostrarErroresAcceso(errores);
-    return;
-  }
-  limpiarErroresAcceso();
-  entrar(resultado.sesion);
+function filasLibroDiario(libro) {
+  return libro.asientos.flatMap((asiento) => lista(asiento.lineas).map((linea) => ({
+    fecha: asiento.date,
+    concepto: asiento.concept,
+    cuenta: `${linea.codigoCuenta || ''} ${linea.nombreCuenta || ''}`.trim() || linea.cuenta_id,
+    debito: linea.debit,
+    credito: linea.credit,
+    numero: asiento.numero
+  })));
 }
 
-function confirmar(mensaje) {
-  return confirmarEliminacion(mensaje);
+function filasSaldos(saldos) {
+  return lista(saldos).map((saldo) => ({
+    cuenta: `${saldo.codigo || ''} ${saldo.nombre || ''}`.trim(),
+    debitos: saldo.debitos,
+    creditos: saldo.creditos,
+    saldo: saldo.saldo,
+    saldoDeudor: saldo.saldoDeudor,
+    saldoAcreedor: saldo.saldoAcreedor,
+    tipo: saldo.tipo
+  }));
 }
 
-function procesarCuenta(evento) {
-  evento.preventDefault();
-  if (!puedeEjecutar('crear', estado.sesion, 'cuentas') && !puedeEjecutar('editar', estado.sesion, 'cuentas')) return;
-  const datos = leerFormularioCuenta();
-  const id = texto(datos.id);
-  const resultado = id
-    ? actualizarCuenta(id, datos, estado.cuentas, estado.fechaActual)
-    : crearCuenta(datos, estado.cuentas, estado.fechaActual);
-  if (!resultado.cuenta) {
-    mostrarErroresCuenta(resultado.errores);
-    return;
-  }
-  if (id) estado.cuentas = estado.cuentas.map((cuenta) => cuenta.id === id ? resultado.cuenta : cuenta);
-  else estado.cuentas = [...estado.cuentas, resultado.cuenta];
-  registrar(id ? 'editar' : 'crear', 'cuenta', resultado.cuenta.id, `Cuenta ${resultado.cuenta.codigo}`);
-  persistirColecciones();
-  limpiarFormularioCuenta();
-  renderizarCuentas();
-  mostrarMensaje(id ? 'Cuenta contable actualizada.' : 'Cuenta contable registrada.', 'exito');
-  emitir('contabilidad:movimiento-registrado', { entidad: 'cuenta', id: resultado.cuenta.id });
+function desgloseDesde(asientos, pagos) {
+  return [
+    ...lista(asientos).map((asiento) => ({
+      origen: 'Asiento',
+      referencia: asiento.numero,
+      importe: asiento.totalDebit
+    })),
+    ...lista(pagos).map((pago) => ({
+      origen: pago.tipo === 'cobro' ? 'Cobro' : 'Pago',
+      referencia: pago.numero,
+      importe: pago.amount
+    }))
+  ];
 }
 
-function agregarLineaAsiento() {
-  if (!puedeEjecutar('crear', estado.sesion, 'asientos') && !puedeEjecutar('editar', estado.sesion, 'asientos')) return;
-  const cuentaId = texto(nodo('#asiento-cuenta')?.value);
-  const debe = entero(nodo('#asiento-debe')?.value);
-  const haber = entero(nodo('#asiento-haber')?.value);
-  if (cuentaId === '') {
-    mostrarErroresAsiento({ cuentaId: 'Seleccione una cuenta contable.' });
-    return;
-  }
-  if ((debe > 0 && haber > 0) || (debe === 0 && haber === 0)) {
-    mostrarErroresAsiento({ lineas: 'Indique debe o haber, pero no ambos.' });
-    return;
-  }
-  const linea = {
-    id: `lin-${estado.lineasAsiento.length + 1}`,
-    cuentaId,
-    debe,
-    haber,
-    debeCentavos: debe,
-    haberCentavos: haber,
-    descripcion: ''
+function construirReportes(base, saldos, resumen) {
+  const libro = calcularLibroDiario(base.asientos, base.lineas, base.cuentas);
+  const flujo = calcularFlujoEfectivo(base.asientos, base.lineas, base.pagos);
+  const resultado = calcularEstadoResultados(base.cuentas, base.asientos, base.lineas);
+  const balance = calcularBalanceGeneral(base.cuentas, base.asientos, base.pagos, base.lineas);
+  const desglose = desgloseDesde(base.asientos, base.pagos);
+  const movimientos = [
+    ...filasLibroDiario(libro),
+    ...lista(base.pagos).map((pago) => ({
+      fecha: pago.date,
+      concepto: pago.notes || pago.numero,
+      cuenta: pago.entity_id || 'Tercero',
+      debito: pago.tipo === 'cobro' ? pago.amount : 0,
+      credito: pago.tipo === 'pago' ? pago.amount : 0,
+      numero: pago.numero
+    }))
+  ];
+
+  return {
+    libroMayor: {
+      filas: filasLibroDiario(libro),
+      totales: { 'Débitos': libro.totales.debitos, 'Créditos': libro.totales.creditos },
+      desglose,
+      advertencias: libro.valido ? [] : ['El libro diario contiene asientos desbalanceados.']
+    },
+    balanceComprobacion: {
+      filas: filasSaldos(saldos),
+      totales: {
+        'Débitos': saldos.reduce((total, saldo) => total + saldo.debitos, 0),
+        'Créditos': saldos.reduce((total, saldo) => total + saldo.creditos, 0)
+      },
+      desglose
+    },
+    estadoResultados: {
+      filas: resultado.detalle,
+      totales: {
+        Ingresos: resultado.ingresos,
+        Gastos: resultado.gastos,
+        Resultado: resultado.resultado
+      },
+      desglose: lista(resultado.detalle).map((fila) => ({
+        origen: fila.tipo === 'ingreso' ? 'Ingreso' : 'Gasto',
+        referencia: fila.codigo,
+        importe: fila.importe
+      }))
+    },
+    balanceGeneral: {
+      filas: filasSaldos(saldos),
+      totales: {
+        Activos: balance.activos,
+        Pasivos: balance.pasivos,
+        Patrimonio: balance.patrimonio,
+        'Resultado acumulado': balance.resultadoAcumulado
+      },
+      desglose,
+      advertencias: balance.errores
+    },
+    movimientos: {
+      filas: movimientos,
+      totales: {
+        'Total débitos': movimientos.reduce((total, fila) => total + fila.debito, 0),
+        'Total créditos': movimientos.reduce((total, fila) => total + fila.credito, 0),
+        'Flujo neto': flujo.neto
+      },
+      desglose: flujo.detalle
+    }
   };
-  estado.lineasAsiento = [...estado.lineasAsiento, linea];
-  agregarLinea(linea, estado.cuentas);
-  nodo('#asiento-debe').value = '';
-  nodo('#asiento-haber').value = '';
 }
 
-function procesarAsiento(evento) {
-  evento.preventDefault();
-  if (!puedeEjecutar('crear', estado.sesion, 'asientos') && !puedeEjecutar('editar', estado.sesion, 'asientos')) return;
-  const leido = leerFormularioAsiento();
-  const datos = { ...leido, lineas: estado.lineasAsiento };
-  const id = texto(leido.id);
-  const resultado = id
-    ? actualizarAsiento(id, datos, estado.asientos, estado.cuentas, estado.periodos, estado.fechaActual)
-    : crearAsiento(datos, estado.cuentas, estado.periodos, estado.fechaActual, estado.sesion.usuarioRut);
-  if (!resultado.asiento) {
-    mostrarErroresAsiento(resultado.errores);
-    const mensajeGlobal = resultado.errores.periodo ?? resultado.errores.estado;
-    if (mensajeGlobal) mostrarMensaje(mensajeGlobal, 'error');
-    return;
+function construirDatos() {
+  const base = asegurarEstadoInicial();
+  const fechaActual = fechaHoyISO();
+  const saldos = calcularSaldosCuentas(base.cuentas, base.asientos, base.pagos, base.lineas);
+  const resumen = calcularResumen(base.periodos, base.cuentas, base.asientos, base.pagos, base.lineas);
+  const resumenPagos = calcularResumenPagos(base.pagos, fechaActual);
+  const alertas = obtenerAlertasVencimientos(base.pagos, fechaActual);
+  const edicion = estado.edicion;
+  const datos = {
+    ...base,
+    sesion: estado.sesion,
+    fechaActual,
+    periodoSeleccionado: obtenerPeriodoInicialResumen(base.periodos)?.name ?? '',
+    ancho: estado.ancho,
+    saldos,
+    resumen,
+    resumenPagos,
+    alertas,
+    reportes: construirReportes(base, saldos, resumen),
+    cuentaEditar: lista(base.cuentas).find((registro) => registro.id === edicion.cuenta) || {},
+    asientoEditar: lista(base.asientos).find((registro) => registro.id === edicion.asiento) || {},
+    lineasEditar: edicion.asiento ? lista(base.lineas).filter((linea) => linea.asiento_id === edicion.asiento) : [],
+    pagoEditar: lista(base.pagos).find((registro) => registro.id === edicion.pago) || {},
+    periodoEditar: lista(base.periodos).find((registro) => registro.id === edicion.periodo) || {},
+    movimiento: null
+  };
+  if (edicion.movimiento) {
+    const origen = [
+      ...lista(base.asientos), ...lista(base.pagos), ...lista(base.cuentas), ...lista(base.periodos)
+    ];
+    datos.movimiento = origen.find((registro) => registro.id === edicion.movimiento) || null;
   }
-  if (id) estado.asientos = estado.asientos.map((asiento) => asiento.id === id ? resultado.asiento : asiento);
-  else estado.asientos = [...estado.asientos, resultado.asiento];
-  registrar(id ? 'editar' : 'crear', 'asiento', resultado.asiento.id, resultado.asiento.concepto);
-  persistirColecciones();
-  limpiarFormularioAsiento();
-  estado.lineasAsiento = [];
-  actualizarTotales([]);
-  renderizarAsientos();
-  mostrarMensaje(id ? 'Asiento contable actualizado.' : 'Asiento contable registrado.', 'exito');
-  emitir('contabilidad:movimiento-registrado', { entidad: 'asiento', id: resultado.asiento.id });
+  return datos;
 }
 
-function procesarPago(evento) {
-  evento.preventDefault();
-  if (!puedeEjecutar('crear', estado.sesion, 'pagos') && !puedeEjecutar('editar', estado.sesion, 'pagos')) return;
-  const datos = leerFormularioPago();
-  const id = texto(datos.id);
-  const resultado = id
-    ? actualizarPago(id, datos, estado.pagos, estado.cuentas, estado.periodos, estado.fechaActual)
-    : crearPago(datos, estado.pagos, estado.cuentas, estado.periodos, estado.fechaActual, estado.sesion.usuarioRut);
-  if (!resultado.pago) {
-    mostrarErroresPago(resultado.errores);
-    const mensajeGlobal = resultado.errores.periodo ?? resultado.errores.fecha;
-    if (mensajeGlobal) mostrarMensaje(mensajeGlobal, 'error');
-    return;
+function aplicarFiltros(datos) {
+  const filtros = obtenerFiltros();
+  const criterios = {
+    texto: filtros.texto,
+    estado: filtros.estado,
+    desde: filtros.desde,
+    hasta: filtros.hasta,
+    fechaActual: datos.fechaActual
+  };
+  if (!texto(criterios.texto) && (!criterios.estado || criterios.estado === 'todos')
+    && !criterios.desde && !criterios.hasta) return datos;
+  const filtrados = { ...datos };
+  if (estado.vista === 'cuentas') filtrados.cuentas = filtrarMovimientos(datos.cuentas, criterios);
+  if (estado.vista === 'asientos') {
+    filtrados.asientos = filtrarMovimientos(datos.asientos, criterios);
+    const ids = new Set(filtrados.asientos.map((asiento) => asiento.id));
+    filtrados.lineas = lista(datos.lineas).filter((linea) => ids.has(linea.asiento_id));
   }
-  if (id) estado.pagos = estado.pagos.map((pago) => pago.id === id ? resultado.pago : pago);
-  else estado.pagos = [...estado.pagos, resultado.pago];
-  registrar(id ? 'editar' : 'crear', 'pago', resultado.pago.id, `${resultado.pago.tipo} ${resultado.pago.numero}`);
-  persistirColecciones();
-  limpiarFormularioPago();
-  renderizarFormularioPago({ fecha: estado.fechaActual, vencimiento: estado.fechaActual }, estado.entidades, estado.cuentas);
-  renderizarPagos();
-  const confirmacion = nodo('#mensaje-confirmacion');
-  if (confirmacion) {
-    confirmacion.textContent = id ? 'Registro actualizado correctamente.' : 'Registro guardado correctamente.';
-    confirmacion.hidden = false;
+  if (estado.vista === 'pagos') filtrados.pagos = filtrarMovimientos(datos.pagos, criterios);
+  if (estado.vista === 'periodos') filtrados.periodos = filtrarMovimientos(datos.periodos, criterios);
+  if (estado.vista === 'auditoria') {
+    filtrados.auditoria = lista(datos.auditoria).filter((evento) => {
+      const fecha = texto(evento.fechaHora).slice(0, 10);
+      if (criterios.desde && fecha < criterios.desde) return false;
+      if (criterios.hasta && fecha > criterios.hasta) return false;
+      if (criterios.estado && criterios.estado !== 'todos'
+        && texto(evento.accion) !== criterios.estado) return false;
+      if (!texto(criterios.texto)) return true;
+      return [evento.numero, evento.usuarioNombre, evento.rolNombre, evento.accion]
+        .join(' ').toLowerCase().includes(texto(criterios.texto).toLowerCase());
+    });
   }
-  mostrarMensaje(id ? 'Pago o cobro actualizado.' : 'Pago o cobro registrado.', 'exito');
-  emitir('contabilidad:movimiento-registrado', { entidad: 'pago', id: resultado.pago.id });
+  return filtrados;
 }
 
-function procesarPeriodo(evento) {
-  evento.preventDefault();
-  if (!puedeEjecutar('crear', estado.sesion, 'periodos') && !puedeEjecutar('editar', estado.sesion, 'periodos')) return;
-  const datos = leerFormularioPeriodo();
-  const id = texto(datos.id);
-  const resultado = id
-    ? actualizarPeriodo(id, datos, estado.periodos, estado.fechaActual)
-    : crearPeriodo(datos, estado.periodos, estado.fechaActual);
-  if (!resultado.periodo) {
-    mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo guardar el periodo.', 'error');
-    return;
-  }
-  if (id) estado.periodos = estado.periodos.map((periodo) => periodo.id === id ? resultado.periodo : periodo);
-  else estado.periodos = [...estado.periodos, resultado.periodo];
-  registrar(id ? 'editar' : 'crear', 'periodo', resultado.periodo.id, resultado.periodo.nombre);
-  persistirColecciones();
-  limpiarFormularioPeriodo();
-  renderizarPeriodos();
-  mostrarMensaje(id ? 'Periodo contable actualizado.' : 'Periodo contable registrado.', 'exito');
-}
-
-function ejecutarConfirmacionCierre() {
-  if (!puedeCerrarPeriodo(estado.sesion)) {
-    mostrarMensaje('Acceso no disponible', 'error');
-    return;
-  }
-  const contenedor = nodo('[data-confirmar-cierre]');
-  const id = texto(contenedor?.dataset.periodoId);
-  const resultado = cerrarPeriodo(id, estado.periodos, estado.fechaActual);
-  if (!resultado.periodo) {
-    mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo cerrar el periodo.', 'error');
-    return;
-  }
-  estado.periodos = estado.periodos.map((periodo) => periodo.id === id ? resultado.periodo : periodo);
-  registrar('cerrar', 'periodo', id, `Se cerró el periodo ${resultado.periodo.nombre}.`);
-  persistirColecciones();
-  renderizarPeriodos();
-  mostrarMensaje('Periodo contable cerrado.', 'exito');
-}
-
-function exportarReporte(extension) {
-  if (!puedeEjecutar(extension === 'pdf' ? 'exportarPDF' : 'exportarExcel', estado.sesion, 'reportes')) {
-    renderizarAdvertenciaExportacion('Acceso no disponible para exportar reportes.');
-    return;
-  }
-  const reporte = obtenerSeleccionExportacion();
-  if (!REPORTES_EXPORTABLES.includes(reporte)) {
-    renderizarAdvertenciaExportacion(`El reporte ${reporte} no está disponible para exportación.`);
-    return;
-  }
-  const periodo = periodoSeleccionadoParaReportes();
-  const informe = informeSeleccionado();
-  const modelo = construirModeloExportacion(reporte, periodo, {
-    cuentas: estado.cuentas,
-    asientos: estado.asientos,
-    pagos: estado.pagos,
-    [reporte]: informe
-  }, estado.fechaActual);
-  const archivo = extension === 'pdf' ? exportarPDF(modelo) : exportarExcel(modelo);
-  renderizarAdvertenciaExportacion('');
-  mostrarMensaje(`Exportación preparada: ${archivo.nombre}.`, 'exito');
-  emitir('contabilidad:reporte-exportado', { reporte, extension, nombre: archivo.nombre });
-}
-
-function accionLista(evento) {
-  const control = evento.target.closest('[data-accion]');
-  if (!control || !estado.sesion) return;
-  const accion = control.dataset.accion;
-  const cuentaId = control.dataset.cuentaId;
-  const asientoId = control.dataset.asientoId;
-  const pagoId = control.dataset.pagoId;
-  const periodoId = control.dataset.periodoId;
-
-  if (accion === 'cerrar-sesion') {
-    salir();
-    return;
-  }
-  if (accion === 'eliminar-linea' && control.dataset.lineaId) {
-    estado.lineasAsiento = estado.lineasAsiento.filter((linea) => linea.id !== control.dataset.lineaId);
-    renderizarLineas(estado.lineasAsiento, estado.cuentas);
-    return;
-  }
-  if (accion === 'cargarDatos' && puedeEjecutar('cargarDatos', estado.sesion)) {
-    cargarSemilla(estado.fechaActual);
-    cargarDatosDesdeAlmacen();
-    actualizarTodo();
-    mostrarMensaje('Datos de ejemplo cargados.', 'exito');
-    return;
-  }
-  if (accion === 'restablecerDatos' && puedeEjecutar('restablecerDatos', estado.sesion)) {
-    if (!confirm('¿Restablecer los datos de la aplicación?')) return;
-    restablecerDatos(estado.fechaActual);
-    cargarDatosDesdeAlmacen();
-    actualizarTodo();
-    mostrarMensaje('Datos restablecidos.', 'exito');
-    return;
-  }
-  if (accion === 'editar-cuenta' && puedeEjecutar('editar', estado.sesion, 'cuentas')) {
-    renderizarFormularioCuenta(obtenerCuenta(cuentaId, estado.cuentas));
-    return;
-  }
-  if (accion === 'eliminar-cuenta' && puedeEjecutar('eliminar', estado.sesion, 'cuentas')) {
-    const cuenta = obtenerCuenta(cuentaId, estado.cuentas);
-    if (!cuenta || !confirm(`¿Confirmar la eliminación de ${cuenta.nombre}?`)) return;
-    const resultado = eliminarCuenta(cuentaId, estado.cuentas);
-    if (!resultado.eliminada) {
-      mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo eliminar la cuenta.', 'error');
-      return;
-    }
-    estado.cuentas = estado.cuentas.filter((item) => item.id !== cuentaId);
-    registrar('eliminar', 'cuenta', cuentaId, cuenta.nombre);
-    persistirColecciones();
-    renderizarCuentas();
-    mostrarMensaje('Cuenta contable eliminada.', 'exito');
-    return;
-  }
-  if (accion === 'editar-asiento' && puedeEjecutar('editar', estado.sesion, 'asientos')) {
-    const asiento = obtenerAsiento(asientoId, estado.asientos);
-    if (!asiento) return;
-    renderizarFormularioAsiento(asiento, estado.cuentas, estado.periodos);
-    estado.lineasAsiento = lista(asiento.lineas).map((linea) => ({ ...linea }));
-    renderizarLineas(estado.lineasAsiento, estado.cuentas);
-    return;
-  }
-  if (accion === 'aprobar-asiento' && puedeEjecutar('cambiarEstado', estado.sesion, 'asientos')) {
-    const resultado = aprobarAsiento(asientoId, estado.asientos, estado.cuentas, estado.periodos, estado.fechaActual);
-    if (!resultado.asiento) {
-      mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo aprobar el asiento.', 'error');
-      return;
-    }
-    estado.asientos = estado.asientos.map((item) => item.id === asientoId ? resultado.asiento : item);
-    registrar('aprobar', 'asiento', asientoId, 'Se aprobó el asiento.');
-    persistirColecciones();
-    renderizarAsientos();
-    mostrarMensaje('Asiento contable aprobado.', 'exito');
-    return;
-  }
-  if (accion === 'anular-asiento' && puedeEjecutar('cambiarEstado', estado.sesion, 'asientos')) {
-    const resultado = anularAsiento(asientoId, estado.asientos, estado.periodos, estado.fechaActual);
-    if (!resultado.asiento) {
-      mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo anular el asiento.', 'error');
-      return;
-    }
-    estado.asientos = estado.asientos.map((item) => item.id === asientoId ? resultado.asiento : item);
-    registrar('anular', 'asiento', asientoId, 'Se anuló el asiento.');
-    persistirColecciones();
-    renderizarAsientos();
-    mostrarMensaje('Asiento contable anulado.', 'exito');
-    return;
-  }
-  if (accion === 'eliminar-asiento' && puedeEjecutar('eliminar', estado.sesion, 'asientos')) {
-    if (!confirm('¿Confirmar la eliminación del asiento?')) return;
-    const resultado = eliminarAsiento(asientoId, estado.asientos, estado.periodos, estado.fechaActual);
-    if (!resultado.eliminado) {
-      mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo eliminar el asiento.', 'error');
-      return;
-    }
-    estado.asientos = estado.asientos.filter((item) => item.id !== asientoId);
-    registrar('eliminar', 'asiento', asientoId, 'Se eliminó el asiento.');
-    persistirColecciones();
-    renderizarAsientos();
-    mostrarMensaje('Asiento contable eliminado.', 'exito');
-    return;
-  }
-  if (accion === 'editar-pago' && puedeEjecutar('editar', estado.sesion, 'pagos')) {
-    renderizarFormularioPago(obtenerPago(pagoId, estado.pagos), estado.entidades, estado.cuentas);
-    return;
-  }
-  if (accion === 'marcar-pagado-pago' && puedeEjecutar('cambiarEstado', estado.sesion, 'pagos')) {
-    const resultado = marcarPagado(pagoId, estado.pagos, estado.fechaActual, estado.periodos);
-    if (!resultado.pago) {
-      mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo marcar el registro como pagado.', 'error');
-      return;
-    }
-    estado.pagos = resultado.pagos;
-    registrar('editar', 'pago', pagoId, 'Se marcó el registro como pagado.');
-    persistirColecciones();
-    renderizarPagos();
-    mostrarMensaje('Registro marcado como pagado.', 'exito');
-    return;
-  }
-  if (accion === 'anular-pago' && puedeEjecutar('cambiarEstado', estado.sesion, 'pagos')) {
-    const resultado = anularPago(pagoId, estado.pagos, estado.fechaActual, estado.periodos);
-    if (!resultado.pago) {
-      mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo anular el registro.', 'error');
-      return;
-    }
-    estado.pagos = resultado.pagos;
-    registrar('anular', 'pago', pagoId, 'Se anuló el registro.');
-    persistirColecciones();
-    renderizarPagos();
-    mostrarMensaje('Registro anulado.', 'exito');
-    return;
-  }
-  if (accion === 'eliminar-pago' && puedeEjecutar('eliminar', estado.sesion, 'pagos')) {
-    if (!confirm('¿Confirmar la eliminación del pago o cobro?')) return;
-    const resultado = eliminarPago(pagoId, estado.pagos, estado.fechaActual, estado.periodos);
-    if (!resultado.pago) {
-      mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo eliminar el registro.', 'error');
-      return;
-    }
-    estado.pagos = resultado.pagos;
-    registrar('eliminar', 'pago', pagoId, 'Se eliminó el registro.');
-    persistirColecciones();
-    renderizarPagos();
-    mostrarMensaje('Pago o cobro eliminado.', 'exito');
-    return;
-  }
-  if (accion === 'ver-historial-pago' && puedeVerAuditoria(estado.sesion)) {
-    const historial = listarEventos(estado.auditoria, { entidad: 'pago', entidadId: pagoId });
-    mostrarMensaje(historial.length > 0 ? historial[0].detalle : 'Sin historial para este registro.', 'info');
-    return;
-  }
-  if (accion === 'editar-periodo' && puedeEjecutar('editar', estado.sesion, 'periodos')) {
-    renderizarFormularioPeriodo(obtenerPeriodo(periodoId, estado.periodos));
-    return;
-  }
-  if (accion === 'eliminar-periodo' && puedeEjecutar('eliminar', estado.sesion, 'periodos')) {
-    if (!confirm('¿Confirmar la eliminación del periodo?')) return;
-    const resultado = eliminarPeriodo(periodoId, estado.periodos, estado.fechaActual);
-    if (!resultado.eliminado) {
-      mostrarMensaje(Object.values(resultado.errores)[0] ?? 'No se pudo eliminar el periodo.', 'error');
-      return;
-    }
-    estado.periodos = estado.periodos.filter((item) => item.id !== periodoId);
-    registrar('eliminar', 'periodo', periodoId, 'Se eliminó el periodo.');
-    persistirColecciones();
-    renderizarPeriodos();
-    mostrarMensaje('Periodo contable eliminado.', 'exito');
-    return;
-  }
-  if (accion === 'cerrar-periodo' && puedeCerrarPeriodo(estado.sesion)) {
-    mostrarConfirmacionCierre(obtenerPeriodo(periodoId, estado.periodos), true);
-    return;
-  }
-  if (accion === 'confirmar-cierre') {
-    ejecutarConfirmacionCierre();
-    return;
-  }
-  if (accion === 'cancelar-cierre') {
-    mostrarConfirmacionCierre(null, false);
+function contenidoVista(datos) {
+  const filtros = obtenerFiltros();
+  switch (estado.vista) {
+    case 'panel': return renderPanel(estado.sesion, datos);
+    case 'resumen': return renderResumenFinanciero(datos, filtros);
+    case 'cuentas': return renderVistaCuentas(datos, filtros);
+    case 'asientos': return renderVistaAsientos(datos, filtros);
+    case 'pagos': return renderVistaPagos(datos, filtros);
+    case 'periodos': return renderVistaPeriodos(datos, filtros);
+    case 'reportes': return renderVistaReportes(datos, filtros);
+    case 'auditoria': return renderVistaAuditoria(datos, filtros);
+    case 'datosDemo': return renderVistaDatosDemo(datos);
+    default: return renderPanel(estado.sesion, datos);
   }
 }
 
-function configurarEventos() {
-  if (estado.eventosConfigurados || typeof document === 'undefined') return;
-  estado.eventosConfigurados = true;
+function htmlModal() {
+  if (!estado.modal) return '';
+  const configuracion = estado.modal;
+  const opciones = lista(configuracion.opciones).map((opcion) => `
+    <button type="button" class="btn btn-accion btn-secundario" data-modal-opcion="${texto(opcion.valor)}">${texto(opcion.etiqueta)}</button>
+  `).join('');
+  return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <h2 id="modal-titulo">${texto(configuracion.titulo)}</h2>
+    <p>${texto(configuracion.mensaje)}</p>
+    ${opciones}
+    <div class="modal-acciones">
+      ${configuracion.confirmarTexto ? `<button type="button" class="btn btn-accion btn-primario" data-modal-confirmar>${texto(configuracion.confirmarTexto)}</button>` : ''}
+      <button type="button" class="btn btn-accion btn-secundario" data-modal-cancelar>Cancelar</button>
+    </div>
+  </div>`;
+}
 
-  nodo('#pantalla-acceso')?.addEventListener('submit', procesarAcceso);
-  nodo('#acceso-rut')?.addEventListener('input', (evento) => formatearRUTEnCampo(evento.target));
-  document.addEventListener('click', (evento) => {
-    const opcion = evento.target.closest('[data-menu="opcion"]');
-    if (opcion && estado.sesion) {
-      const destino = texto(opcion.dataset.destino);
-      if (navegar(destino, estado.sesion)) {
-        estado.vista = destino;
-        renderizarSegunVista(destino);
+function htmlToasts() {
+  return estado.toasts.map((toast) => (
+    `<div class="toast toast-${texto(toast.tipo)}" data-toast="${toast.id}">${texto(toast.mensaje)}</div>`
+  )).join('');
+}
+
+function render() {
+  const raiz = obtenerRaiz();
+  if (!raiz) return;
+  if (!estado.sesion) {
+    raiz.innerHTML = renderAcceso(estado.mensajeAcceso, estado.erroresAcceso);
+    return;
+  }
+  const datos = aplicarFiltros(construirDatos());
+  const contenido = contenidoVista(datos);
+  const configuracionInterfaz = configurarInterfaz(estado.ancho);
+  raiz.innerHTML = renderShell(estado.sesion, estado.vista, {
+    ...datos,
+    contenido,
+    opcionesMenu: obtenerOpcionesMenu(estado.sesion, estado.ancho).opciones,
+    ancho: configuracionInterfaz.ancho
+  }, {
+    ancho: estado.ancho,
+    menuAbierto: estado.menuAbierto,
+    tamanoTexto: estado.tamanoTexto,
+    altoContraste: estado.altoContraste,
+    reducirMovimiento: estado.reducirMovimiento
+  });
+  sincronizarOverlay();
+}
+
+function sincronizarOverlay() {
+  const raiz = obtenerRaiz();
+  if (!raiz) return;
+  const modal = raiz.querySelector('#modal-root');
+  const toasts = raiz.querySelector('#toast-root');
+  if (modal) modal.innerHTML = htmlModal();
+  if (toasts) toasts.innerHTML = htmlToasts();
+}
+
+function mostrarToast(mensaje, tipo = 'informacion') {
+  estado.contadorToast += 1;
+  const id = estado.contadorToast;
+  estado.toasts.push({ id, mensaje, tipo });
+  sincronizarOverlay();
+  if (typeof setTimeout === 'function') {
+    setTimeout(() => {
+      estado.toasts = estado.toasts.filter((toast) => toast.id !== id);
+      sincronizarOverlay();
+    }, 5000);
+  }
+}
+
+function abrirModal(configuracion) {
+  estado.modal = {
+    ...configuracion,
+    ejecutar: configuracion.ejecutar || null
+  };
+  sincronizarOverlay();
+}
+
+function cerrarModal() {
+  estado.modal = null;
+  sincronizarOverlay();
+}
+
+function navegar(vista) {
+  const destino = texto(vista);
+  if (!VISTAS[destino]) return;
+  const seccion = VISTAS[destino];
+  const permitido = destino === 'auditoria'
+    ? ['auditor', 'administrador'].includes(estado.sesion?.rolId)
+    : destino === 'datosDemo'
+      ? puedeEjecutar('cargarDatos', estado.sesion, 'datosDemo')
+      : puedeAcceder(seccion, estado.sesion);
+  if (!permitido) {
+    mostrarToast('No tienes acceso a esta sección.', 'error');
+    return;
+  }
+  estado.vista = destino;
+  estado.edicion = {};
+  estado.menuAbierto = estado.ancho !== 'movil' ? estado.menuAbierto : false;
+  render();
+}
+
+function registrarAccion(accion, tipoMovimiento, registro, anteriores = {}) {
+  if (!registro) return;
+  const campos = Object.keys(anteriores);
+  if (accion === 'editar' && campos.length) {
+    registrarCambios(tipoMovimiento, registro, campos, anteriores);
+    return;
+  }
+  registrarAuditoria({
+    accion,
+    tipoMovimiento,
+    movimientoId: registro.id,
+    numero: registro.numero ?? registro.name ?? registro.id,
+    camposModificados: campos.map((campo) => ({
+      campo,
+      valorAnterior: anteriores[campo],
+      valorNuevo: registro[campo]
+    }))
+  });
+}
+
+function ejecutarConSeguridad(operacion, mensaje) {
+  try {
+    const resultado = operacion();
+    if (mensaje) mostrarToast(mensaje, 'exito');
+    return resultado;
+  } catch (error) {
+    mostrarToast(error instanceof Error ? error.message : 'No se pudo completar la operación.', 'error');
+    return null;
+  }
+}
+
+function intentarAcceso(rut, contraseña) {
+  const resultado = iniciarSesion(rut, contraseña);
+  if (!resultado.ok) {
+    estado.mensajeAcceso = resultado.mensaje || '';
+    estado.erroresAcceso = resultado.errores || {};
+    render();
+    return;
+  }
+  estado.sesion = resultado.sesion;
+  estado.mensajeAcceso = '';
+  estado.erroresAcceso = {};
+  estado.vista = estado.sesion.panelInicio === 'tesoreria' ? 'pagos'
+    : estado.sesion.panelInicio === 'contable' ? 'asientos'
+      : estado.sesion.panelInicio === 'auditoria' ? 'reportes' : 'panel';
+  asegurarEstadoInicial();
+  render();
+}
+
+function datosFormulario(form) {
+  const resultado = {};
+  new FormData(form).forEach((valor, clave) => {
+    resultado[clave] = typeof valor === 'string' ? valor.trim() : valor;
+  });
+  return resultado;
+}
+
+function lineasDelFormulario(form) {
+  return lista(Array.from(form.querySelectorAll('#lineas-asiento tr[data-linea]'))).map((fila) => {
+    const indice = fila.dataset.linea;
+    const valor = (campo) => form.elements[`lineas[${indice}][${campo}]`]?.value ?? '';
+    return {
+      id: texto(fila.dataset.idLinea) || undefined,
+      cuenta_id: valor('cuenta_id'),
+      concept: valor('concept'),
+      debit: valor('debit') || 0,
+      credit: valor('credit') || 0
+    };
+  });
+}
+
+function guardarCuenta(form) {
+  const datos = datosFormulario(form);
+  const anterior = datos.id ? dominioCuentas.obtenerCuenta(datos.id) : null;
+  const operacion = () => (datos.id
+    ? dominioCuentas.actualizarCuenta(datos.id, datos)
+    : dominioCuentas.crearCuenta(datos));
+  const guardada = ejecutarConSeguridad(operacion, datos.id ? 'Cuenta actualizada.' : 'Cuenta creada.');
+  if (!guardada) return;
+  registrarAccion(datos.id ? 'editar' : 'crear', 'cuenta', guardada, anterior ? { ...anterior } : {});
+  estado.edicion.cuenta = null;
+  render();
+}
+
+function guardarAsiento(form) {
+  const datos = datosFormulario(form);
+  const lineas = lineasDelFormulario(form);
+  const anterior = datos.id ? dominioAsientos.obtenerAsiento(datos.id) : null;
+  const serie = texto(datos.series) || 'DI';
+  const folio = texto(datos.folio) ? Number(datos.folio) : dominioAsientos.numerarAsiento(serie);
+  const numero = texto(datos.numero) || `${serie}-${folio}`;
+  const registro = { ...datos, series: serie, folio, numero };
+  const operacion = () => (datos.id
+    ? dominioAsientos.actualizarAsiento(datos.id, registro, lineas)
+    : dominioAsientos.crearAsiento(registro, lineas));
+  const guardado = ejecutarConSeguridad(operacion, datos.id ? 'Asiento actualizado.' : 'Asiento registrado.');
+  if (!guardado) return;
+  registrarAccion(datos.id ? 'editar' : 'crear', 'asiento', guardado, anterior ? { ...anterior } : {});
+  estado.edicion.asiento = null;
+  render();
+}
+
+function guardarPago(form) {
+  const datos = datosFormulario(form);
+  const registro = {
+    ...datos,
+    period_id: datos.periodo || datos.period_id || null
+  };
+  const anterior = datos.id ? dominioPagos.obtenerPago(datos.id) : null;
+  const operacion = () => (datos.id
+    ? dominioPagos.actualizarPago(datos.id, registro)
+    : dominioPagos.crearPago(registro));
+  const guardado = ejecutarConSeguridad(operacion, datos.id ? 'Pago o cobro actualizado.' : 'Pago o cobro registrado.');
+  if (!guardado) return;
+  registrarAccion(datos.id ? 'editar' : 'crear', 'pago', guardado, anterior ? { ...anterior } : {});
+  estado.edicion.pago = null;
+  render();
+}
+
+function guardarPeriodo(form) {
+  const datos = datosFormulario(form);
+  const anterior = datos.id ? dominioPeriodos.obtenerPeriodo(datos.id) : null;
+  const operacion = () => (datos.id
+    ? dominioPeriodos.actualizarPeriodo(datos.id, datos)
+    : dominioPeriodos.crearPeriodo(datos));
+  const guardado = ejecutarConSeguridad(operacion, datos.id ? 'Periodo actualizado.' : 'Periodo creado.');
+  if (!guardado) return;
+  registrarAccion(datos.id ? 'editar' : 'crear', 'periodo', guardado, anterior ? { ...anterior } : {});
+  estado.edicion.periodo = null;
+  render();
+}
+
+function manejarEnvio(evento) {
+  const form = evento.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  if (form.id === 'form-acceso') {
+    evento.preventDefault();
+    const datos = datosFormulario(form);
+    intentarAcceso(datos.rut, datos.contraseña);
+    return;
+  }
+  if (form.id === 'form-filtros') {
+    evento.preventDefault();
+    const datos = datosFormulario(form);
+    Object.assign(obtenerFiltros(), {
+      texto: datos.texto,
+      estado: datos.estado,
+      desde: datos.desde,
+      hasta: datos.hasta
+    });
+    render();
+    return;
+  }
+  if (form.id === 'form-cuenta') {
+    evento.preventDefault();
+    guardarCuenta(form);
+    return;
+  }
+  if (form.id === 'form-asiento') {
+    evento.preventDefault();
+    guardarAsiento(form);
+    return;
+  }
+  if (form.id === 'form-pago') {
+    evento.preventDefault();
+    guardarPago(form);
+    return;
+  }
+  if (form.id === 'form-periodo') {
+    evento.preventDefault();
+    guardarPeriodo(form);
+  }
+}
+
+function obtenerRegistro(id, tipo) {
+  if (tipo === 'cuenta') return dominioCuentas.obtenerCuenta(id);
+  if (tipo === 'asiento') return dominioAsientos.obtenerAsiento(id);
+  if (tipo === 'pago') return dominioPagos.obtenerPago(id);
+  if (tipo === 'periodo') return dominioPeriodos.obtenerPeriodo(id);
+  return null;
+}
+
+function editarRegistro(id, tipo) {
+  if (!id) return;
+  const clave = { cuenta: 'cuenta', asiento: 'asiento', pago: 'pago', periodo: 'periodo' }[tipo];
+  if (!clave) return;
+  estado.edicion[clave] = id;
+  render();
+}
+
+function eliminarRegistro(id, tipo) {
+  const registro = obtenerRegistro(id, tipo);
+  if (!registro) return;
+  abrirModal({
+    titulo: 'Confirmar eliminación',
+    mensaje: `¿Deseas eliminar ${texto(registro.numero ?? registro.name ?? registro.code ?? registro.id)}? Esta acción no se puede deshacer.`,
+    confirmarTexto: 'Eliminar',
+    ejecutar: () => ejecutarConSeguridad(() => {
+      if (tipo === 'cuenta') dominioCuentas.eliminarCuenta(id);
+      if (tipo === 'asiento') dominioAsientos.eliminarAsiento(id);
+      if (tipo === 'pago') dominioPagos.eliminarPago(id);
+      if (tipo === 'periodo') {
+        throw new Error('Los periodos no se eliminan; solo se cierran.');
       }
-      return;
-    }
-    const pestana = evento.target.closest('[data-reporte]');
-    if (pestana && estado.sesion) {
-      estado.reporte = texto(pestana.dataset.reporte);
-      renderizarReportes();
-      return;
-    }
-    if (evento.target.closest('[data-exportar-pdf]')) {
-      exportarReporte('pdf');
-      return;
-    }
-    if (evento.target.closest('[data-exportar-excel]')) {
-      exportarReporte('excel');
-      return;
-    }
-    const generalCierre = evento.target.closest('[data-cerrar-periodo]');
-    if (generalCierre && estado.sesion) {
-      const abierto = estado.periodos.find((periodo) => periodo.estado === 'abierto');
-      mostrarConfirmacionCierre(abierto ?? null, Boolean(abierto));
-      return;
-    }
-    accionLista(evento);
-  });
-
-  nodo('#cuenta-form')?.addEventListener('submit', procesarCuenta);
-  nodo('#asiento-form')?.addEventListener('submit', procesarAsiento);
-  nodo('#pago-form')?.addEventListener('submit', procesarPago);
-  nodo('#periodo-form')?.addEventListener('submit', procesarPeriodo);
-  nodo('#asiento-agregar-linea')?.addEventListener('click', agregarLineaAsiento);
-
-  nodo('#cuentas-filtro')?.addEventListener('input', () => renderizarListaCuentas(estado.cuentas, { texto: nodo('#cuentas-filtro').value }));
-  nodo('#asientos-filtro')?.addEventListener('input', () => renderizarListaAsientos(estado.asientos, {
-    texto: nodo('#asientos-filtro').value,
-    periodoId: nodo('#periodos-filtro')?.value ?? ''
-  }));
-  nodo('#periodos-filtro')?.addEventListener('change', () => renderizarListaAsientos(estado.asientos, {
-    texto: nodo('#asientos-filtro')?.value ?? '',
-    periodoId: nodo('#periodos-filtro').value
-  }));
-  nodo('#pagos-filtro-texto')?.addEventListener('input', () => renderizarPagos());
-  nodo('#pagos-filtro-tipo')?.addEventListener('change', () => renderizarPagos());
-  nodo('#pagos-filtro-entidad')?.addEventListener('change', () => renderizarPagos());
-  nodo('#resumen-periodo')?.addEventListener('change', () => renderizarResumen());
-  nodo('[data-filtro-auditoria]')?.addEventListener('change', () => renderizarReportes());
-
-  document.addEventListener('contabilidad:datos-cargados', () => {
-    if (!estado.sesion) return;
-    cargarDatosDesdeAlmacen();
-    actualizarTodo();
-  });
-  document.addEventListener('contabilidad:datos-restreablecidos', () => {
-    if (!estado.sesion) return;
-    cargarDatosDesdeAlmacen();
-    actualizarTodo();
-  });
-  document.addEventListener('contabilidad:datos-restablecidos', () => {
-    if (!estado.sesion) return;
-    cargarDatosDesdeAlmacen();
-    actualizarTodo();
+      registrarAccion('eliminar', tipo, registro);
+      estado.edicion = {};
+      mostrarToast('Registro eliminado.', 'exito');
+      render();
+    })
   });
 }
 
-export async function initApp(config = {}) {
-  aplicarConfiguracion(config);
-  if (typeof document === 'undefined') return estado;
-  migrarAlmacenLegado();
-  configurarEventos();
-  const sesion = obtenerSesionActiva();
-  if (sesion) entrar(sesion);
-  else {
-    estado.sesion = null;
-    ocultarShell();
-    renderizarAcceso();
-    limpiarErroresAcceso();
+function opcionesEstado(tipo, registro) {
+  if (tipo === 'asiento') {
+    if (registro?.status === 'borrador') return [{ valor: 'aprobado', etiqueta: 'Aprobar' }, { valor: 'cancelado', etiqueta: 'Cancelar' }];
+    if (registro?.status === 'aprobado') return [{ valor: 'cancelado', etiqueta: 'Cancelar' }];
+    return [];
   }
+  if (tipo === 'pago') {
+    const estadoActual = texto(registro?.status);
+    if (estadoActual === 'anulado') return [];
+    const opciones = [{ valor: 'pagado', etiqueta: 'Marcar como pagado' }];
+    if (estadoActual !== 'pagado') opciones.push({ valor: 'anulado', etiqueta: 'Anular' });
+    return opciones;
+  }
+  return [];
+}
+
+function cambiarEstadoRegistro(id, tipo) {
+  const registro = obtenerRegistro(id, tipo);
+  if (!registro) return;
+  const opciones = opcionesEstado(tipo, registro);
+  if (!opciones.length) {
+    mostrarToast('El registro no admite cambios de estado.', 'error');
+    return;
+  }
+  abrirModal({
+    titulo: 'Cambiar estado',
+    mensaje: `Selecciona el nuevo estado para ${texto(registro.numero ?? registro.id)}.`,
+    opciones: opciones.map((opcion) => ({
+      ...opcion,
+      ejecutar: () => ejecutarConSeguridad(() => {
+        const anterior = { status: registro.status };
+        const actualizado = tipo === 'asiento'
+          ? dominioAsientos.cambiarEstadoAsiento(id, opcion.valor)
+          : dominioPagos.cambiarEstadoPago(id, opcion.valor);
+        registrarAccion('cambiarEstado', tipo, actualizado, anterior);
+        cerrarModal();
+        mostrarToast('Estado actualizado.', 'exito');
+        render();
+      })
+    }))
+  });
+}
+
+function cerrarPeriodoRegistro(id) {
+  const registro = dominioPeriodos.obtenerPeriodo(id);
+  if (!registro) return;
+  abrirModal({
+    titulo: 'Cerrar periodo contable',
+    mensaje: `¿Deseas cerrar el periodo ${texto(registro.name)}? No se podrán registrar movimientos en él.`,
+    confirmarTexto: 'Cerrar periodo',
+    ejecutar: () => ejecutarConSeguridad(() => {
+      const actualizado = dominioPeriodos.cerrarPeriodo(id);
+      registrarAccion('cerrar', 'periodo', actualizado, { status: registro.status });
+      cerrarModal();
+      mostrarToast('Periodo cerrado.', 'exito');
+      render();
+    })
+  });
+}
+
+function exportarReporte(tipo) {
+  const datos = construirDatos();
+  const activo = texto(obtenerFiltros('reportes').reporte || datos.reporteActivo) || 'libroMayor';
+  const reporte = datos.reportes[activo] || datos.reportes.libroMayor;
+  const nombre = `reporte-${activo}.${tipo === 'exportarExcel' ? 'csv' : 'pdf'}`;
+  const operacion = () => (tipo === 'exportarExcel'
+    ? exportarExcel(reporte.filas, nombre)
+    : exportarPDF(reporte.filas, nombre));
+  ejecutarConSeguridad(operacion, 'Reporte exportado.');
+}
+
+function ejecutarAccion(accion, boton) {
+  if (accion === 'menu') {
+    estado.menuAbierto = !estado.menuAbierto;
+    render();
+    return;
+  }
+  if (accion === 'cerrar-sesion') {
+    cerrarSesion();
+    resetearEstado();
+    render();
+    return;
+  }
+  if (accion === 'cargarDatos') {
+    abrirModal({
+      titulo: 'Cargar datos de ejemplo',
+      mensaje: 'Se reemplazarán los movimientos contables actuales por el conjunto de demostración.',
+      confirmarTexto: 'Cargar datos',
+      ejecutar: () => ejecutarConSeguridad(() => {
+        cargarDatosEjemplo();
+        estado.edicion = {};
+        cerrarModal();
+        mostrarToast('Datos de ejemplo cargados.', 'exito');
+        render();
+      })
+    });
+    return;
+  }
+  if (accion === 'restablecerDatos') {
+    abrirModal({
+      titulo: 'Restablecer datos',
+      mensaje: 'Se eliminarán todos los movimientos contables y se conservarán los usuarios y roles.',
+      confirmarTexto: 'Restablecer',
+      ejecutar: () => ejecutarConSeguridad(() => {
+        restablecerDatos();
+        estado.edicion = {};
+        cerrarModal();
+        mostrarToast('Datos restablecidos.', 'exito');
+        render();
+      })
+    });
+    return;
+  }
+  if (accion === 'verAuditoria') {
+    navegar('auditoria');
+    return;
+  }
+  if (accion === 'limpiarFiltros') {
+    estado.filtros[estado.vista] = {};
+    render();
+    return;
+  }
+  if (accion === 'exportarPDF' || accion === 'exportarExcel') {
+    exportarReporte(accion);
+    return;
+  }
+  if (accion === 'verHistorial') {
+    navegar('auditoria');
+    return;
+  }
+  const id = texto(boton.dataset.id);
+  const tipo = texto(boton.closest('[data-tabla]')?.dataset.tabla);
+  if (accion === 'editar') editarRegistro(id, tipo);
+  if (accion === 'eliminar') eliminarRegistro(id, tipo);
+  if (accion === 'cambiarEstado') cambiarEstadoRegistro(id, tipo);
+  if (accion === 'cerrar') cerrarPeriodoRegistro(id);
+}
+
+function manejarClic(evento) {
+  const objetivo = evento.target;
+  if (!(objetivo instanceof Element)) return;
+  const raiz = obtenerRaiz();
+
+  if (objetivo.closest('[data-modal-confirmar]')) {
+    const ejecutar = estado.modal?.ejecutar;
+    if (ejecutar) ejecutar();
+    else cerrarModal();
+    return;
+  }
+  if (objetivo.closest('[data-modal-cancelar]')) {
+    cerrarModal();
+    return;
+  }
+  const opcion = objetivo.closest('[data-modal-opcion]');
+  if (opcion) {
+    const configuracion = estado.modal;
+    const seleccionada = lista(configuracion?.opciones).find((item) => texto(item.valor) === texto(opcion.dataset.modalOpcion));
+    if (seleccionada?.ejecutar) seleccionada.ejecutar();
+    else cerrarModal();
+    return;
+  }
+
+  const demo = objetivo.closest('[data-rut-demo]');
+  if (demo) {
+    intentarAcceso(demo.dataset.rutDemo, demo.dataset.contraseñaDemo);
+    return;
+  }
+
+  const vista = objetivo.closest('a[data-vista], button[data-vista]');
+  if (vista && estado.sesion) {
+    evento.preventDefault();
+    navegar(vista.dataset.vista);
+    return;
+  }
+
+  const pestana = objetivo.closest('[data-reporte]');
+  if (pestana) {
+    obtenerFiltros('reportes').reporte = pestana.dataset.reporte;
+    render();
+    return;
+  }
+
+  const detalle = objetivo.closest('[data-detalle-total]');
+  if (detalle && raiz) {
+    const seccion = raiz.querySelector('[data-detalle-totales]');
+    const filas = raiz.querySelectorAll('[data-total-fila]');
+    const indice = texto(detalle.dataset.detalleTotal);
+    if (seccion) seccion.hidden = !seccion.hidden;
+    filas.forEach((fila) => {
+      fila.hidden = texto(fila.dataset.totalFila) !== indice;
+    });
+    detalle.setAttribute('aria-expanded', String(!seccion?.hidden));
+    return;
+  }
+  if (objetivo.closest('[data-cerrar-detalle]') && raiz) {
+    const seccion = raiz.querySelector('[data-detalle-totales]');
+    if (seccion) seccion.hidden = true;
+    return;
+  }
+
+  const botonAccion = objetivo.closest('[data-accion]');
+  if (!botonAccion) return;
+  const accion = texto(botonAccion.dataset.accion);
+  if (ACCIONES_CLICK.has(accion)) ejecutarAccion(accion, botonAccion);
+}
+
+function manejarCambio(evento) {
+  const objetivo = evento.target;
+  if (!(objetivo instanceof Element) || !estado.sesion) return;
+  const filtro = objetivo.dataset.filtroResumen;
+  if (filtro) {
+    obtenerFiltros('resumen')[filtro] = objetivo.value;
+    render();
+    return;
+  }
+  if (objetivo.id === 'select-periodo' || objetivo.id === 'select-categoria' || objetivo.id === 'select-tipo-movimiento') {
+    const nombre = objetivo.id === 'select-tipo-movimiento' ? 'tipoMovimiento' : objetivo.id === 'select-periodo' ? 'periodo' : 'categoria';
+    obtenerFiltros('resumen')[nombre] = objetivo.value;
+    render();
+  }
+}
+
+function instalarEventos(raiz) {
+  if (raiz.dataset.appInicializado === 'true') return;
+  raiz.dataset.appInicializado = 'true';
+  raiz.addEventListener('submit', manejarEnvio);
+  raiz.addEventListener('click', manejarClic);
+  raiz.addEventListener('change', manejarCambio);
+}
+
+export function boot(opciones = {}) {
+  const raiz = typeof document !== 'undefined' ? document.querySelector('#app') : null;
+  if (!raiz) return null;
+  estado.raiz = raiz;
+  if (opciones.reiniciar !== false) resetearEstado();
+  migrarAlmacenLegado();
+  instalarEventos(raiz);
+  estado.ancho = texto(opciones.ancho) === 'movil' ? 'movil' : 'escritorio';
+  estado.sesion = obtenerSesionActiva();
+  if (estado.sesion) asegurarEstadoInicial();
+  render();
   return estado;
 }
 
-export { obtenerEstadoApp, estadoVista, formatearCLP };
-export default initApp;
+export function initApp(opciones = {}) {
+  return boot(opciones);
+}
+
+export function obtenerEstadoApp() {
+  return estado;
+}
+
+export { CLAVES, cargarColeccion };

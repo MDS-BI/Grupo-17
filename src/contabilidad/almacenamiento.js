@@ -1,136 +1,86 @@
 import * as almacen from '../storage.js';
-import { fechaHoyISO } from './fechas.js';
-import { crearDatosSemilla } from './semilla.js';
+import { crearSemilla } from './semilla.js';
 
-export const CLAVES_CONTABILIDAD = Object.freeze({
-  CUENTAS: 'erp_contabilidad:cuentas',
-  ASIENTOS: 'erp_contabilidad:asientos',
-  LINEAS: 'erp_contabilidad:lineas',
-  PAGOS: 'erp_contabilidad:pagos',
-  PERIODOS: 'erp_contabilidad:periodos',
-  AUDITORIA: 'erp_contabilidad:auditoria',
-  USUARIOS: 'erp_contabilidad:usuarios',
-  ROLES: 'erp_contabilidad:roles',
-  SESION: 'erp_contabilidad:sesion',
-  SEMILLA: 'erp_contabilidad:semilla-inicializada'
-});
+export const CLAVES = {
+  cuentas: 'erp_contabilidad:cuentas',
+  asientos: 'erp_contabilidad:asientos',
+  lineas: 'erp_contabilidad:lineas',
+  pagos: 'erp_contabilidad:pagos',
+  periodos: 'erp_contabilidad:periodos',
+  entidades: 'erp_contabilidad:entidades',
+  documentos: 'erp_contabilidad:documentos',
+  usuarios: 'erp_contabilidad:usuarios',
+  roles: 'erp_contabilidad:roles',
+  sesion: 'erp_contabilidad:sesion',
+  auditoria: 'erp_contabilidad:auditoria',
+  inicializado: 'erp_contabilidad:inicializado',
+  vistaActiva: 'erp_contabilidad:vista-activa'
+};
 
-const COLECCIONES_CONTABILIDAD = Object.freeze([
-  'cuentas',
-  'asientos',
-  'lineas',
-  'pagos',
-  'periodos',
-  'auditoria',
-  'usuarios',
-  'roles'
-]);
+const COLECCIONES = [
+  'cuentas', 'asientos', 'lineas', 'pagos', 'periodos', 'entidades',
+  'documentos', 'usuarios', 'roles', 'auditoria'
+];
 
-const COLECCIONES_LIMPIABLES = Object.freeze([
-  'cuentas',
-  'asientos',
-  'lineas',
-  'pagos',
-  'periodos',
-  'auditoria'
-]);
-
-function claveDe(nombre) {
-  const texto = String(nombre ?? '');
-  if (Object.hasOwn(CLAVES_CONTABILIDAD, texto)) return CLAVES_CONTABILIDAD[texto];
-  if (texto.startsWith('erp_contabilidad:')) return texto;
-  return `erp_contabilidad:${texto}`;
+export function cargarColeccion(clave, valorPorDefecto = []) {
+  return almacen.leer(clave, valorPorDefecto);
 }
 
-export function cargarColeccion(nombre, valorPorDefecto = []) {
-  return almacen.leer(claveDe(nombre), valorPorDefecto);
+export function guardarColeccion(clave, datos) {
+  return almacen.escribir(clave, datos);
 }
 
-export function guardarColeccion(nombre, datos) {
-  const valor = datos ?? [];
-  almacen.escribir(claveDe(nombre), valor);
-  return valor;
-}
-
-function valorDe(datos, nombre) {
-  if (!datos || typeof datos !== 'object') return undefined;
-  const mayusculas = nombre.toUpperCase();
-  const alternativas = [nombre, CLAVES_CONTABILIDAD[mayusculas], claveDe(nombre)];
-  for (const clave of alternativas) {
-    if (clave !== undefined && Object.hasOwn(datos, clave)) return datos[clave];
+export function obtenerEstado() {
+  const estado = {};
+  for (const nombre of COLECCIONES) {
+    estado[nombre] = cargarColeccion(CLAVES[nombre], []);
   }
-  return undefined;
+  estado.sesion = cargarColeccion(CLAVES.sesion, null);
+  estado.inicializado = cargarColeccion(CLAVES.inicializado, false);
+  return estado;
 }
 
-function aplicarDatos(datos) {
-  for (const nombre of COLECCIONES_CONTABILIDAD) {
-    const valor = valorDe(datos, nombre);
-    if (valor !== undefined) guardarColeccion(nombre, valor);
+export function guardarEstado(estado) {
+  for (const nombre of COLECCIONES) {
+    if (estado[nombre] !== undefined) guardarColeccion(CLAVES[nombre], estado[nombre]);
   }
-  const entidades = valorDe(datos, 'entidades') ?? valorDe(datos, 'ENTITY');
-  if (entidades !== undefined) almacen.saveEntities(entidades);
-  const documentos = valorDe(datos, 'documentos') ?? valorDe(datos, 'DOCUMENT');
-  if (documentos !== undefined) almacen.saveDocuments(documentos);
+  if (estado.sesion !== undefined) guardarColeccion(CLAVES.sesion, estado.sesion);
+  if (estado.inicializado !== undefined) guardarColeccion(CLAVES.inicializado, estado.inicializado);
+  return estado;
 }
 
-function emitir(nombre, detalle) {
-  const documento = globalThis.document;
-  const ClaseEvento = globalThis.CustomEvent;
-  if (!documento || typeof documento.dispatchEvent !== 'function' || typeof ClaseEvento !== 'function') return;
-  documento.dispatchEvent(new ClaseEvento(nombre, { detail: detalle }));
+export function cargarDatosEjemplo() {
+  const semilla = crearSemilla();
+  guardarEstado({ ...semilla, inicializado: true });
+  return semilla;
 }
 
-export function cargarSemilla(fechaActual = fechaHoyISO()) {
-  const datos = crearDatosSemilla(fechaActual) ?? {};
-  aplicarDatos(datos);
-  almacen.escribir(CLAVES_CONTABILIDAD.SEMILLA, true);
-  emitir('contabilidad:datos-cargados', { fecha: fechaActual });
-  return datos;
+export function asegurarEstadoInicial() {
+  const estado = obtenerEstado();
+  if (estado.inicializado) return estado;
+  const semilla = crearSemilla();
+  const usuarios = estado.usuarios.length ? estado.usuarios : semilla.usuarios;
+  const roles = estado.roles.length ? estado.roles : semilla.roles;
+  guardarEstado({ ...semilla, usuarios, roles, inicializado: true, sesion: estado.sesion });
+  return obtenerEstado();
 }
 
-export function reemplazarDatos(datos, fechaActual = fechaHoyISO()) {
-  aplicarDatos(datos);
-  emitir('contabilidad:datos-cargados', { fecha: fechaActual });
-  return datos;
+export function restablecerDatos() {
+  const estado = obtenerEstado();
+  const usuarios = estado.usuarios.length ? estado.usuarios : crearSemilla().usuarios;
+  const roles = estado.roles.length ? estado.roles : crearSemilla().roles;
+  guardarEstado({
+    cuentas: [], asientos: [], lineas: [], pagos: [], periodos: [],
+    entidades: [], documentos: [], auditoria: [], usuarios, roles,
+    sesion: estado.sesion, inicializado: true
+  });
+  return obtenerEstado();
 }
 
-export function restablecerDatos(fechaActual = fechaHoyISO()) {
-  for (const nombre of COLECCIONES_LIMPIABLES) guardarColeccion(nombre, []);
-  almacen.saveEntities([]);
-  almacen.saveDocuments([]);
-  almacen.escribir(CLAVES_CONTABILIDAD.SEMILLA, false);
-  emitir('contabilidad:datos-restablecidos', { fecha: fechaActual });
-  return true;
+export function limpiarSesionContabilidad() {
+  for (const clave of Object.values(CLAVES)) almacen.eliminar(clave);
 }
 
-export function inicializarAlmacenContabilidad(fechaActual = fechaHoyISO()) {
-  if (obtenerEstadoSemilla()) return false;
-  cargarSemilla(fechaActual);
-  return true;
-}
-
-export function leerSesion() {
-  const sesion = almacen.leer(CLAVES_CONTABILIDAD.SESION, null);
-  return sesion && typeof sesion === 'object' && !Array.isArray(sesion) ? sesion : null;
-}
-
-export function guardarSesion(sesion) {
-  if (!sesion) {
-    borrarSesion();
-    return null;
-  }
-  almacen.escribir(CLAVES_CONTABILIDAD.SESION, sesion);
-  return sesion;
-}
-
-export function borrarSesion() {
-  almacen.eliminar(CLAVES_CONTABILIDAD.SESION);
-}
-
-export function limpiarTodoContabilidad() {
-  for (const clave of Object.values(CLAVES_CONTABILIDAD)) almacen.eliminar(clave);
-}
-
-export function obtenerEstadoSemilla() {
-  return almacen.leer(CLAVES_CONTABILIDAD.SEMILLA, false) === true;
+export function migrarAlmacenLegado() {
+  almacen.migrarAlmacenLegado();
 }

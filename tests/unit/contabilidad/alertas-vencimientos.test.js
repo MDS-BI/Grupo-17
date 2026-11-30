@@ -1,113 +1,40 @@
-import { describe, it, expect } from 'vitest';
-import {
-  alertasDeVencimientos,
-  formatearAlerta,
-  resumirAlertas,
-  semanaReferencia
-} from '../../../src/contabilidad/alertas-vencimientos.js';
-
-const referencia = '2026-10-01';
+import { describe, expect, it } from 'vitest';
+import { obtenerAlertasVencimientos } from '../../../src/contabilidad/alertas-vencimientos.js';
 
 const pagos = [
-  {
-    id: 'pag-1001',
-    numero: 'PAG-1001',
-    tipo: 'pago',
-    fecha: '2026-09-20',
-    vencimiento: '2026-09-28',
-    entidadNombre: 'Arriendos Metropolitanos',
-    monto: 45000,
-    montoCentavos: 45000,
-    estado: 'pendiente'
-  },
-  {
-    id: 'pag-1002',
-    numero: 'COB-1002',
-    tipo: 'cobro',
-    fecha: '2026-10-01',
-    vencimiento: '2026-10-03',
-    entidadNombre: 'Comercial Andino Ltda.',
-    monto: 58000,
-    montoCentavos: 58000,
-    estado: 'pendiente'
-  },
-  {
-    id: 'pag-1003',
-    numero: 'COB-1003',
-    tipo: 'cobro',
-    fecha: '2026-09-29',
-    vencimiento: '2026-09-30',
-    entidadNombre: 'Ingeniería Costera S.A.',
-    monto: 25000,
-    montoCentavos: 25000,
-    estado: 'pagado'
-  },
-  {
-    id: 'pag-1004',
-    numero: 'PAG-1003',
-    tipo: 'pago',
-    fecha: '2026-09-29',
-    vencimiento: '2026-10-02',
-    entidadNombre: 'Servicios del Sur SpA',
-    monto: 33000,
-    montoCentavos: 33000,
-    estado: 'anulado'
-  },
-  {
-    id: 'pag-1005',
-    numero: 'COB-1004',
-    tipo: 'cobro',
-    fecha: '2026-10-01',
-    vencimiento: '2026-12-04',
-    entidadNombre: 'Ingeniería Costera S.A.',
-    monto: 42000,
-    montoCentavos: 42000,
-    estado: 'pendiente'
-  }
+  { numero: 'PAG-VEN-1', amount: 100000, fechaVencimiento: '2026-11-20', status: 'pendiente' },
+  { numero: 'COB-SEM-1', amount: 200000, fechaVencimiento: '2026-11-26', status: 'pendiente' },
+  { numero: 'PAG-PROX-1', amount: 300000, fechaVencimiento: '2026-12-10', status: 'pendiente' },
+  { numero: 'COB-LEJOS-1', amount: 400000, fechaVencimiento: '2026-12-25', status: 'pendiente' },
+  { numero: 'COB-PAG-1', amount: 500000, fechaVencimiento: '2026-11-24', status: 'pagado' },
+  { numero: 'PAG-ANU-1', amount: 600000, fechaVencimiento: '2026-11-24', status: 'anulado' },
+  { numero: 'PAG-SIN-1', amount: 700000, status: 'pendiente' }
 ];
 
-describe('semana de referencia', () => {
-  it('devuelve el intervalo lunes-domingo que contiene la fecha', () => {
-    expect(semanaReferencia(referencia)).toEqual({ inicioLunes: '2026-09-28', finDomingo: '2026-10-04' });
-    expect(semanaReferencia('2026-12-04')).toEqual({ inicioLunes: '2026-11-30', finDomingo: '2026-12-06' });
-  });
-});
-
 describe('alertas de vencimientos', () => {
-  it('separa vencidos de próximos y excluye pagados, anulados y fechas lejanas', () => {
-    const alertas = alertasDeVencimientos(pagos, referencia);
-    expect(alertas).toHaveLength(2);
-    expect(alertas.map((alerta) => alerta.pagoId)).toEqual(['pag-1001', 'pag-1002']);
-    expect(alertas.map((alerta) => alerta.categoria)).toEqual(['vencido', 'venceEstaSemana']);
-    expect(alertas.map((alerta) => alerta.dias)).toEqual([-3, 2]);
-    expect(alertas.vencidos).toHaveLength(1);
-    expect(alertas.proximos).toHaveLength(1);
-    expect(alertas[0].montoCentavos).toBe(45000);
+  it('clasifica vencido, esta semana y próximo con fecha inyectable', () => {
+    const alertas = obtenerAlertasVencimientos(pagos, '2026-11-23');
+    expect(alertas.map((alerta) => alerta.pago.numero)).toEqual(['PAG-VEN-1', 'COB-SEM-1', 'PAG-PROX-1']);
+    expect(alertas.map((alerta) => alerta.nivel)).toEqual(['vencido', 'estaSemana', 'proximo']);
+    expect(alertas.map((alerta) => alerta.dias)).toEqual([-3, 3, 17]);
+    expect(alertas[0].mensaje).toContain('vencido hace 3 días por $1.000');
+    expect(alertas[1].mensaje).toContain('vence esta semana, el 26/11/2026');
+    expect(alertas[2].mensaje).toContain('vence en 17 días');
   });
 
-  it('consolida cada categoría con hasta tres detalles y contador de adicionales', () => {
-    const resumen = resumirAlertas(alertasDeVencimientos(pagos, referencia));
-    expect(resumen.vencidos).toMatchObject({ cantidad: 1, totalCentavos: 45000, adicionales: 0 });
-    expect(resumen.venceEstaSemana).toMatchObject({ cantidad: 1, totalCentavos: 58000, adicionales: 0 });
-    expect(resumen.vencidos.detalles[0]).toMatchObject({
-      pagoId: 'pag-1001',
-      entidad: 'Arriendos Metropolitanos',
-      montoCentavos: 45000
-    });
+  it('omite pagos confirmados, anulados, sin vencimiento y fuera del horizonte', () => {
+    const alertas = obtenerAlertasVencimientos(pagos, '2026-11-23');
+    expect(alertas.some((alerta) => alerta.pago.numero === 'COB-LEJOS-1')).toBe(false);
+    expect(alertas.some((alerta) => alerta.pago.numero === 'COB-PAG-1')).toBe(false);
+    expect(alertas.some((alerta) => alerta.pago.numero === 'PAG-ANU-1')).toBe(false);
+    expect(alertas.some((alerta) => alerta.pago.numero === 'PAG-SIN-1')).toBe(false);
   });
 
-  it('formatea alertas individuales y agrupadas en español', () => {
-    const alertas = alertasDeVencimientos(pagos, referencia);
-    const vencido = formatearAlerta(alertas[0]);
-    const proximo = formatearAlerta(alertas[1]);
-    expect(vencido).toContain('PAG-1001');
-    expect(vencido).toContain('$450');
-    expect(vencido).toContain('de atraso');
-    expect(proximo).toContain('COB-1002');
-    expect(proximo).toContain('$580');
-    expect(proximo).toContain('vence');
-
-    const resumen = resumirAlertas(alertas);
-    expect(formatearAlerta(resumen.vencidos)).toBe('1 pago vencido por $450.');
+  it('usa el singular y devuelve vacío con fecha inválida', () => {
+    const alertas = obtenerAlertasVencimientos([
+      { numero: 'COB-1', amount: 100000, fechaVencimiento: '2026-11-24', status: 'pendiente' }
+    ], '2026-11-23');
+    expect(alertas[0].nivel).toBe('estaSemana');
+    expect(obtenerAlertasVencimientos(pagos, 'no-fecha')).toEqual([]);
   });
 });

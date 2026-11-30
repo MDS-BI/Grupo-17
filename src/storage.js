@@ -1,295 +1,200 @@
-export const CLAVES_BASE = Object.freeze({
-  ENTIDADES: 'erp_base_module:entities',
-  DOCUMENTOS: 'erp_base_module:documents',
-  LEGACY_ENTIDADES: 'erp_base_module:entidades',
-  LEGACY_DOCUMENTOS: 'erp_base_module:documentos'
-});
+export const PREFIJO_BASE = 'erp_base_module:';
+export const PREFIJO_CONTABILIDAD = 'erp_contabilidad:';
 
-const CLAVES_MIGRACION = Object.freeze([
-  [CLAVES_BASE.LEGACY_ENTIDADES, CLAVES_BASE.ENTIDADES],
-  [CLAVES_BASE.LEGACY_DOCUMENTOS, CLAVES_BASE.DOCUMENTOS],
-  [CLAVES_BASE.ENTIDADES, CLAVES_BASE.ENTIDADES],
-  [CLAVES_BASE.DOCUMENTOS, CLAVES_BASE.DOCUMENTOS]
-]);
+export const CLAVES_BASE = {
+  entidades: `${PREFIJO_BASE}entities`,
+  documentos: `${PREFIJO_BASE}documents`,
+  configuracion: `${PREFIJO_BASE}module-config`,
+  migracion: `${PREFIJO_BASE}migracion-legacy`
+};
 
-const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-let migracionRealizada = false;
-let contadorIdentificadores = 0;
+const almacenMemoria = new Map();
+let migracionEjecutada = false;
 
-function almacenDesde(almacen) {
-  if (!almacen || typeof almacen.getItem !== 'function'
-    || typeof almacen.setItem !== 'function' || typeof almacen.removeItem !== 'function') {
-    return null;
+function almacenActivo() {
+  if (typeof globalThis.sessionStorage !== 'undefined' && globalThis.sessionStorage) {
+    return globalThis.sessionStorage;
   }
-  return almacen;
-}
-
-function obtenerAlmacen(crudo) {
-  const almacen = almacenDesde(globalThis[crudo]) || almacenDesde(globalThis.window?.[crudo]);
-  if (!almacen) throw new Error(`El almacenamiento ${crudo} no está disponible.`);
-  return almacen;
+  return {
+    getItem: (clave) => (almacenMemoria.has(clave) ? almacenMemoria.get(clave) : null),
+    setItem: (clave, valor) => almacenMemoria.set(clave, valor),
+    removeItem: (clave) => almacenMemoria.delete(clave),
+    key: (indice) => Array.from(almacenMemoria.keys())[indice] ?? null,
+    get length() {
+      return almacenMemoria.size;
+    }
+  };
 }
 
 export function obtenerAlmacenSesion() {
-  return obtenerAlmacen('sessionStorage');
+  return almacenActivo();
 }
 
-function obtenerAlmacenLegado() {
-  const almacen = almacenDesde(globalThis.localStorage) || almacenDesde(globalThis.window?.localStorage);
-  return almacen;
-}
-
-export function migrarAlmacenLegado() {
-  if (migracionRealizada) return false;
-  migracionRealizada = true;
-  const legado = obtenerAlmacenLegado();
-  if (!legado) return false;
-  const sesion = obtenerAlmacenSesion();
-  for (const [origen, destino] of CLAVES_MIGRACION) {
-    const valor = legado.getItem(origen);
-    if (valor === null || valor === undefined) continue;
-    if (sesion.getItem(destino) !== null) continue;
-    sesion.setItem(destino, valor);
-  }
-  return true;
-}
-
-function interpretar(valor, valorPorDefecto) {
+export function leer(clave, valorPorDefecto = null) {
+  const valor = almacenActivo().getItem(clave);
   if (valor === null || valor === undefined) return valorPorDefecto;
   try {
     return JSON.parse(valor);
   } catch {
-    return valor;
+    return valorPorDefecto;
   }
 }
 
-export function leer(clave, valorPorDefecto = null) {
-  const contenido = obtenerAlmacenSesion().getItem(String(clave));
-  return interpretar(contenido, valorPorDefecto);
-}
-
 export function escribir(clave, valor) {
-  const contenido = valor === undefined ? 'null' : JSON.stringify(valor);
-  obtenerAlmacenSesion().setItem(String(clave), contenido);
+  almacenActivo().setItem(clave, JSON.stringify(valor));
   return valor;
 }
 
 export function eliminar(clave) {
-  obtenerAlmacenSesion().removeItem(String(clave));
+  almacenActivo().removeItem(clave);
 }
 
-export function limpiarTodo() {
-  const almacen = obtenerAlmacenSesion();
-  if (typeof almacen.clear === 'function') {
-    almacen.clear();
-    return;
+export function listarClaves() {
+  const almacen = almacenActivo();
+  const claves = [];
+  for (let indice = 0; indice < almacen.length; indice += 1) {
+    const clave = almacen.key(indice);
+    if (clave) claves.push(clave);
   }
-  for (const clave of Object.keys(almacen)) eliminar(clave);
+  return claves;
 }
 
-function comoLista(valor) {
-  return Array.isArray(valor) ? valor : [];
-}
-
-function texto(valor) {
-  return typeof valor === 'string' && valor.trim() !== '' ? valor.trim() : '';
-}
-
-function ahora() {
-  return new Date().toISOString();
-}
-
-function nuevoIdentificador(prefijo) {
-  contadorIdentificadores += 1;
-  return `${prefijo}-${Date.now()}-${contadorIdentificadores}`;
-}
-
-function nombreDe(entidad) {
-  return texto(entidad?.nombre ?? entidad?.name);
-}
-
-function codigoDe(entidad) {
-  return texto(entidad?.codigo ?? entidad?.code ?? entidad?.rut);
-}
-
-function validarEntidad(entidad) {
-  if (!entidad || typeof entidad !== 'object' || Array.isArray(entidad)) {
-    throw new Error('La entidad no es válida.');
-  }
-  if (nombreDe(entidad) === '') throw new Error('El nombre de la entidad es obligatorio.');
-  if (codigoDe(entidad) === '') throw new Error('El código de la entidad es obligatorio.');
-  const correo = entidad.email ?? entidad.correo;
-  if (correo !== undefined && correo !== null && correo !== '' && !CORREO_VALIDO.test(String(correo))) {
-    throw new Error('El correo de la entidad no es válido.');
-  }
-  const limite = entidad.creditLimit ?? entidad.limiteCredito;
-  if (limite !== undefined && limite !== null && (typeof limite !== 'number' || !Number.isFinite(limite) || limite < 0)) {
-    throw new Error('El límite de crédito debe ser un número no negativo.');
-  }
-}
-
-function identificadorDe(registro, prefijo) {
-  return texto(registro?.id) || nuevoIdentificador(prefijo);
-}
-
-function entityIdDe(entidad) {
-  return texto(entidad?.entity_id ?? entidad?.entidadId ?? entidad?.id);
-}
-
-function prepararEntidad(entidad, entidades) {
-  validarEntidad(entidad);
-  const id = identificadorDe(entidad, 'ent');
-  const usados = new Set(entidades.map((item) => entityIdDe(item)));
-  let entityId = texto(entidad.entity_id ?? entidad.entidadId);
-  if (entityId === '' || usados.has(entityId)) {
-    entityId = id;
-    let sufijo = 2;
-    while (usados.has(entityId)) {
-      entityId = `${id}-${sufijo}`;
-      sufijo += 1;
+export function migrarAlmacenLegado() {
+  if (migracionEjecutada) return;
+  migracionEjecutada = true;
+  const legacy = globalThis.localStorage;
+  if (!legacy || leer(CLAVES_BASE.migracion, false)) return;
+  const prefijos = [PREFIJO_BASE, 'erp_contabilidad_', PREFIJO_CONTABILIDAD];
+  for (const clave of Object.keys(legacy)) {
+    if (!prefijos.some((prefijo) => clave.startsWith(prefijo))) continue;
+    const destino = clave.startsWith('erp_contabilidad_')
+      ? `${PREFIJO_CONTABILIDAD}${clave.slice('erp_contabilidad_'.length)}`
+      : clave;
+    const valor = legacy.getItem(clave);
+    if (valor !== null && leer(destino, null) === null) {
+      almacenActivo().setItem(destino, valor);
     }
   }
-  const marca = ahora();
-  return {
-    ...entidad,
-    id,
-    entity_id: entityId,
-    entidadId: entityId,
-    createdAt: texto(entidad.createdAt) || marca,
-    updatedAt: marca,
-    creadoEn: texto(entidad.creadoEn) || marca,
-    actualizadoEn: marca
-  };
+  escribir(CLAVES_BASE.migracion, true);
+}
+
+export function reiniciarMigracionParaPruebas() {
+  migracionEjecutada = false;
+}
+
+export function clearAll() {
+  for (const clave of listarClaves()) {
+    if (clave.startsWith(PREFIJO_BASE) || clave.startsWith(PREFIJO_CONTABILIDAD)) {
+      eliminar(clave);
+    }
+  }
 }
 
 export function loadEntities() {
-  return comoLista(leer(CLAVES_BASE.ENTIDADES, []));
+  return leer(CLAVES_BASE.entidades, []);
 }
 
-export function saveEntities(lista) {
-  const entidades = comoLista(lista);
-  escribir(CLAVES_BASE.ENTIDADES, entidades);
-  return entidades;
+export function saveEntities(entidades) {
+  return escribir(CLAVES_BASE.entidades, entidades);
+}
+
+function generarIdentificador(prefijo, lista) {
+  let contador = lista.length + 1;
+  let candidato = `${prefijo}-${contador}`;
+  while (lista.some((registro) => registro.id === candidato || registro.entity_id === candidato)) {
+    contador += 1;
+    candidato = `${prefijo}-${contador}`;
+  }
+  return candidato;
 }
 
 export function addEntity(entidad) {
   const entidades = loadEntities();
-  const preparada = prepararEntidad(entidad, entidades);
-  saveEntities([...entidades, preparada]);
-  return preparada;
-}
-
-function coinciden(entidad, id) {
-  return entityIdDe(entidad) === String(id) || texto(entidad?.id) === String(id);
+  if (!entidad || !String(entidad.name ?? '').trim() || !String(entidad.code ?? '').trim()) {
+    throw new Error('La entidad requiere nombre y código.');
+  }
+  const ahora = new Date().toISOString();
+  const registro = {
+    ...entidad,
+    id: entidad.id || generarIdentificador('ent', entidades),
+    entity_id: entidad.entity_id || generarIdentificador('entidad', entidades),
+    createdAt: entidad.createdAt || ahora,
+    updatedAt: ahora
+  };
+  saveEntities([...entidades, registro]);
+  return registro;
 }
 
 export function updateEntity(id, cambios) {
   const entidades = loadEntities();
-  const indice = entidades.findIndex((entidad) => coinciden(entidad, id));
-  if (indice < 0) return null;
-  const anterior = entidades[indice];
-  const actualizada = {
-    ...anterior,
-    ...cambios,
-    updatedAt: ahora(),
-    actualizadoEn: ahora()
-  };
-  entidades[indice] = actualizada;
-  saveEntities(entidades);
+  const indice = entidades.findIndex((entidad) => entidad.id === id || entidad.entity_id === id);
+  if (indice < 0) throw new Error('No se encontró la entidad.');
+  const actualizada = { ...entidades[indice], ...cambios, updatedAt: new Date().toISOString() };
+  const copia = [...entidades];
+  copia[indice] = actualizada;
+  saveEntities(copia);
   return actualizada;
+}
+
+export function deleteDocumentsForEntity(entityId) {
+  return saveDocuments(loadDocuments().filter((documento) => documento.entity_id !== entityId));
 }
 
 export function deleteEntity(id) {
   const entidades = loadEntities();
-  const eliminada = entidades.find((entidad) => coinciden(entidad, id));
-  if (!eliminada) return false;
-  saveEntities(entidades.filter((entidad) => !coinciden(entidad, id)));
-  deleteDocumentsForEntity(entityIdDe(eliminada));
-  if (texto(eliminada?.id) && texto(eliminada?.id) !== entityIdDe(eliminada)) {
-    deleteDocumentsForEntity(texto(eliminada.id));
-  }
-  return true;
-}
-
-function folioDe(documento) {
-  const folio = documento?.folio;
-  return Number.isInteger(folio) && folio > 0 ? folio : 0;
-}
-
-function entityIdDocumento(documento) {
-  return texto(documento?.entity_id ?? documento?.entidadId);
-}
-
-function validarDocumento(documento, entidades) {
-  if (!documento || typeof documento !== 'object' || Array.isArray(documento)) {
-    throw new Error('El documento no es válido.');
-  }
-  if (folioDe(documento) === 0) throw new Error('El folio del documento debe ser un entero positivo.');
-  const entityId = entityIdDocumento(documento);
-  if (entityId === '' || !entidades.some((entidad) => entityIdDe(entidad) === entityId || texto(entidad?.id) === entityId)) {
-    throw new Error('El documento debe estar vinculado a una entidad existente.');
-  }
-  const subtotal = documento.subtotal ?? documento.monto;
-  const descuento = documento.discount ?? documento.descuento;
-  if (descuento !== undefined && descuento !== null && Number(subtotal) < Number(descuento)) {
-    throw new Error('El descuento no puede superar el subtotal.');
-  }
+  const entidad = entidades.find((registro) => registro.id === id || registro.entity_id === id);
+  if (!entidad) throw new Error('No se encontró la entidad.');
+  saveEntities(entidades.filter((registro) => registro !== entidad));
+  deleteDocumentsForEntity(entidad.entity_id);
+  return entidad;
 }
 
 export function loadDocuments() {
-  return comoLista(leer(CLAVES_BASE.DOCUMENTOS, []));
+  return leer(CLAVES_BASE.documentos, []);
 }
 
-export function saveDocuments(lista) {
-  const documentos = comoLista(lista);
-  escribir(CLAVES_BASE.DOCUMENTOS, documentos);
-  return documentos;
+export function saveDocuments(documentos) {
+  return escribir(CLAVES_BASE.documentos, documentos);
 }
 
-export function addDocumento(documento) {
+export function addDocument(documento) {
   const documentos = loadDocuments();
-  validarDocumento(documento, loadEntities());
-  const marca = ahora();
-  const preparado = {
+  if (!Number.isInteger(Number(documento?.folio)) || Number(documento?.folio) <= 0) {
+    throw new Error('El documento requiere un folio entero positivo.');
+  }
+  if (!loadEntities().some((entidad) => entidad.entity_id === documento.entity_id)) {
+    throw new Error('El documento requiere una entidad existente.');
+  }
+  if (documento.discount !== undefined && documento.subtotal !== undefined && Number(documento.discount) > Number(documento.subtotal)) {
+    throw new Error('El descuento no puede superar el subtotal.');
+  }
+  const ahora = new Date().toISOString();
+  const registro = {
     ...documento,
-    id: identificadorDe(documento, 'doc'),
-    createdAt: texto(documento.createdAt) || marca,
-    updatedAt: marca,
-    creadoEn: texto(documento.creadoEn) || marca,
-    actualizadoEn: marca
+    folio: Number(documento.folio),
+    id: documento.id || generarIdentificador('doc', documentos),
+    createdAt: documento.createdAt || ahora,
+    updatedAt: ahora
   };
-  saveDocuments([...documentos, preparado]);
-  return preparado;
+  saveDocuments([...documentos, registro]);
+  return registro;
 }
 
-function coincidenDocumento(documento, id) {
-  return texto(documento?.id) === String(id);
-}
-
-export function updateDocumento(id, cambios) {
+export function updateDocument(id, cambios) {
   const documentos = loadDocuments();
-  const indice = documentos.findIndex((documento) => coincidenDocumento(documento, id));
-  if (indice < 0) return null;
-  const marca = ahora();
-  const actualizado = { ...documentos[indice], ...cambios, updatedAt: marca, actualizadoEn: marca };
-  documentos[indice] = actualizado;
-  saveDocuments(documentos);
+  const indice = documentos.findIndex((documento) => documento.id === id);
+  if (indice < 0) throw new Error('No se encontró el documento.');
+  const actualizado = { ...documentos[indice], ...cambios, updatedAt: new Date().toISOString() };
+  const copia = [...documentos];
+  copia[indice] = actualizado;
+  saveDocuments(copia);
   return actualizado;
 }
 
-export function deleteDocumento(id) {
+export function deleteDocument(id) {
   const documentos = loadDocuments();
-  const restantes = documentos.filter((documento) => !coincidenDocumento(documento, id));
-  if (restantes.length === documentos.length) return false;
-  saveDocuments(restantes);
-  return true;
-}
-
-export function deleteDocumentsForEntity(id) {
-  const documentos = loadDocuments();
-  const objetivo = String(id ?? '');
-  const restantes = documentos.filter((documento) => entityIdDocumento(documento) !== objetivo);
-  if (restantes.length === documentos.length) return false;
-  saveDocuments(restantes);
-  return true;
+  const documento = documentos.find((registro) => registro.id === id);
+  if (!documento) throw new Error('No se encontró el documento.');
+  saveDocuments(documentos.filter((registro) => registro !== documento));
+  return documento;
 }

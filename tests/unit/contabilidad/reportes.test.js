@@ -1,182 +1,130 @@
-import { describe, it, expect } from 'vitest';
-import { sumarCentavos } from '../../../src/contabilidad/dinero.js';
-import { crearDatosSemilla } from '../../../src/contabilidad/semilla.js';
+import { describe, expect, it } from 'vitest';
 import {
-  asientosAprobadosDelPeriodo,
-  balanceComprobacion,
-  balanceGeneral,
-  calcularGastosPorCuenta,
-  calcularResumen,
-  calcularSaldosCuentas,
-  estadoResultados,
-  libroMayor,
-  obtenerMovimientos
+  calcularBalanceGeneral, calcularEstadoResultados, calcularFlujoEfectivo,
+  calcularLibroDiario, calcularResumen, calcularSaldosCuentas
 } from '../../../src/contabilidad/reportes.js';
+import { crearSemilla } from '../../../src/contabilidad/semilla.js';
 
-describe('resumen integral', () => {
-  it('devuelve las claves exactas y totales en centavos desde la semilla', () => {
-    const datos = crearDatosSemilla();
-    const resumen = calcularResumen(datos.periodos, datos.cuentas, datos.asientos, datos.pagos);
+const PERIODO = [{
+  id: 'per-2026-11', name: '2026-11', startDate: '2026-11-01', endDate: '2026-11-30', status: 'abierto'
+}];
 
-    expect(Object.keys(resumen)).toEqual([
-      'ingresos',
-      'gastos',
-      'resultado',
-      'pagosPendientes',
-      'pagosPagados',
-      'cuentasPorCuenta',
-      'puntos'
-    ]);
-    expect(resumen.ingresos).toBe(228000);
-    expect(resumen.gastos).toBe(240000);
-    expect(resumen.resultado).toBe(-12000);
-    expect(resumen.pagosPendientes).toBe(163000);
-    expect(resumen.pagosPagados).toBe(80000);
-    expect(resumen.puntos.map((punto) => punto.resultado)).toEqual([60000, -20000, -52000]);
-    expect(resumen.cuentasPorCuenta['cta-1020']).toBe(372000);
-    for (const valor of Object.values(resumen.cuentasPorCuenta)) {
-      expect(Number.isSafeInteger(valor)).toBe(true);
-    }
+const CUENTAS = [
+  { id: 'cue-1010', code: '1010', name: 'Caja', type: 'activo', normalBalance: 'debit', status: 'activa' },
+  { id: 'cue-1020', code: '1020', name: 'Bancos', type: 'activo', normalBalance: 'debit', status: 'activa' },
+  { id: 'cue-3010', code: '3010', name: 'Capital social', type: 'patrimonio', normalBalance: 'credit', status: 'activa' },
+  { id: 'cue-4010', code: '4010', name: 'Ventas', type: 'ingreso', normalBalance: 'credit', status: 'activa' },
+  { id: 'cue-5010', code: '5010', name: 'Gastos', type: 'gasto', normalBalance: 'debit', status: 'activa' }
+];
+
+function asientoConLineas(id, numero, fecha, concepto, definiciones) {
+  const asiento = {
+    id, numero, date: fecha, period_id: 'per-2026-11', concept: concepto,
+    status: 'aprobado', totalDebit: 0, totalCredit: 0
+  };
+  const lineas = definiciones.map(([cuenta_id, debit, credit], indice) => ({
+    id: `lin-${id}-${indice + 1}`, asiento_id: id, cuenta_id,
+    debit, credit, concept: concepto
+  }));
+  asiento.totalDebit = lineas.reduce((total, linea) => total + linea.debit, 0);
+  asiento.totalCredit = lineas.reduce((total, linea) => total + linea.credit, 0);
+  return { asiento, lineas };
+}
+
+function datosSolicitados() {
+  const ingreso = asientoConLineas('asi-sint-1', 'DI-S1', '2026-11-10', 'Venta de prueba', [
+    ['cue-1020', 9500000, 0],
+    ['cue-1010', 1000000, 0],
+    ['cue-4010', 0, 10500000]
+  ]);
+  const gasto = asientoConLineas('asi-sint-2', 'DI-S2', '2026-11-15', 'Gasto de prueba', [
+    ['cue-5010', 11000000, 0],
+    ['cue-1010', 0, 9800000],
+    ['cue-3010', 0, 1200000]
+  ]);
+  return {
+    asientos: [ingreso.asiento, gasto.asiento],
+    lineas: [...ingreso.lineas, ...gasto.lineas],
+    pagos: [{ id: 'pag-sint', numero: 'COB-S1', tipo: 'cobro', amount: 100000, status: 'pagado', date: '2026-11-20' }]
+  };
+}
+
+describe('reportes financieros', () => {
+  it('calcula los totales exactos solicitados desde un conjunto sintético', () => {
+    const datos = datosSolicitados();
+    const resumen = calcularResumen(PERIODO, CUENTAS, datos.asientos, datos.pagos, datos.lineas);
+    expect(resumen.ingresos).toBe(10500000);
+    expect(resumen.gastos).toBe(11000000);
+    expect(resumen.resultado).toBe(-500000);
+    expect(resumen.caja).toBe(-8800000);
+    expect(resumen.bancos).toBe(9500000);
+    expect(resumen.totales).toEqual({
+      ingresos: '$105.000',
+      gastos: '$110.000',
+      resultado: '-$5.000',
+      caja: '-$88.000',
+      bancos: '$95.000'
+    });
+    expect(resumen.cantidadAsientos).toBe(2);
+    expect(resumen.cantidadPagos).toBe(1);
   });
 
-  it('excluye asientos borrador y pagos anulados', () => {
-    const datos = crearDatosSemilla();
-    const aprobados = asientosAprobadosDelPeriodo('per-2026-11', datos.asientos);
-    expect(aprobados.map((asiento) => asiento.id)).not.toContain('asi-1010');
-
-    const borrador = {
-      ...datos.asientos[0],
-      id: 'asi-extra',
-      estado: 'borrador',
-      periodoId: 'per-2026-10',
-      fecha: '2026-10-08',
-      lineas: [
-        { cuentaId: 'cta-1010', debeCentavos: 25000, debe: 25000, haberCentavos: 0, haber: 0 },
-        { cuentaId: 'cta-4010', debeCentavos: 0, debe: 0, haberCentavos: 25000, haber: 25000 }
-      ]
-    };
-    const resumen = calcularResumen(
-      datos.periodos,
-      datos.cuentas,
-      [...datos.asientos, borrador],
-      datos.pagos
-    );
-    expect(resumen.ingresos).toBe(228000);
-    expect(resumen.pagosPendientes).toBe(163000);
-  });
-});
-
-describe('saldos por cuenta', () => {
-  it('respeta la naturaleza deudora y acreedora y cuadra por partida doble', () => {
-    const datos = crearDatosSemilla();
-    const saldos = calcularSaldosCuentas(datos.cuentas, datos.asientos, datos.pagos);
-    const porId = new Map(saldos.map((saldo) => [saldo.cuentaId, saldo]));
-
-    expect(porId.get('cta-1020').naturaleza).toBe('deudora');
-    expect(porId.get('cta-1020').saldo).toBe(372000);
-    expect(porId.get('cta-5010').saldo).toBe(140000);
-    expect(porId.get('cta-4010').naturaleza).toBe('acreedora');
-    expect(porId.get('cta-4010').saldo).toBe(100000);
-    expect(porId.get('cta-1010').saldo).toBe(0);
-    expect(sumarCentavos(saldos.map((saldo) => saldo.saldoDeudor))).toBe(744000);
-    expect(sumarCentavos(saldos.map((saldo) => saldo.saldoAcreedor))).toBe(744000);
+  it('calcula un balance general cuadrado con el conjunto sintético', () => {
+    const datos = datosSolicitados();
+    const balance = calcularBalanceGeneral(CUENTAS, datos.asientos, datos.pagos, datos.lineas);
+    expect(balance.activos).toBe(700000);
+    expect(balance.pasivos).toBe(0);
+    expect(balance.patrimonio).toBe(1200000);
+    expect(balance.resultadoAcumulado).toBe(-500000);
+    expect(balance.totalPasivoPatrimonio).toBe(700000);
+    expect(balance.valido).toBe(true);
+    expect(balance.errores).toEqual([]);
   });
 
-  it('acepta una fecha límite y manufactura saldos contranaturaleza', () => {
-    const datos = crearDatosSemilla();
-    const saldos = calcularSaldosCuentas(datos.cuentas, datos.asientos, [], '2026-10-31');
-    const bancos = saldos.find((saldo) => saldo.cuentaId === 'cta-1020');
-    expect(bancos.saldo).toBe(490000);
-
-    const cuenta = { id: 'cta-prueba', codigo: '9999', nombre: 'Prueba', naturaleza: 'deudora' };
-    const asiento = {
-      id: 'asi-prueba',
-      estado: 'aprobado',
-      fecha: '2026-10-01',
-      lineas: [
-        { cuentaId: 'cta-prueba', debeCentavos: 0, debe: 0, haberCentavos: 500, haber: 500 },
-        { cuentaId: 'cta-1020', debeCentavos: 500, debe: 500, haberCentavos: 0, haber: 0 }
-      ]
-    };
-    const resultado = calcularSaldosCuentas([cuenta], [asiento]);
-    expect(resultado[0].saldo).toBe(-500);
-    expect(resultado[0].saldoAcreedor).toBe(500);
+  it('calcula estado de resultados y flujo de efectivo', () => {
+    const datos = datosSolicitados();
+    const resultado = calcularEstadoResultados(CUENTAS, datos.asientos, datos.lineas);
+    expect(resultado.ingresos).toBe(10500000);
+    expect(resultado.gastos).toBe(11000000);
+    expect(resultado.resultado).toBe(-500000);
+    expect(resultado.detalle).toHaveLength(2);
+    const flujo = calcularFlujoEfectivo(datos.asientos, datos.lineas, datos.pagos);
+    expect(flujo.operaciones).toBe(10600000);
+    expect(flujo.financiamiento).toBe(-9800000);
+    expect(flujo.neto).toBe(800000);
+    expect(flujo.detalle.length).toBe(4);
   });
 
-  it('ordena los gastos por cuenta de mayor a menor', () => {
-    const datos = crearDatosSemilla();
-    const gastos = calcularGastosPorCuenta(datos.cuentas, datos.asientos);
-    expect(gastos.map((gasto) => gasto.cuentaId)).toEqual(['cta-5010', 'cta-5020']);
-    expect(gastos[0].gastoCentavos).toBe(140000);
-    expect(gastos[1].gastoCentavos).toBe(100000);
-    expect(gastos.reduce((total, gasto) => total + gasto.porcentaje, 0)).toBeCloseTo(100, 2);
-  });
-});
-
-describe('estados financieros por periodo', () => {
-  const datos = crearDatosSemilla();
-  const periodo = datos.periodos.find((item) => item.id === 'per-2026-10');
-
-  it('genera un libro mayor con saldo inicial y totales cuadrados', () => {
-    const libro = libroMayor(periodo, datos.cuentas, datos.asientos);
-    const filas = new Map(libro.cuentas.map((fila) => [fila.cuentaId, fila]));
-
-    expect(libro.totales.debitos).toBe(280000);
-    expect(libro.totales.creditos).toBe(280000);
+  it('valida el libro diario de la semilla TDE-002', () => {
+    const semilla = crearSemilla();
+    const libro = calcularLibroDiario(semilla.asientos, semilla.lineas, semilla.cuentas);
+    expect(libro).toHaveLength(10);
     expect(libro.valido).toBe(true);
-    expect(libro.errores).toEqual([]);
-    expect(filas.get('cta-1020').saldoInicial).toBe(460000);
-    expect(filas.get('cta-1020').saldoFinal).toBe(490000);
-    expect(filas.get('cta-3010').saldoFinal).toBe(500000);
-    expect(libro.totales.saldoFinalDeudor).toBe(libro.totales.saldoFinalAcreedor);
+    expect(libro.totales.debitos).toBe(libro.totales.creditos);
+    expect(libro[0].lineas[0].codigoCuenta).toBe('1020');
   });
 
-  it('genera un balance de comprobación sin saldos cero y con igualdad de lados', () => {
-    const balance = balanceComprobacion(periodo, datos.cuentas, datos.asientos);
-    expect(balance.totalDeudor).toBe(686000);
-    expect(balance.totalAcreedor).toBe(686000);
-    expect(balance.valido).toBe(true);
-    expect(balance.saldos.some((saldo) => saldo.cuentaId === 'cta-1010')).toBe(false);
-    expect(balance.saldos.every((saldo) => (
-      saldo.saldoDeudor === 0 || saldo.saldoAcreedor === 0
-    ))).toBe(true);
+  it('calcula saldos y resumen de la semilla TDE-002', () => {
+    const semilla = crearSemilla();
+    const saldos = calcularSaldosCuentas(semilla.cuentas, semilla.asientos, semilla.pagos, semilla.lineas);
+    const resumen = calcularResumen(
+      semilla.periodos, semilla.cuentas, semilla.asientos, semilla.pagos, semilla.lineas
+    );
+    expect(saldos).toHaveLength(12);
+    expect(resumen.ingresos).toBe(10500000);
+    expect(resumen.gastos).toBe(14000000);
+    expect(resumen.resultado).toBe(-3500000);
+    expect(resumen.caja).toBe(0);
+    expect(resumen.bancos).toBe(-4200000);
+    expect(resumen.cantidadPagos).toBe(5);
   });
 
-  it('calcula el estado de resultados solo con ingresos y gastos aprobados', () => {
-    const estado = estadoResultados(datos.periodos[2], datos.cuentas, datos.asientos);
-    expect(estado.ingresos).toBe(58000);
-    expect(estado.gastos).toBe(110000);
-    expect(estado.resultado).toBe(-52000);
-    expect(estado.detalle.some((fila) => fila.numero === 'DI-1010')).toBe(false);
-  });
-
-  it('cuadra el balance general con el resultado acumulado', () => {
-    const balance = balanceGeneral(periodo, datos.cuentas, datos.asientos);
-    expect(balance.activos).toBe(556000);
-    expect(balance.pasivos).toBe(16000);
-    expect(balance.patrimonio).toBe(500000);
-    expect(balance.resultadoAcumulado).toBe(40000);
-    expect(balance.activos).toBe(sumarCentavos([
-      balance.pasivos,
-      balance.patrimonio,
-      balance.resultadoAcumulado
-    ]));
-    expect(balance.valido).toBe(true);
-  });
-});
-
-describe('movimientos del periodo', () => {
-  it('combina líneas de asientos aprobados y pagos vigentes ordenados por fecha', () => {
-    const datos = crearDatosSemilla();
-    const periodo = datos.periodos[1];
-    const movimientos = obtenerMovimientos(periodo, datos.asientos, datos.pagos, datos.cuentas);
-
-    expect(movimientos.some((movimiento) => movimiento.numero === 'DI-1004')).toBe(true);
-    expect(movimientos.some((movimiento) => movimiento.numero === 'DI-1010')).toBe(false);
-    expect(movimientos.some((movimiento) => movimiento.numero === 'PAG-1002')).toBe(false);
-    expect(movimientos.every((movimiento) => Number.isSafeInteger(movimiento.montoCentavos))).toBe(true);
-    for (let indice = 1; indice < movimientos.length; indice += 1) {
-      expect(movimientos[indice - 1].fecha <= movimientos[indice].fecha).toBe(true);
-    }
+  it('excluye asientos en borrador y pagos anulados del resumen', () => {
+    const datos = datosSolicitados();
+    const borrador = { ...datos.asientos[0], id: 'asi-borrador', status: 'borrador' };
+    const resumen = calcularResumen(PERIODO, CUENTAS, [borrador, datos.asientos[1]], datos.pagos, datos.lineas);
+    expect(resumen.ingresos).toBe(0);
+    expect(resumen.gastos).toBe(11000000);
+    expect(resumen.cantidadAsientos).toBe(1);
   });
 });

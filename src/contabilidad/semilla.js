@@ -1,626 +1,267 @@
-import { fechaHoyISO } from './fechas.js';
+import { aCentavos } from './dinero.js';
+import { construirPermisos } from './permisos.js';
+import { NOMBRE_EMPRESA } from '../module-config.js';
 
-export const FECHA_REFERENCIA_SEMILLA = '2026-10-01';
+export const MARCA = '2026-11-23T10:00:00.000Z';
 
-const USUARIO_ADMINISTRADOR = '11.111.111-1';
-const USUARIO_CONTADOR = '22.222.222-2';
-const USUARIO_TESORERO = '33.333.333-3';
-
-function desplazarFecha(fecha, dias) {
-  const fechaBase = new Date(`${fecha}T00:00:00.000Z`);
-  fechaBase.setUTCDate(fechaBase.getUTCDate() + dias);
-  return fechaBase.toISOString().slice(0, 10);
-}
-
-function crearLinea(id, cuentaId, debeCentavos, haberCentavos, descripcion) {
-  return {
-    id,
-    cuentaId,
-    debe: debeCentavos,
-    haber: haberCentavos,
-    debeCentavos,
-    haberCentavos,
-    descripcion
-  };
-}
-
-function crearPermiso(seccion, acceso, acciones = [], visibleEnMenu = true) {
-  return { seccion, acceso, acciones, visibleEnMenu };
-}
-
-const DEFINICIONES_CUENTAS = [
-  ['cta-1010', '1010', 'Caja', 'activo', 'deudora', 'Efectivo disponible en caja.'],
-  ['cta-1020', '1020', 'Bancos', 'activo', 'deudora', 'Saldos mantenidos en cuentas bancarias.'],
-  ['cta-1100', '1100', 'Clientes', 'activo', 'deudora', 'Cuentas por cobrar a clientes.'],
-  ['cta-1200', '1200', 'IVA Crédito Fiscal', 'activo', 'deudora', 'Impuesto al valor agregado crédito fiscal.'],
-  ['cta-2010', '2010', 'Proveedores', 'pasivo', 'acreedora', 'Cuentas por pagar a proveedores.'],
-  ['cta-2100', '2100', 'IVA Débito Fiscal', 'pasivo', 'acreedora', 'Impuesto al valor agregado débito fiscal.'],
-  ['cta-3010', '3010', 'Capital social', 'patrimonio', 'acreedora', 'Aportes de capital de la sociedad.'],
-  ['cta-4010', '4010', 'Ventas', 'ingreso', 'acreedora', 'Ingresos por venta de mercancía.'],
-  ['cta-4020', '4020', 'Servicios', 'ingreso', 'acreedora', 'Ingresos por prestación de servicios.'],
-  ['cta-5010', '5010', 'Gastos de operación', 'gasto', 'deudora', 'Gastos generales de operación.'],
-  ['cta-5020', '5020', 'Arriendo', 'gasto', 'deudora', 'Gastos por arriendo de oficinas.'],
-  ['cta-5030', '5030', 'Sueldos', 'gasto', 'deudora', 'Remuneraciones del personal.']
+export const ROLES_SEMILLA = [
+  {
+    id: 'administrador',
+    nombre: 'Administrador financiero',
+    panelInicio: 'integral',
+    accionesPanel: ['cargarDatos', 'restablecerDatos', 'cerrarSesion']
+  },
+  { id: 'contador', nombre: 'Contador', panelInicio: 'contable', accionesPanel: ['cerrarSesion'] },
+  { id: 'tesorero', nombre: 'Tesorero', panelInicio: 'tesoreria', accionesPanel: ['cerrarSesion'] },
+  { id: 'auditor', nombre: 'Auditor', panelInicio: 'auditoria', accionesPanel: ['cerrarSesion'] }
 ];
 
-function crearCuentas(referencia) {
-  return DEFINICIONES_CUENTAS.map(([id, codigo, nombre, tipo, naturaleza, descripcion]) => ({
-    id,
-    codigo,
-    nombre,
-    tipo,
-    naturaleza,
-    descripcion,
-    activa: true,
-    creadoEn: referencia,
-    actualizadoEn: referencia
+export const USUARIOS_SEMILLA = [
+  { rut: '11.111.111-1', rutNormalizado: '11111111', nombre: 'María Andrades', contraseña: 'Admin2026!', rol_id: 'administrador', activo: true },
+  { rut: '22.222.222-2', rutNormalizado: '22222222', nombre: 'Carlos Rojas', contraseña: 'Contador2026!', rol_id: 'contador', activo: true },
+  { rut: '33.333.333-3', rutNormalizado: '33333333', nombre: 'Juana Fuentes', contraseña: 'Tesorero2026!', rol_id: 'tesorero', activo: true },
+  { rut: '44.444.444-4', rutNormalizado: '44444444', nombre: 'Pedro Salazar', contraseña: 'Auditor2026!', rol_id: 'auditor', activo: true }
+];
+
+const PLAN_CUENTAS = [
+  ['1010', 'Caja', 'activo'],
+  ['1020', 'Bancos', 'activo'],
+  ['1100', 'Clientes', 'activo'],
+  ['1200', 'IVA Crédito Fiscal', 'activo'],
+  ['2010', 'Proveedores', 'pasivo'],
+  ['2100', 'IVA Débito Fiscal', 'pasivo'],
+  ['3010', 'Capital social', 'patrimonio'],
+  ['4010', 'Ventas', 'ingreso'],
+  ['4020', 'Servicios', 'ingreso'],
+  ['5010', 'Gastos de operación', 'gasto'],
+  ['5020', 'Arriendo', 'gasto'],
+  ['5030', 'Sueldos', 'gasto']
+];
+
+const PERIODOS = [
+  ['per-2026-07', '2026-07', '2026-07-01', '2026-07-31', 'cerrado'],
+  ['per-2026-08', '2026-08', '2026-08-01', '2026-08-31', 'cerrado'],
+  ['per-2026-09', '2026-09', '2026-09-01', '2026-09-30', 'cerrado'],
+  ['per-2026-10', '2026-10', '2026-10-01', '2026-10-31', 'abierto'],
+  ['per-2026-11', '2026-11', '2026-11-01', '2026-11-30', 'abierto']
+];
+
+const ASIENTOS = [
+  ['DI-1001', '2026-07-01', 'per-2026-07', 'Aportación de capital inicial', [['1020', 'debit', 50000], ['3010', 'credit', 50000]]],
+  ['DI-1002', '2026-07-10', 'per-2026-07', 'Arriendo de julio', [['5020', 'debit', 35000], ['1020', 'credit', 35000]]],
+  ['DI-1003', '2026-08-06', 'per-2026-08', 'Venta de agosto', [['1100', 'debit', 59500], ['4010', 'credit', 50000], ['2100', 'credit', 9500]]],
+  ['DI-1004', '2026-08-12', 'per-2026-08', 'Gastos de operación de agosto', [['5010', 'debit', 12000], ['1020', 'credit', 12000]]],
+  ['DI-1005', '2026-09-08', 'per-2026-09', 'Servicios de septiembre', [['1100', 'debit', 25000], ['4020', 'credit', 25000]]],
+  ['DI-1006', '2026-09-15', 'per-2026-09', 'Arriendo de septiembre', [['5020', 'debit', 35000], ['1020', 'credit', 35000]]],
+  ['DI-1007', '2026-10-12', 'per-2026-10', 'Cobro de clientes', [['1020', 'debit', 48000], ['1100', 'credit', 48000]]],
+  ['DI-1008', '2026-10-18', 'per-2026-10', 'Servicios de octubre', [['5010', 'debit', 18000], ['1020', 'credit', 18000]]],
+  ['DI-1009', '2026-10-22', 'per-2026-10', 'Venta de servicios de octubre', [['1100', 'debit', 30000], ['4020', 'credit', 30000]]],
+  ['DI-1010', '2026-11-05', 'per-2026-11', 'Arriendo de noviembre', [['5020', 'debit', 40000], ['1020', 'credit', 40000]]]
+];
+
+const PAGOS = [
+  ['COB-1001', 'COB', 1001, 'cobro', '2026-07-15', '2026-07-30', 'ent-1', 25000, 'pagado', 'Cobro de servicios de julio'],
+  ['PAG-1001', 'PAG', 1001, 'pago', '2026-08-20', '2026-08-25', 'ent-2', 12000, 'pendiente', 'Gastos de agosto, conservado como histórico en periodo cerrado'],
+  ['PAG-1002', 'PAG', 1002, 'pago', '2026-09-18', '2026-09-25', 'ent-2', 45000, 'anulado', 'Pago anulado conservado para auditoría'],
+  ['COB-1002', 'COB', 1002, 'cobro', '2026-10-25', '2026-11-14', 'ent-1', 58000, 'pendiente', 'Cobro visible como vencido cuando la fecha actual supera el vencimiento'],
+  ['PAG-1003', 'PAG', 1003, 'pago', '2026-11-20', '2026-11-25', 'ent-2', 33000, 'pendiente', 'Pago con vencimiento posterior a su fecha'],
+  ['COB-1003', 'COB', 1003, 'cobro', '2026-11-25', '2026-12-04', 'ent-1', 42000, 'pendiente', 'Cobro pendiente para la alerta "vence esta semana"']
+];
+
+function normalBalance(tipo) {
+  return ['activo', 'gasto'].includes(tipo) ? 'debit' : 'credit';
+}
+
+function clonar(valor) {
+  return JSON.parse(JSON.stringify(valor));
+}
+
+function crearCuentas() {
+  return PLAN_CUENTAS.map(([code, name, type]) => ({
+    id: `cue-${code}`,
+    code,
+    name,
+    description: '',
+    type,
+    parent_id: null,
+    isLeaf: true,
+    entity_id: null,
+    normalBalance: normalBalance(type),
+    status: 'activa',
+    createdAt: MARCA,
+    updatedAt: MARCA
   }));
 }
 
-function crearPeriodos(referencia) {
-  return [
-    {
-      id: 'per-2026-09',
-      nombre: '2026-09',
-      fechaInicio: '2026-09-01',
-      fechaFin: '2026-09-30',
-      estado: 'cerrado',
-      cerradoPor: USUARIO_ADMINISTRADOR,
-      cerradoEn: referencia
-    },
-    {
-      id: 'per-2026-10',
-      nombre: '2026-10',
-      fechaInicio: '2026-10-01',
-      fechaFin: '2026-10-31',
-      estado: 'abierto',
-      cerradoPor: null,
-      cerradoEn: null
-    },
-    {
-      id: 'per-2026-11',
-      nombre: '2026-11',
-      fechaInicio: '2026-11-01',
-      fechaFin: '2026-11-30',
-      estado: 'abierto',
-      cerradoPor: null,
-      cerradoEn: null
-    }
-  ];
+function crearPeriodos() {
+  return PERIODOS.map(([id, name, startDate, endDate, status]) => ({
+    id, name, startDate, endDate, status, createdAt: MARCA, updatedAt: MARCA
+  }));
 }
 
-const DEFINICIONES_ASIENTOS = [
-  {
-    id: 'asi-1001',
-    numero: 'DI-1001',
-    fecha: '2026-09-02',
-    concepto: 'Aportación de capital inicial',
-    tipo: 'apertura',
-    estado: 'aprobado',
-    periodoId: 'per-2026-09',
-    creadoPor: USUARIO_ADMINISTRADOR,
-    plantillasLineas: [
-      ['cta-1020', 500000, 0, 'Aporte depositado en Bancos'],
-      ['cta-3010', 0, 500000, 'Capital social suscrito']
-    ]
-  },
-  {
-    id: 'asi-1002',
-    numero: 'DI-1002',
-    fecha: '2026-09-10',
-    concepto: 'Venta de mercancía de septiembre',
-    tipo: 'ingreso',
-    estado: 'aprobado',
-    periodoId: 'per-2026-09',
-    creadoPor: USUARIO_CONTADOR,
-    plantillasLineas: [
-      ['cta-1100', 116000, 0, 'Cuenta por cobrar por venta'],
-      ['cta-4010', 0, 100000, 'Venta de mercancía'],
-      ['cta-2100', 0, 16000, 'IVA Débito Fiscal']
-    ]
-  },
-  {
-    id: 'asi-1003',
-    numero: 'DI-1003',
-    fecha: '2026-09-20',
-    concepto: 'Pago de arriendo de septiembre',
-    tipo: 'gasto',
-    estado: 'aprobado',
-    periodoId: 'per-2026-09',
-    creadoPor: USUARIO_ADMINISTRADOR,
-    plantillasLineas: [
-      ['cta-5020', 40000, 0, 'Arriendo del periodo'],
-      ['cta-1020', 0, 40000, 'Pago desde cuenta bancaria']
-    ]
-  },
-  {
-    id: 'asi-1004',
-    numero: 'DI-1004',
-    fecha: '2026-10-05',
-    concepto: 'Venta de servicios de octubre',
-    tipo: 'ingreso',
-    estado: 'aprobado',
-    periodoId: 'per-2026-10',
-    creadoPor: USUARIO_CONTADOR,
-    plantillasLineas: [
-      ['cta-1100', 70000, 0, 'Cuenta por cobrar por servicios'],
-      ['cta-4020', 0, 70000, 'Servicios prestados']
-    ]
-  },
-  {
-    id: 'asi-1005',
-    numero: 'DI-1005',
-    fecha: '2026-10-12',
-    concepto: 'Pago de gastos de operación de octubre',
-    tipo: 'gasto',
-    estado: 'aprobado',
-    periodoId: 'per-2026-10',
-    creadoPor: USUARIO_ADMINISTRADOR,
-    plantillasLineas: [
-      ['cta-5010', 90000, 0, 'Gastos generales de operación'],
-      ['cta-1020', 0, 90000, 'Pago desde cuenta bancaria']
-    ]
-  },
-  {
-    id: 'asi-1006',
-    numero: 'DI-1006',
-    fecha: '2026-10-20',
-    concepto: 'Cobro de clientes de septiembre',
-    tipo: 'ajuste',
-    estado: 'aprobado',
-    periodoId: 'per-2026-10',
-    creadoPor: USUARIO_TESORERO,
-    plantillasLineas: [
-      ['cta-1020', 120000, 0, 'Cobro recibido en Bancos'],
-      ['cta-1100', 0, 120000, 'Regularización de cuenta por cobrar']
-    ]
-  },
-  {
-    id: 'asi-1007',
-    numero: 'DI-1007',
-    fecha: '2026-11-03',
-    concepto: 'Pago de arriendo de noviembre',
-    tipo: 'gasto',
-    estado: 'aprobado',
-    periodoId: 'per-2026-11',
-    creadoPor: USUARIO_ADMINISTRADOR,
-    plantillasLineas: [
-      ['cta-5020', 60000, 0, 'Arriendo del periodo'],
-      ['cta-1020', 0, 60000, 'Pago desde cuenta bancaria']
-    ]
-  },
-  {
-    id: 'asi-1008',
-    numero: 'DI-1008',
-    fecha: '2026-11-10',
-    concepto: 'Venta de servicios de noviembre',
-    tipo: 'ingreso',
-    estado: 'aprobado',
-    periodoId: 'per-2026-11',
-    creadoPor: USUARIO_CONTADOR,
-    plantillasLineas: [
-      ['cta-1100', 58000, 0, 'Cuenta por cobrar por servicios'],
-      ['cta-4020', 0, 58000, 'Servicios prestados']
-    ]
-  },
-  {
-    id: 'asi-1009',
-    numero: 'DI-1009',
-    fecha: '2026-11-18',
-    concepto: 'Compra de suministros con IVA',
-    tipo: 'gasto',
-    estado: 'aprobado',
-    periodoId: 'per-2026-11',
-    creadoPor: USUARIO_CONTADOR,
-    plantillasLineas: [
-      ['cta-5010', 50000, 0, 'Suministros de operación'],
-      ['cta-1200', 8000, 0, 'IVA Crédito Fiscal'],
-      ['cta-1020', 0, 58000, 'Pago desde cuenta bancaria']
-    ]
-  },
-  {
-    id: 'asi-1010',
-    numero: 'DI-1010',
-    fecha: '2026-11-25',
-    concepto: 'Venta en efectivo pendiente de revisión',
-    tipo: 'ingreso',
-    estado: 'borrador',
-    periodoId: 'per-2026-11',
-    creadoPor: USUARIO_ADMINISTRADOR,
-    plantillasLineas: [
-      ['cta-1010', 25000, 0, 'Ingreso recibido en caja'],
-      ['cta-4010', 0, 25000, 'Venta de mercancía']
-    ]
-  }
-];
-
-function crearAsientos(referencia) {
-  return DEFINICIONES_ASIENTOS.map((definicion) => {
-    const { plantillasLineas, ...cabecera } = definicion;
-    return {
-      ...cabecera,
-      lineas: plantillasLineas.map(([cuentaId, debeCentavos, haberCentavos, descripcion], indice) => (
-        crearLinea(`lin-${definicion.id.slice(4)}-${indice + 1}`, cuentaId, debeCentavos, haberCentavos, descripcion)
-      )),
-      creadoEn: referencia,
-      actualizadoEn: referencia
-    };
+function crearAsientos() {
+  const asientos = [];
+  const lineas = [];
+  ASIENTOS.forEach(([numero, date, period_id, concept, lineasTexto], indice) => {
+    const folio = Number(numero.split('-')[1]);
+    const totales = lineasTexto.reduce((acumulado, [, tipo, pesos]) => {
+      acumulado[tipo] += aCentavos(pesos);
+      return acumulado;
+    }, { debit: 0, credit: 0 });
+    const asientoId = `asi-${folio}`;
+    asientos.push({
+      id: asientoId,
+      series: 'DI',
+      folio,
+      numero,
+      date,
+      period_id,
+      concept,
+      sourceDocumentType: null,
+      sourceDocumentId: null,
+      entity_id: null,
+      totalDebit: totales.debit,
+      totalCredit: totales.credit,
+      currency: 'CLP',
+      status: 'aprobado',
+      notes: '',
+      createdAt: MARCA,
+      updatedAt: MARCA
+    });
+    lineasTexto.forEach(([code, tipo, pesos], indiceLinea) => {
+      lineas.push({
+        id: `lin-${folio}-${indiceLinea + 1}`,
+        asiento_id: asientoId,
+        cuenta_id: `cue-${code}`,
+        concept,
+        debit: tipo === 'debit' ? aCentavos(pesos) : 0,
+        credit: tipo === 'credit' ? aCentavos(pesos) : 0,
+        entity_id: null,
+        createdAt: MARCA,
+        updatedAt: MARCA
+      });
+    });
   });
+  return { asientos, lineas };
+}
+
+function crearPagos() {
+  return PAGOS.map(([numero, series, folio, tipo, date, fechaVencimiento, entity_id, pesos, status, notes]) => ({
+    id: `pag-${folio}-${tipo === 'cobro' ? 'C' : 'P'}`,
+    numero,
+    series,
+    folio,
+    tipo,
+    date,
+    fechaVencimiento,
+    entity_id,
+    asiento_id: null,
+    amount: aCentavos(pesos),
+    currency: 'CLP',
+    method: 'transferencia',
+    status,
+    notes,
+    createdAt: MARCA,
+    updatedAt: MARCA
+  }));
 }
 
 function crearEntidades() {
   return [
-    {
-      id: 'ent-1001',
-      tipo: 'cliente',
-      nombre: 'Comercial Andino Ltda.',
-      rut: '12.345.678-5',
-      email: 'contacto@comercialandino.cl',
-      telefono: '+56 2 2333 1100',
-      direccion: 'Av. Providencia 1234, Santiago',
-      activo: true,
-      camposPersonalizados: { rubro: 'Retail' }
-    },
-    {
-      id: 'ent-1002',
-      tipo: 'proveedor',
-      nombre: 'Servicios del Sur SpA',
-      rut: '87.654.321-4',
-      email: 'facturacion@serviciossur.cl',
-      telefono: '+56 2 2777 2210',
-      direccion: 'Calle Lota 890, Providencia',
-      activo: true,
-      camposPersonalizados: { rubro: 'Servicios' }
-    },
-    {
-      id: 'ent-1003',
-      tipo: 'cliente',
-      nombre: 'Ingeniería Costera S.A.',
-      rut: '11.222.333-9',
-      email: 'cobros@ingenieriacostera.cl',
-      telefono: '+56 32 2555 0180',
-      direccion: 'Av. Argentina 456, Valparaíso',
-      activo: true,
-      camposPersonalizados: { rubro: 'Ingeniería' }
-    },
-    {
-      id: 'ent-1004',
-      tipo: 'proveedor',
-      nombre: 'Arriendos Metropolitanos',
-      rut: '99.888.777-1',
-      email: 'cartera@arriendosmetropolitanos.cl',
-      telefono: '+56 2 2666 4400',
-      direccion: 'Av. Libertador 321, Santiago',
-      activo: true,
-      camposPersonalizados: { rubro: 'Arriendos' }
-    }
+    { id: 'ent-1', entity_id: 'ent-1', code: 'CLI-001', name: 'Cliente Andina SpA', category: 'cliente', email: 'contacto@andina.cl', createdAt: MARCA, updatedAt: MARCA },
+    { id: 'ent-2', entity_id: 'ent-2', code: 'PRO-001', name: 'Proveedor del Sur Ltda.', category: 'proveedor', email: 'contacto@delsur.cl', createdAt: MARCA, updatedAt: MARCA }
   ];
 }
 
-function crearDocumentos() {
-  return [
-    {
-      id: 'doc-1001',
-      tipo: 'factura',
-      serie: 'FAC',
-      folio: 1001,
-      fecha: '2026-09-10',
-      entidadId: 'ent-1001',
-      monto: 116000,
-      estado: 'aprobado',
-      notas: 'Factura por venta de mercancía de septiembre.'
-    },
-    {
-      id: 'doc-1002',
-      tipo: 'factura',
-      serie: 'FAC',
-      folio: 1002,
-      fecha: '2026-10-05',
-      entidadId: 'ent-1003',
-      monto: 70000,
-      estado: 'aprobado',
-      notas: 'Factura por servicios de octubre.'
-    },
-    {
-      id: 'doc-1003',
-      tipo: 'boleta',
-      serie: 'BOL',
-      folio: 1003,
-      fecha: '2026-11-10',
-      entidadId: 'ent-1001',
-      monto: 58000,
-      estado: 'aprobado',
-      notas: 'Boleta por servicios de noviembre.'
-    },
-    {
-      id: 'doc-1004',
-      tipo: 'factura',
-      serie: 'FAC',
-      folio: 1004,
-      fecha: '2026-11-18',
-      entidadId: 'ent-1002',
-      monto: 58000,
-      estado: 'aprobado',
-      notas: 'Factura por compra de suministros.'
-    }
-  ];
-}
-
-const DEFINICIONES_PAGOS = [
-  {
-    id: 'pag-1001',
-    numero: 'COB-1001',
-    tipo: 'cobro',
-    diasFecha: -12,
-    diasVencimiento: -5,
-    entidadTipo: 'cliente',
-    entidadId: 'ent-1001',
-    cuentaId: 'cta-1020',
-    metodo: 'transferencia',
-    montoCentavos: 80000,
-    notas: 'Cobro de servicios de julio.',
-    estado: 'pagado',
-    asientoId: 'asi-1002',
-    creadoPor: USUARIO_TESORERO
-  },
-  {
-    id: 'pag-1002',
-    numero: 'PAG-1001',
-    tipo: 'pago',
-    diasFecha: -4,
-    diasVencimiento: -1,
-    entidadTipo: 'proveedor',
-    entidadId: 'ent-1002',
-    cuentaId: 'cta-1020',
-    metodo: 'cheque',
-    montoCentavos: 30000,
-    notas: 'Pago pendiente de gastos de operación.',
-    estado: 'pendiente',
-    asientoId: null,
-    creadoPor: USUARIO_TESORERO
-  },
-  {
-    id: 'pag-1003',
-    numero: 'COB-1002',
-    tipo: 'cobro',
-    diasFecha: 0,
-    diasVencimiento: 3,
-    entidadTipo: 'cliente',
-    entidadId: 'ent-1003',
-    cuentaId: 'cta-1020',
-    metodo: 'transferencia',
-    montoCentavos: 58000,
-    notas: 'Cobro pendiente con vencimiento en la semana de referencia.',
-    estado: 'pendiente',
-    asientoId: 'asi-1004',
-    creadoPor: USUARIO_TESORERO
-  },
-  {
-    id: 'pag-1004',
-    numero: 'PAG-1002',
-    tipo: 'pago',
-    diasFecha: -20,
-    diasVencimiento: -10,
-    entidadTipo: 'proveedor',
-    entidadId: 'ent-1004',
-    cuentaId: 'cta-1020',
-    metodo: 'transferencia',
-    montoCentavos: 45000,
-    notas: 'Pago anulado conservado para auditoría.',
-    estado: 'anulado',
-    asientoId: null,
-    creadoPor: USUARIO_ADMINISTRADOR
-  },
-  {
-    id: 'pag-1005',
-    numero: 'PAG-1003',
-    tipo: 'pago',
-    diasFecha: 1,
-    diasVencimiento: 5,
-    entidadTipo: 'proveedor',
-    entidadId: 'ent-1002',
-    cuentaId: 'cta-1020',
-    metodo: 'efectivo',
-    montoCentavos: 33000,
-    notas: 'Pago con vencimiento próximo.',
-    estado: 'pendiente',
-    asientoId: 'asi-1007',
-    creadoPor: USUARIO_TESORERO
-  },
-  {
-    id: 'pag-1006',
-    numero: 'COB-1003',
-    tipo: 'cobro',
-    diasFecha: 2,
-    diasVencimiento: 64,
-    entidadTipo: 'cliente',
-    entidadId: 'ent-1001',
-    cuentaId: 'cta-1010',
-    metodo: 'otro',
-    montoCentavos: 42000,
-    notas: 'Cobro pendiente con vencimiento 2026-12-04.',
-    estado: 'pendiente',
-    asientoId: null,
-    creadoPor: USUARIO_TESORERO
-  }
-];
-
-function crearPagos(referencia, entidades) {
-  const nombresEntidad = new Map(entidades.map((entidad) => [entidad.id, entidad.nombre]));
-  return DEFINICIONES_PAGOS.map((definicion) => {
-    const { diasFecha, diasVencimiento, montoCentavos, ...resto } = definicion;
-    return {
-      ...resto,
-      fecha: desplazarFecha(referencia, diasFecha),
-      vencimiento: desplazarFecha(referencia, diasVencimiento),
-      monto: montoCentavos,
-      montoCentavos,
-      entidadNombre: nombresEntidad.get(definicion.entidadId),
-      creadoEn: referencia,
-      actualizadoEn: referencia
-    };
-  });
-}
-
-function crearUsuarios() {
-  return [
-    {
-      rut: '11.111.111-1',
-      rutNormalizado: '111111111',
-      nombre: 'Camila Administrador',
-      'contraseña': 'Admin2026!',
-      rol_id: 'administrador',
-      activo: true
-    },
-    {
-      rut: '22.222.222-2',
-      rutNormalizado: '222222222',
-      nombre: 'Rodrigo Contador',
-      'contraseña': 'Contador2026!',
-      rol_id: 'contador',
-      activo: true
-    },
-    {
-      rut: '33.333.333-3',
-      rutNormalizado: '333333333',
-      nombre: 'Valentina Tesorero',
-      'contraseña': 'Tesorero2026!',
-      rol_id: 'tesorero',
-      activo: true
-    },
-    {
-      rut: '44.444.444-4',
-      rutNormalizado: '444444444',
-      nombre: 'Ignacio Auditor',
-      'contraseña': 'Auditor2026!',
-      rol_id: 'auditor',
-      activo: true
-    }
-  ];
-}
-
-function crearRoles() {
-  return [
-    {
-      id: 'administrador',
-      nombre: 'Administrador financiero',
-      panelInicio: 'integral',
-      permisos: [
-        crearPermiso('panel', 'ver', [], true),
-        crearPermiso('resumen', 'consultar', [], true),
-        crearPermiso('cuentas', 'gestionar', ['crear', 'editar', 'eliminar'], true),
-        crearPermiso('asientos', 'gestionar', ['crear', 'editar', 'eliminar', 'cambiarEstado'], true),
-        crearPermiso('pagos', 'gestionar', ['crear', 'editar', 'eliminar', 'cambiarEstado'], true),
-        crearPermiso('periodos', 'gestionar', ['crear', 'editar', 'eliminar', 'cambiarEstado', 'consultarCerrarPeriodo'], true),
-        crearPermiso('reportes', 'consultar', [], true),
-        crearPermiso('auditoria', 'ver', [], false),
-        crearPermiso('alertas', 'consultar', [], false)
-      ],
-      accionesPanel: ['cerrarSesion', 'cargarDatos', 'restablecerDatos']
-    },
-    {
-      id: 'contador',
-      nombre: 'Contador',
-      panelInicio: 'contable',
-      permisos: [
-        crearPermiso('panel', 'ver', [], true),
-        crearPermiso('resumen', 'consultar', [], true),
-        crearPermiso('cuentas', 'gestionar', ['crear', 'editar', 'eliminar'], true),
-        crearPermiso('asientos', 'gestionar', ['crear', 'editar', 'eliminar', 'cambiarEstado'], true),
-        crearPermiso('pagos', 'noDisponible', [], false),
-        crearPermiso('periodos', 'noDisponible', [], false),
-        crearPermiso('reportes', 'consultar', [], true),
-        crearPermiso('auditoria', 'noDisponible', [], false),
-        crearPermiso('alertas', 'noDisponible', [], false)
-      ],
-      accionesPanel: ['cerrarSesion']
-    },
-    {
-      id: 'tesorero',
-      nombre: 'Tesorero',
-      panelInicio: 'tesoreria',
-      permisos: [
-        crearPermiso('panel', 'ver', [], true),
-        crearPermiso('resumen', 'noDisponible', [], false),
-        crearPermiso('cuentas', 'noDisponible', [], false),
-        crearPermiso('asientos', 'noDisponible', [], false),
-        crearPermiso('pagos', 'registrarConsultar', ['crear', 'editar', 'cambiarEstado'], true),
-        crearPermiso('periodos', 'noDisponible', [], false),
-        crearPermiso('reportes', 'noDisponible', [], false),
-        crearPermiso('auditoria', 'noDisponible', [], false),
-        crearPermiso('alertas', 'consultar', [], false)
-      ],
-      accionesPanel: ['cerrarSesion']
-    },
-    {
-      id: 'auditor',
-      nombre: 'Auditor',
-      panelInicio: 'auditoria',
-      permisos: [
-        crearPermiso('panel', 'ver', [], true),
-        crearPermiso('resumen', 'noDisponible', [], false),
-        crearPermiso('cuentas', 'noDisponible', [], false),
-        crearPermiso('asientos', 'noDisponible', [], false),
-        crearPermiso('pagos', 'noDisponible', [], false),
-        crearPermiso('periodos', 'noDisponible', [], false),
-        crearPermiso('reportes', 'consultar', [], true),
-        crearPermiso('auditoria', 'consultar', [], true),
-        crearPermiso('alertas', 'noDisponible', [], false)
-      ],
-      accionesPanel: ['cerrarSesion']
-    }
-  ];
-}
-
-function crearAuditoria(asientos, pagos, referencia) {
+function crearAuditoria(asientos, pagos) {
   const eventos = [];
-  let consecutivo = 1;
-  const agregarEvento = (accion, entidad, entidadId, detalle, usuarioRut) => {
+  let contador = 1;
+  asientos.forEach((asiento) => {
     eventos.push({
-      id: `aud-${String(consecutivo++).padStart(4, '0')}`,
-      fecha: referencia,
-      usuarioRut,
-      accion,
-      entidad,
-      entidadId,
-      detalle
+      id: `aud-${contador++}`,
+      fechaHora: MARCA,
+      accion: 'crear',
+      tipoMovimiento: 'asiento',
+      movimientoId: asiento.id,
+      numero: asiento.numero,
+      usuarioRut: '22.222.222-2',
+      usuarioNombre: 'Carlos Rojas',
+      rolId: 'contador',
+      rolNombre: 'Contador',
+      camposModificados: []
     });
-  };
-
-  for (const asiento of asientos) {
-    agregarEvento('crear', 'asiento', asiento.id, `Se creó el asiento ${asiento.numero}.`, asiento.creadoPor);
-  }
-  for (const pago of pagos) {
-    agregarEvento(
-      pago.estado === 'anulado' ? 'anular' : 'crear',
-      'pago',
-      pago.id,
-      `Se registró ${pago.estado === 'anulado' ? 'la anulación' : 'el registro'} del movimiento ${pago.numero}.`,
-      pago.creadoPor
-    );
-  }
-  agregarEvento(
-    'editar',
-    'asiento',
-    'asi-1005',
-    'Se ajustó el concepto del asiento DI-1005.',
-    USUARIO_CONTADOR
-  );
+  });
+  pagos.forEach((pago) => {
+    eventos.push({
+      id: `aud-${contador++}`,
+      fechaHora: MARCA,
+      accion: 'crear',
+      tipoMovimiento: 'pago',
+      movimientoId: pago.id,
+      numero: pago.numero,
+      usuarioRut: '33.333.333-3',
+      usuarioNombre: 'Juana Fuentes',
+      rolId: 'tesorero',
+      rolNombre: 'Tesorero',
+      camposModificados: []
+    });
+  });
+  eventos.push({
+    id: `aud-${contador++}`,
+    fechaHora: MARCA,
+    accion: 'editar',
+    tipoMovimiento: 'asiento',
+    movimientoId: 'asi-1008',
+    numero: 'DI-1008',
+    usuarioRut: '22.222.222-2',
+    usuarioNombre: 'Carlos Rojas',
+    rolId: 'contador',
+    rolNombre: 'Contador',
+    camposModificados: [{ campo: 'concept', valorAnterior: 'Servicios de octubre', valorNuevo: 'Servicios de octubre (ajuste)' }]
+  });
+  eventos.push({
+    id: `aud-${contador++}`,
+    fechaHora: MARCA,
+    accion: 'anular',
+    tipoMovimiento: 'pago',
+    movimientoId: 'pag-1002-P',
+    numero: 'PAG-1002',
+    usuarioRut: '33.333.333-3',
+    usuarioNombre: 'Juana Fuentes',
+    rolId: 'tesorero',
+    rolNombre: 'Tesorero',
+    camposModificados: []
+  });
   return eventos;
 }
 
-export function crearDatosSemilla(fechaActual = FECHA_REFERENCIA_SEMILLA) {
-  const referencia = fechaHoyISO(fechaActual) || FECHA_REFERENCIA_SEMILLA;
-  const periodos = crearPeriodos(referencia);
-  const cuentas = crearCuentas(referencia);
-  const asientos = crearAsientos(referencia);
-  const lineas = asientos.flatMap((asiento) => asiento.lineas.map((linea) => ({ ...linea })));
+export function crearSemilla() {
+  const cuentas = crearCuentas();
+  const periodos = crearPeriodos();
+  const { asientos, lineas } = crearAsientos();
+  const pagos = crearPagos();
   const entidades = crearEntidades();
-  const documentos = crearDocumentos();
-  const pagos = crearPagos(referencia, entidades);
-  const usuarios = crearUsuarios();
-  const roles = crearRoles();
-  const auditoria = crearAuditoria(asientos, pagos, referencia);
+  return clonar({
+    empresa: NOMBRE_EMPRESA,
+    cuentas,
+    periodos,
+    asientos,
+    lineas,
+    pagos,
+    entidades,
+    documentos: [],
+    usuarios: USUARIOS_SEMILLA,
+    roles: ROLES_SEMILLA.map((rol) => ({ ...rol, permisos: construirPermisos(rol.id) })),
+    auditoria: crearAuditoria(asientos, pagos),
+    sesion: null,
+    inicializado: true
+  });
+}
 
-  return { periodos, cuentas, asientos, lineas, pagos, entidades, documentos, usuarios, roles, auditoria };
+export function obtenerPeriodoInicialResumen(periodos) {
+  const abiertos = (periodos || []).filter((periodo) => periodo.status === 'abierto');
+  if (!abiertos.length) return null;
+  return abiertos.reduce((seleccionado, periodo) => (
+    !seleccionado || periodo.startDate > seleccionado.startDate ? periodo : seleccionado
+  ), null);
 }

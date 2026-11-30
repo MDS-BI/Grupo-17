@@ -1,135 +1,107 @@
-﻿import { esFechaValida, fechaHoyISO, validarFechaISO } from './fechas.js';
-import { validarPeriodo } from './validaciones-periodos.js';
+import { CLAVES, cargarColeccion, guardarColeccion } from './almacenamiento.js';
+import { compararFechas, fechaHoyISO } from './fechas.js';
+import { validarPeriodo, validarFechaEnPeriodoAbierto } from './validaciones.js';
 
-const MENSAJE_PERIODO_CERRADO = 'El periodo está cerrado y no permite registrar ni modificar movimientos.';
+export { validarPeriodo, validarFechaEnPeriodoAbierto };
 
-function normalizarTexto(valor) {
+function marcaTiempo() {
+  return `${fechaHoyISO()}T00:00:00.000Z`;
+}
+
+function texto(valor) {
   return String(valor ?? '').trim();
 }
 
-function normalizarPeriodo(periodo = {}) {
-  return {
-    id: normalizarTexto(periodo.id),
-    nombre: normalizarTexto(periodo.nombre),
-    fechaInicio: normalizarTexto(periodo.fechaInicio ?? periodo.startDate ?? periodo.inicio),
-    fechaFin: normalizarTexto(periodo.fechaFin ?? periodo.endDate ?? periodo.fin),
-    estado: normalizarTexto(periodo.estado ?? periodo.status ?? 'abierto') || 'abierto',
-    cerradoPor: normalizarTexto(periodo.cerradoPor),
-    cerradoEn: normalizarTexto(periodo.cerradoEn)
-  };
+function copiar(registro) {
+  return { ...registro };
 }
 
-function clonarPeriodo(periodo) {
-  return { ...normalizarPeriodo(periodo) };
+function lanzarErrores(errores) {
+  const mensajes = Object.values(errores);
+  if (mensajes.length) throw new Error(mensajes.join(' '));
 }
 
-function generarId(periodos) {
-  const usados = new Set((Array.isArray(periodos) ? periodos : []).map((p) => normalizarTexto(p?.id)).filter(Boolean));
-  let i = usados.size + 1;
-  let id = `per-${i}`;
-  while (usados.has(id)) {
-    i += 1;
-    id = `per-${i}`;
+function identificadorPara(periodos, nombre) {
+  const base = `per-${texto(nombre).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+  let candidato = base;
+  let sufijo = 1;
+  while (periodos.some((periodo) => periodo?.id === candidato)) {
+    candidato = `${base}-${sufijo}`;
+    sufijo += 1;
   }
-  return id;
+  return candidato;
 }
 
-export function listarPeriodos(periodos = []) {
-  return (Array.isArray(periodos) ? periodos : [])
-    .map(clonarPeriodo)
-    .sort((a, b) => {
-      if (a.fechaInicio === b.fechaInicio) return a.nombre.localeCompare(b.nombre, 'es');
-      return a.fechaInicio < b.fechaInicio ? -1 : 1;
-    });
+export function obtenerPeriodos() {
+  return cargarColeccion(CLAVES.periodos, []).map(copiar);
 }
 
-export function obtenerPeriodo(id, periodos = []) {
-  const buscado = normalizarTexto(id);
-  if (!buscado) return null;
-  const encontrado = (Array.isArray(periodos) ? periodos : []).find((periodo) => normalizarTexto(periodo?.id) === buscado);
-  return encontrado ? clonarPeriodo(encontrado) : null;
+export function obtenerPeriodo(id) {
+  return obtenerPeriodos().find((periodo) => periodo.id === id) || null;
 }
 
-export function crearPeriodo(datos, periodos = [], fechaActual = fechaHoyISO()) {
-  const base = Array.isArray(periodos) ? periodos : [];
-  const candidato = normalizarPeriodo({
+export function crearPeriodo(datos = {}) {
+  const periodos = obtenerPeriodos();
+  const nombre = texto(datos.name ?? datos.nombre);
+  const registro = {
     ...datos,
-    id: normalizarTexto(datos?.id) || generarId(base),
-    estado: normalizarTexto(datos?.estado) || 'abierto',
-    cerradoPor: normalizarTexto(datos?.cerradoPor),
-    cerradoEn: normalizarTexto(datos?.cerradoEn)
-  });
-  const { valido, errores } = validarPeriodo(candidato, base, fechaActual);
-  if (!valido) return { periodo: null, errores };
-  return { periodo: candidato, errores: {} };
-}
-
-export function actualizarPeriodo(id, cambios, periodos = [], fechaActual = fechaHoyISO()) {
-  const base = Array.isArray(periodos) ? periodos : [];
-  const actual = obtenerPeriodo(id, base);
-  if (!actual) return { periodo: null, errores: { id: 'El periodo no existe.' } };
-  if (actual.estado === 'cerrado') return { periodo: null, errores: { estado: 'No se puede modificar un periodo cerrado.' } };
-  const candidato = normalizarPeriodo({ ...actual, ...cambios, id: actual.id });
-  if (actual.estado === 'cerrado') candidato.estado = 'cerrado';
-  const { valido, errores } = validarPeriodo(candidato, base, fechaActual);
-  if (!valido) return { periodo: null, errores };
-  return { periodo: candidato, errores: {} };
-}
-
-export function eliminarPeriodo(id, periodos = [], fechaActual = fechaHoyISO()) {
-  void fechaActual;
-  const actual = obtenerPeriodo(id, periodos);
-  if (!actual) return { eliminado: false, errores: { id: 'El periodo no existe.' } };
-  return { eliminado: true, errores: {} };
-}
-
-export function cerrarPeriodo(id, periodos = [], fechaActual = fechaHoyISO()) {
-  const actual = obtenerPeriodo(id, periodos);
-  if (!actual) return { periodo: null, errores: { id: 'El periodo no existe.' } };
-  if (actual.estado === 'cerrado') return { periodo: null, errores: { estado: 'El periodo ya está cerrado.' } };
-  const fechaCierre = validarFechaISO(fechaActual) ? fechaActual : fechaHoyISO(fechaActual);
-  return {
-    periodo: {
-      ...actual,
-      estado: 'cerrado',
-      cerradoPor: actual.cerradoPor,
-      cerradoEn: fechaCierre || actual.cerradoEn
-    },
-    errores: {}
+    id: datos.id || identificadorPara(periodos, nombre),
+    name: nombre,
+    startDate: datos.startDate ?? datos.fechaInicio ?? null,
+    endDate: datos.endDate ?? datos.fechaFin ?? null,
+    status: texto(datos.status ?? datos.estado) || 'abierto',
+    createdAt: datos.createdAt || marcaTiempo(),
+    updatedAt: marcaTiempo()
   };
+  const validacion = validarPeriodo(registro, periodos);
+  lanzarErrores(validacion.errores);
+  guardarColeccion(CLAVES.periodos, [...periodos, registro]);
+  return copiar(registro);
 }
 
-export function periodoPorFecha(periodos = [], fecha = '') {
-  const objetivo = normalizarTexto(fecha);
-  if (!esFechaValida(objetivo)) return null;
-  const encontrado = (Array.isArray(periodos) ? periodos : []).find((periodo) => {
-    const actual = normalizarPeriodo(periodo);
-    return esFechaValida(actual.fechaInicio)
-      && esFechaValida(actual.fechaFin)
-      && actual.fechaInicio <= objetivo
-      && objetivo <= actual.fechaFin;
+export function actualizarPeriodo(id, cambios = {}) {
+  const periodos = obtenerPeriodos();
+  const indice = periodos.findIndex((periodo) => periodo.id === id);
+  if (indice < 0) throw new Error('No se encontró el periodo contable.');
+  const actual = periodos[indice];
+  const fusion = { ...actual, ...cambios };
+  if (actual.status === 'cerrado' && texto(fusion.status ?? fusion.estado) === 'abierto') {
+    throw new Error('Los periodos cerrados no se reabren.');
+  }
+  const actualizado = {
+    ...fusion,
+    id,
+    name: texto(fusion.name ?? fusion.nombre),
+    startDate: fusion.startDate ?? fusion.fechaInicio ?? null,
+    endDate: fusion.endDate ?? fusion.fechaFin ?? null,
+    status: texto(fusion.status ?? fusion.estado) || 'abierto',
+    createdAt: actual.createdAt || marcaTiempo(),
+    updatedAt: marcaTiempo()
+  };
+  const validacion = validarPeriodo(actualizado, periodos);
+  lanzarErrores(validacion.errores);
+  const copia = [...periodos];
+  copia[indice] = actualizado;
+  guardarColeccion(CLAVES.periodos, copia);
+  return copiar(actualizado);
+}
+
+export function cerrarPeriodo(id) {
+  const periodos = obtenerPeriodos();
+  const periodo = periodos.find((registro) => registro.id === id);
+  if (!periodo) throw new Error('No se encontró el periodo contable.');
+  if (periodo.status === 'cerrado') throw new Error('El periodo ya está cerrado.');
+  const anteriorAbierto = periodos.some((registro) => {
+    if (registro.id === id || registro.status !== 'abierto') return false;
+    return compararFechas(registro.endDate, periodo.startDate) < 0;
   });
-  return encontrado ? clonarPeriodo(encontrado) : null;
+  if (anteriorAbierto) throw new Error('No se puede cerrar un periodo mientras haya periodos anteriores abiertos.');
+  const cerrado = { ...periodo, status: 'cerrado', updatedAt: marcaTiempo() };
+  guardarColeccion(CLAVES.periodos, periodos.map((registro) => (registro.id === id ? cerrado : registro)));
+  return copiar(cerrado);
 }
 
-export function periodoAbiertoPorFecha(periodos = [], fecha = '') {
-  const periodo = periodoPorFecha(periodos, fecha);
-  if (!periodo || periodo.estado !== 'abierto') return null;
-  return periodo;
-}
-
-export function validarEscrituraPeriodo(periodos = [], fecha, fechaActual = fechaHoyISO()) {
-  void fechaActual;
-  const objetivo = normalizarTexto(fecha);
-  if (!esFechaValida(objetivo)) {
-    return { valido: false, errores: { fecha: 'La fecha no es válida.' } };
-  }
-  const periodo = periodoPorFecha(periodos, objetivo);
-  if (!periodo) {
-    return { valido: false, errores: { periodo: 'No existe un periodo contable para la fecha indicada.' } };
-  }
-  if (periodo.estado !== 'abierto') {
-    return { valido: false, errores: { periodo: MENSAJE_PERIODO_CERRADO } };
-  }
-  return { valido: true, errores: {} };
+export function esPeriodoAbierto(id) {
+  const periodo = obtenerPeriodo(id);
+  return Boolean(periodo && periodo.status === 'abierto');
 }

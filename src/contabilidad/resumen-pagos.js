@@ -1,111 +1,79 @@
-import { compararFechas, fechaHoyISO, validarFechaISO } from './fechas.js';
-import { formatearCLP, sumarCentavos } from './dinero.js';
-import { calcularEstadoPago } from './pagos.js';
-import { fechaPagoDe, montoCentavosDe } from './validaciones-pagos.js';
-
-const ESTADOS = Object.freeze(['pendiente', 'pagado', 'vencido']);
+import { sumarCentavos, formatearCLP } from './dinero.js';
+import { compararFechas, fechaHoyISO } from './fechas.js';
 
 function texto(valor) {
   return String(valor ?? '').trim();
 }
 
-function sinTildes(valor) {
-  return texto(valor)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+function estadoVisible(pago, fechaActual) {
+  const estado = texto(pago?.status ?? pago?.estado);
+  if (estado === 'anulado') return 'anulado';
+  if (estado === 'pagado') return 'pagado';
+  const vencimiento = pago?.fechaVencimiento ?? pago?.vencimiento;
+  if (vencimiento && compararFechas(vencimiento, fechaActual) < 0) return 'vencido';
+  return 'pendiente';
 }
 
-export function resumirPagos(pagos = [], fechaActual = fechaHoyISO()) {
-  const referencia = fechaHoyISO(fechaActual);
-  const resumen = {
-    pendiente: { cantidad: 0, totalCentavos: 0 },
-    pagado: { cantidad: 0, totalCentavos: 0 },
-    vencido: { cantidad: 0, totalCentavos: 0 }
-  };
-  const importes = { pendiente: [], pagado: [], vencido: [] };
-
-  for (const pago of Array.isArray(pagos) ? pagos : []) {
-    const estado = calcularEstadoPago(pago, referencia);
-    if (!ESTADOS.includes(estado)) continue;
-    resumen[estado].cantidad += 1;
-    importes[estado].push(montoCentavosDe(pago));
-  }
-  for (const estado of ESTADOS) resumen[estado].totalCentavos = sumarCentavos(importes[estado]);
-  return resumen;
+function categoriaDe(pago) {
+  return texto(pago?.categoria) || texto(pago?.tipo) || 'sinCategoria';
 }
 
-export function formatearResumen(resumen = {}) {
+export function calcularResumenPagos(pagos = [], fechaActual = fechaHoyISO()) {
+  const grupos = { pendiente: [], pagado: [], vencido: [] };
+  let anulados = 0;
+
+  (pagos || []).forEach((pago) => {
+    const estado = estadoVisible(pago, fechaActual);
+    if (estado === 'anulado') {
+      anulados += 1;
+      return;
+    }
+    grupos[estado].push(pago);
+  });
+
   const resultado = {};
-  for (const estado of ESTADOS) {
-    const grupo = resumen[estado] ?? { cantidad: 0, totalCentavos: 0 };
+  Object.entries(grupos).forEach(([estado, lista]) => {
+    const totalCentavos = sumarCentavos(lista.map((pago) => pago?.amount ?? 0));
     resultado[estado] = {
-      cantidad: grupo.cantidad ?? 0,
-      totalCentavos: grupo.totalCentavos ?? 0,
-      total: formatearCLP(grupo.totalCentavos ?? 0)
+      cantidad: lista.length,
+      totalCentavos,
+      total: formatearCLP(totalCentavos)
     };
-  }
+  });
+  resultado.anulados = anulados;
+  resultado.totalCentavos = sumarCentavos(Object.values(resultado)
+    .filter((grupo) => grupo && typeof grupo === 'object' && 'totalCentavos' in grupo)
+    .map((grupo) => grupo.totalCentavos));
+  resultado.total = formatearCLP(resultado.totalCentavos);
   return resultado;
 }
 
-function limiteMonto(filtro, clave) {
-  const valor = filtro[clave];
-  if (valor === undefined || valor === null || valor === '') return null;
-  const centavos = montoCentavosDe({ montoCentavos: valor });
-  return Number.isSafeInteger(centavos) ? centavos : null;
+export function filtrarPagosPorRango(pagos = [], desde = null, hasta = null, fechaActual = fechaHoyISO()) {
+  const referencia = fechaActual;
+  return (pagos || []).filter((pago) => {
+    const fecha = pago?.date ?? pago?.fecha ?? referencia;
+    if (desde && compararFechas(fecha, desde) < 0) return false;
+    if (hasta && compararFechas(fecha, hasta) > 0) return false;
+    return true;
+  });
 }
 
-function coincideTexto(pago, busqueda) {
-  const termino = sinTildes(busqueda);
-  if (termino === '') return true;
-  const campos = [pago.numero, pago.notas, pago.entidadNombre, pago.metodo, pago.tipo];
-  return campos.some((campo) => sinTildes(campo).includes(termino));
-}
-
-function cumpleFiltro(pago, filtro, referencia) {
-  const estado = texto(filtro.estado ?? filtro.estadoPago ?? 'todos');
-  if (estado !== 'todos' && calcularEstadoPago(pago, referencia) !== estado) return false;
-
-  const tipo = texto(filtro.tipo ?? filtro.tipoPago);
-  if (tipo !== '' && texto(pago.tipo) !== tipo) return false;
-
-  const entidadId = texto(filtro.entidadId ?? filtro.entidad_id);
-  if (entidadId !== '' && texto(pago.entidadId) !== entidadId) return false;
-
-  const cuentaId = texto(filtro.cuentaId ?? filtro.cuenta_id);
-  if (cuentaId !== '' && texto(pago.cuentaId) !== cuentaId) return false;
-
-  const asientoId = texto(filtro.asientoId ?? filtro.asiento_id);
-  if (asientoId !== '' && texto(pago.asientoId) !== asientoId) return false;
-
-  const metodo = texto(filtro.metodo);
-  if (metodo !== '' && texto(pago.metodo) !== metodo) return false;
-
-  const fechaFiltro = texto(filtro.fecha);
-  const fecha = fechaPagoDe(pago);
-  if (fechaFiltro !== '' && fecha !== fechaFiltro) return false;
-  const fechaDesde = texto(filtro.fechaDesde);
-  const fechaHasta = texto(filtro.fechaHasta);
-  if (validarFechaISO(fechaDesde) && compararFechas(fecha, fechaDesde) < 0) return false;
-  if (validarFechaISO(fechaHasta) && compararFechas(fecha, fechaHasta) > 0) return false;
-
-  const monto = montoCentavosDe(pago);
-  const montoDesde = limiteMonto(filtro, 'montoDesde');
-  const montoHasta = limiteMonto(filtro, 'montoHasta');
-  if (montoDesde !== null && monto < montoDesde) return false;
-  if (montoHasta !== null && monto > montoHasta) return false;
-
-  return coincideTexto(pago, filtro.texto ?? filtro.busqueda);
-}
-
-export function filtrarPagos(pagos = [], filtro = 'todos', fechaActual = fechaHoyISO()) {
-  const referencia = fechaHoyISO(fechaActual);
-  const lista = Array.isArray(pagos) ? pagos : [];
-  if (filtro === null || filtro === undefined || texto(filtro) === 'todos') return lista.map((pago) => ({ ...pago }));
-  if (typeof filtro === 'string') {
-    return lista.filter((pago) => calcularEstadoPago(pago, referencia) === texto(filtro))
-      .map((pago) => ({ ...pago }));
-  }
-  if (typeof filtro !== 'object') return [];
-  return lista.filter((pago) => cumpleFiltro(pago, filtro, referencia)).map((pago) => ({ ...pago }));
+export function agruparPagosPorCategoria(pagos = []) {
+  const grupos = {};
+  (pagos || []).forEach((pago) => {
+    const categoria = categoriaDe(pago);
+    if (!grupos[categoria]) grupos[categoria] = [];
+    grupos[categoria].push(pago);
+  });
+  const resultado = {};
+  Object.entries(grupos).forEach(([categoria, lista]) => {
+    const totalCentavos = sumarCentavos(lista.map((pago) => pago?.amount ?? 0));
+    resultado[categoria] = {
+      cantidad: lista.length,
+      totalCentavos,
+      total: formatearCLP(totalCentavos),
+      pagos: lista
+    };
+  });
+  return resultado;
 }

@@ -1,44 +1,50 @@
-export const userConfig = {
-  siteName: 'ERP Contabilidad y Finanzas',
-  moduleName: 'Contabilidad y Finanzas',
-  nombreEmpresa: 'Comercial Los Andes SpA',
-  colorAcento: '#0f4c5c',
-  etiquetas: {
-    entidad: 'Tercero',
-    documento: 'Documento',
-    cuenta: 'Cuenta contable',
-    asiento: 'Asiento contable',
-    pago: 'Pago o cobro',
-    periodo: 'Periodo contable',
-    reporte: 'Reporte financiero',
-    auditoria: 'Auditoría',
-    resumen: 'Resumen financiero'
-  },
-  camposPersonalizados: [],
-  estadosDocumento: ['borrador', 'aprobado', 'anulado'],
-  cicloVida: {
-    entidad: ['activa', 'inactiva'],
-    documento: ['borrador', 'aprobado', 'anulado'],
-    cuenta: ['activa', 'inactiva'],
-    asiento: ['borrador', 'aprobado', 'anulado'],
-    pago: ['pendiente', 'pagado', 'anulado'],
-    periodo: ['abierto', 'cerrado']
-  },
-  menu: [
-    { seccion: 'panel', etiqueta: 'Panel', pantalla: 'dashboard' },
-    { seccion: 'resumen', etiqueta: 'Resumen financiero', pantalla: 'resumen' },
-    { seccion: 'cuentas', etiqueta: 'Cuentas contables', pantalla: 'cuentas' },
-    { seccion: 'asientos', etiqueta: 'Asientos contables', pantalla: 'asientos' },
-    { seccion: 'pagos', etiqueta: 'Pagos y cobros', pantalla: 'pagos' },
-    { seccion: 'periodos', etiqueta: 'Periodos contables', pantalla: 'periodos' },
-    { seccion: 'reportes', etiqueta: 'Reportes financieros', pantalla: 'reportes' }
-  ],
-  panelesPorRol: {
-    administrador: 'integral',
-    contador: 'contable',
-    tesorero: 'tesoreria',
-    auditor: 'auditoria'
-  }
+export const NOMBRE_EMPRESA = 'Comercial Los Andes SpA';
+export const MODULO_NOMBRE = 'Contabilidad y Finanzas';
+export const MONEDA = 'CLP';
+export const DESCRIPCION_LOGO = 'Logo de Comercial Los Andes SpA';
+
+export const SECCIONES_MENU = [
+  { id: 'panel', etiqueta: 'Panel', destino: 'panel', icono: 'layout-dashboard' },
+  { id: 'resumen', etiqueta: 'Resumen financiero', destino: 'resumen', icono: 'chart-pie' },
+  { id: 'cuentas', etiqueta: 'Cuentas contables', destino: 'cuentas', icono: 'book-open' },
+  { id: 'asientos', etiqueta: 'Asientos contables', destino: 'asientos', icono: 'list-checks' },
+  { id: 'pagos', etiqueta: 'Pagos y cobros', destino: 'pagos', icono: 'banknote' },
+  { id: 'periodos', etiqueta: 'Periodos contables', destino: 'periodos', icono: 'calendar-range' },
+  { id: 'reportes', etiqueta: 'Reportes financieros', destino: 'reportes', icono: 'file-chart' }
+];
+
+export const SECCIONES_EXCLUIDAS = ['entidades', 'documentos', 'busqueda'];
+
+export const statusLifecycle = {
+  asiento: ['borrador', 'aprobado', 'cancelado'],
+  pago: ['pendiente', 'pagado', 'anulado'],
+  periodo: ['abierto', 'cerrado']
 };
 
-export default userConfig;
+export const userConfig = {
+  moduleName: MODULO_NOMBRE,
+  nombreEmpresa: NOMBRE_EMPRESA,
+  labels: { document: 'Factura', entity: 'Tercero', payment: 'Pago o cobro' },
+  customFields: [],
+  statusLifecycle,
+  palette: { primario: '#17324d', acento: '#2f6f9f' }
+};
+
+export function obtenerMapaNavegacion() {
+  return SECCIONES_MENU.map((seccion) => ({
+    pantalla: seccion.destino,
+    control: seccion.etiqueta,
+    destino: seccion.destino,
+    visibleEnMenu: true,
+    icono: seccion.icono
+  }));
+}
+
+export function esAccion(control) {
+  return ['cargarDatos', 'restablecerDatos', 'cerrarSesion', 'exportarPDF', 'exportarExcel'].includes(control);
+}
+
+export function validarUnicidadControles(controles) {
+  const destinos = controles.filter((control) => control.visible !== false).map((control) => control.destino);
+  return new Set(destinos).size === destinos.length;
+}

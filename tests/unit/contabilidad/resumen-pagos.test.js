@@ -1,118 +1,37 @@
-import { describe, it, expect } from 'vitest';
-import { filtrarPagos, formatearResumen, resumirPagos } from '../../../src/contabilidad/resumen-pagos.js';
+import { describe, expect, it } from 'vitest';
+import {
+  agruparPagosPorCategoria, calcularResumenPagos, filtrarPagosPorRango
+} from '../../../src/contabilidad/resumen-pagos.js';
+import { crearSemilla } from '../../../src/contabilidad/semilla.js';
 
-const referencia = '2026-10-01';
+describe('resumen de pagos', () => {
+  const fechaActual = '2026-11-23';
 
-const pagos = [
-  {
-    id: 'pag-1001',
-    numero: 'COB-1001',
-    tipo: 'cobro',
-    fecha: '2026-09-20',
-    vencimiento: '2026-09-28',
-    entidadTipo: 'cliente',
-    entidadId: 'ent-1001',
-    entidadNombre: 'Comercial Andino Ltda.',
-    cuentaId: 'cta-1020',
-    metodo: 'transferencia',
-    montoCentavos: 45000,
-    estado: 'pendiente'
-  },
-  {
-    id: 'pag-1002',
-    numero: 'COB-1002',
-    tipo: 'cobro',
-    fecha: '2026-10-01',
-    vencimiento: '2026-10-04',
-    entidadTipo: 'cliente',
-    entidadId: 'ent-1001',
-    entidadNombre: 'Comercial Andino Ltda.',
-    cuentaId: 'cta-1020',
-    metodo: 'transferencia',
-    montoCentavos: 58000,
-    estado: 'pendiente'
-  },
-  {
-    id: 'pag-1003',
-    numero: 'PAG-1001',
-    tipo: 'pago',
-    fecha: '2026-09-25',
-    vencimiento: '2026-10-10',
-    entidadTipo: 'proveedor',
-    entidadId: 'ent-1002',
-    entidadNombre: 'Servicios del Sur SpA',
-    cuentaId: 'cta-1020',
-    metodo: 'cheque',
-    montoCentavos: 33000,
-    estado: 'pagado'
-  },
-  {
-    id: 'pag-1004',
-    numero: 'PAG-1002',
-    tipo: 'pago',
-    fecha: '2026-09-26',
-    vencimiento: '2026-10-02',
-    entidadTipo: 'proveedor',
-    entidadId: 'ent-1004',
-    entidadNombre: 'Arriendos Metropolitanos',
-    cuentaId: 'cta-1020',
-    metodo: 'transferencia',
-    montoCentavos: 90000,
-    estado: 'anulado'
-  }
-];
-
-describe('resumen de pagos por estado derivado', () => {
-  it('agrupa cantidades y totales en centavos y excluye anulados', () => {
-    expect(resumirPagos(pagos, referencia)).toEqual({
-      pendiente: { cantidad: 1, totalCentavos: 58000 },
-      pagado: { cantidad: 1, totalCentavos: 33000 },
-      vencido: { cantidad: 1, totalCentavos: 45000 }
-    });
+  it('deriva montos y cantidades por estado desde TDE-002', () => {
+    const resumen = calcularResumenPagos(crearSemilla().pagos, fechaActual);
+    expect(resumen.pendiente).toMatchObject({ cantidad: 2, totalCentavos: 7500000, total: '$75.000' });
+    expect(resumen.vencido).toMatchObject({ cantidad: 2, totalCentavos: 7000000, total: '$70.000' });
+    expect(resumen.pagado).toMatchObject({ cantidad: 1, totalCentavos: 2500000, total: '$25.000' });
+    expect(resumen.anulados).toBe(1);
+    expect(resumen.totalCentavos).toBe(17000000);
+    expect(resumen.total).toBe('$170.000');
   });
 
-  it('muestra los tres estados en cero cuando no hay pagos', () => {
-    expect(resumirPagos([], referencia)).toEqual({
-      pendiente: { cantidad: 0, totalCentavos: 0 },
-      pagado: { cantidad: 0, totalCentavos: 0 },
-      vencido: { cantidad: 0, totalCentavos: 0 }
-    });
+  it('filtra por rango de fechas', () => {
+    const pagos = crearSemilla().pagos;
+    expect(filtrarPagosPorRango(pagos, '2026-11-01', '2026-11-30', fechaActual)).toHaveLength(2);
+    expect(filtrarPagosPorRango(pagos, '2026-11-20', null, fechaActual)).toHaveLength(2);
+    expect(filtrarPagosPorRango(pagos, null, '2026-09-30', fechaActual)).toHaveLength(3);
   });
 
-  it('formatea los totales sin alterar los centavos originales', () => {
-    const resumen = resumirPagos(pagos, referencia);
-    const formateado = formatearResumen(resumen);
-    expect(formateado.vencido).toEqual({ cantidad: 1, totalCentavos: 45000, total: '$450' });
-    expect(resumen.vencido.totalCentavos).toBe(45000);
-  });
-});
-
-describe('filtro local de pagos', () => {
-  it('filtra por estado derivado y por el valor persistido anulado', () => {
-    expect(filtrarPagos(pagos, 'todos', referencia)).toHaveLength(4);
-    expect(filtrarPagos(pagos, 'vencido', referencia).map((pago) => pago.id)).toEqual(['pag-1001']);
-    expect(filtrarPagos(pagos, 'pendiente', referencia).map((pago) => pago.id)).toEqual(['pag-1002']);
-    expect(filtrarPagos(pagos, 'pagado', referencia).map((pago) => pago.id)).toEqual(['pag-1003']);
-    expect(filtrarPagos(pagos, 'anulado', referencia).map((pago) => pago.id)).toEqual(['pag-1004']);
-  });
-
-  it('combina texto sin tildes, tipo y límites en centavos', () => {
-    const resultado = filtrarPagos(pagos, {
-      estado: 'todos',
-      tipo: 'cobro',
-      texto: 'andino',
-      montoDesde: 40000,
-      montoHasta: 60000
-    }, referencia);
-    expect(resultado.map((pago) => pago.id)).toEqual(['pag-1001', 'pag-1002']);
-  });
-
-  it('aplica límites de fecha inclusivos y devuelve copias', () => {
-    const resultado = filtrarPagos(pagos, {
-      fechaDesde: '2026-10-01',
-      fechaHasta: '2026-10-01'
-    }, referencia);
-    expect(resultado.map((pago) => pago.id)).toEqual(['pag-1002']);
-    expect(resultado[0]).not.toBe(pagos[0]);
+  it('agrupa por categoría y totaliza en centavos', () => {
+    const grupos = agruparPagosPorCategoria([
+      { id: 'p1', tipo: 'pago', amount: 100000 },
+      { id: 'p2', tipo: 'pago', amount: 200000 },
+      { id: 'c1', tipo: 'cobro', amount: 300000 }
+    ]);
+    expect(grupos.pago).toMatchObject({ cantidad: 2, totalCentavos: 300000, total: '$3.000' });
+    expect(grupos.cobro).toMatchObject({ cantidad: 1, totalCentavos: 300000 });
+    expect(grupos.pago.pagos.map((pago) => pago.id)).toEqual(['p1', 'p2']);
   });
 });

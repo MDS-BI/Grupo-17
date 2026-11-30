@@ -1,97 +1,139 @@
+import { CLAVES, cargarColeccion, guardarColeccion } from './almacenamiento.js';
+import { formatearCLP } from './dinero.js';
 import { compararFechas, fechaHoyISO } from './fechas.js';
-import { puedeVerAuditoria } from './permisos.js';
+import { obtenerSesionParaEvento } from './sesion.js';
 
-const ACCIONES_EVENTO = new Set(['crear', 'editar', 'aprobar', 'anular', 'eliminar']);
+const ETIQUETAS_CAMPOS = {
+  concept: 'Glosa',
+  concepto: 'Glosa',
+  date: 'Fecha',
+  fecha: 'Fecha',
+  fechaVencimiento: 'Fecha de vencimiento',
+  amount: 'Importe',
+  monto: 'Importe',
+  totalDebit: 'Total débito',
+  totalCredit: 'Total crédito',
+  status: 'Estado',
+  estado: 'Estado',
+  notes: 'Notas',
+  notas: 'Notas',
+  method: 'Medio de pago',
+  metodo: 'Medio de pago',
+  name: 'Nombre',
+  nombre: 'Nombre',
+  description: 'Descripción',
+  descripcion: 'Descripción'
+};
 
-function lista(valor) {
-  return Array.isArray(valor) ? valor : [];
-}
-
-function siguienteId(eventos) {
-  let consecutivo = 0;
-  for (const evento of eventos) {
-    const coincide = /^aud-(\d+)$/.exec(String(evento?.id ?? ''));
-    if (coincide) consecutivo = Math.max(consecutivo, Number(coincide[1]));
-  }
-  return `aud-${String(consecutivo + 1).padStart(4, '0')}`;
-}
+const CAMPOS_IMPORTE = ['amount', 'monto', 'totalDebit', 'totalCredit', 'debit', 'credit', 'debito', 'credito'];
 
 function texto(valor) {
   return String(valor ?? '').trim();
 }
 
-function huboCambios(campos) {
-  return campos.some((campo) => (
-    campo && String(campo.valorAnterior ?? '') !== String(campo.valorNuevo ?? '')
-  ));
+function copiar(registro) {
+  return { ...registro };
 }
 
-function detalleAutomatico(accion, entidad, entidadId, datos) {
-  const numero = texto(datos.numero ?? datos.moveNumero);
-  const referencia = numero || entidadId;
-  const descripciones = {
-    crear: 'Se registró la creación',
-    editar: 'Se registró la edición',
-    aprobar: 'Se registró la aprobación',
-    anular: 'Se registró la anulación',
-    eliminar: 'Se registró la eliminación'
-  };
-  return `${descripciones[accion] ?? 'Se registró la acción'} de ${entidad} ${referencia}.`;
-}
-
-export function registrarEvento(eventos, datos, fechaActual = fechaHoyISO()) {
-  const resultado = lista(eventos).map((evento) => ({ ...evento }));
-  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return resultado;
-
-  const accion = texto(datos.accion);
-  const entidad = texto(datos.entidad ?? datos.tipoMovimiento);
-  const entidadId = texto(datos.entidadId ?? datos.movimientoId);
-  if (!ACCIONES_EVENTO.has(accion) || entidad === '' || entidadId === '') return resultado;
-  if (accion === 'editar' && Array.isArray(datos.camposModificados) && !huboCambios(datos.camposModificados)) {
-    return resultado;
+function siguienteIdentificador(eventos) {
+  let contador = eventos.length + 1;
+  let candidato = `aud-${contador}`;
+  while (eventos.some((evento) => evento?.id === candidato)) {
+    contador += 1;
+    candidato = `aud-${contador}`;
   }
-  if (datos.sinCambios === true) return resultado;
+  return candidato;
+}
 
-  resultado.push({
-    id: siguienteId(resultado),
-    fecha: fechaHoyISO(fechaActual),
-    usuarioRut: texto(datos.usuarioRut ?? datos.sesion?.usuarioRut),
-    accion,
-    entidad,
-    entidadId,
-    detalle: texto(datos.detalle) || detalleAutomatico(accion, entidad, entidadId, datos)
+function normalizarCambios(lista = []) {
+  return (lista || []).filter((cambio) => cambio && texto(cambio.campo)).map((cambio) => ({
+    campo: texto(cambio.campo),
+    valorAnterior: cambio.valorAnterior ?? null,
+    valorNuevo: cambio.valorNuevo ?? null
+  }));
+}
+
+function formatearValor(campo, valor) {
+  const esImporte = CAMPOS_IMPORTE.includes(campo) && Number.isInteger(Number(valor));
+  return esImporte ? formatearCLP(valor) : (texto(valor) || 'sin valor');
+}
+
+export function registrarAuditoria(evento = {}) {
+  const eventos = cargarColeccion(CLAVES.auditoria, []);
+  const sesion = obtenerSesionParaEvento();
+  const registro = {
+    ...evento,
+    id: texto(evento.id) || siguienteIdentificador(eventos),
+    fechaHora: texto(evento.fechaHora) || `${fechaHoyISO()}T00:00:00.000Z`,
+    accion: texto(evento.accion) || 'crear',
+    tipoMovimiento: texto(evento.tipoMovimiento),
+    movimientoId: texto(evento.movimientoId),
+    numero: texto(evento.numero),
+    usuarioRut: sesion?.usuarioRut ?? texto(evento.usuarioRut),
+    usuarioNombre: sesion?.usuarioNombre ?? texto(evento.usuarioNombre),
+    rolId: sesion?.rolId ?? texto(evento.rolId),
+    rolNombre: sesion?.rolNombre ?? texto(evento.rolNombre),
+    camposModificados: normalizarCambios(evento.camposModificados)
+  };
+  guardarColeccion(CLAVES.auditoria, [...eventos, registro]);
+  return copiar(registro);
+}
+
+export function obtenerAuditoria() {
+  return cargarColeccion(CLAVES.auditoria, [])
+    .map(copiar)
+    .sort((primera, segunda) => compararFechas(segunda.fechaHora, primera.fechaHora));
+}
+
+export function filtrarAuditoria(filtros = {}) {
+  const criterios = filtros || {};
+  const tipoMovimiento = texto(criterios.tipoMovimiento);
+  const accion = texto(criterios.accion);
+  const usuarioRut = texto(criterios.usuarioRut);
+  const movimientoId = texto(criterios.movimientoId);
+  const numero = texto(criterios.numero);
+  const textoBusqueda = texto(criterios.texto).toLowerCase();
+
+  return obtenerAuditoria().filter((evento) => {
+    if (tipoMovimiento && texto(evento.tipoMovimiento) !== tipoMovimiento) return false;
+    if (accion && texto(evento.accion) !== accion) return false;
+    if (usuarioRut && texto(evento.usuarioRut) !== usuarioRut) return false;
+    if (movimientoId && texto(evento.movimientoId) !== movimientoId) return false;
+    if (numero && texto(evento.numero) !== numero) return false;
+    if (textoBusqueda) {
+      const contenido = [evento.numero, evento.usuarioNombre, evento.rolNombre, evento.accion]
+        .join(' ')
+        .toLowerCase();
+      if (!contenido.includes(textoBusqueda)) return false;
+    }
+    return true;
   });
-  return resultado;
 }
 
-export function listarEventos(eventos, filtro = {}) {
-  const filtros = filtro && typeof filtro === 'object' && !Array.isArray(filtro) ? filtro : {};
-  const entidad = texto(filtros.entidad ?? filtros.tipoMovimiento ?? filtros.tipo);
-  const entidadId = texto(filtros.entidadId ?? filtros.movimientoId);
-  const usuarioRut = texto(filtros.usuarioRut ?? filtros.usuario);
-  const textoBuscado = texto(filtros.texto ?? filtros.detalle).toLowerCase();
-
-  return lista(eventos)
-    .filter((evento) => {
-      if (!evento) return false;
-      if (texto(filtros.accion) && evento.accion !== texto(filtros.accion)) return false;
-      if (entidad && evento.entidad !== entidad) return false;
-      if (entidadId && evento.entidadId !== entidadId) return false;
-      if (usuarioRut && evento.usuarioRut !== usuarioRut) return false;
-      if (texto(filtros.fechaDesde) && compararFechas(evento.fecha, texto(filtros.fechaDesde)) < 0) return false;
-      if (texto(filtros.fechaHasta) && compararFechas(evento.fecha, texto(filtros.fechaHasta)) > 0) return false;
-      if (textoBuscado && !String(evento.detalle ?? '').toLowerCase().includes(textoBuscado)) return false;
-      return true;
-    })
-    .sort((a, b) => compararFechas(b.fecha, a.fecha) || compararFechas(b.id, a.id))
-    .map((evento) => ({ ...evento }));
+export function formatearCambios(evento = {}) {
+  return normalizarCambios(evento.camposModificados).map((cambio) => {
+    const etiqueta = ETIQUETAS_CAMPOS[cambio.campo] || cambio.campo;
+    return `${etiqueta}: ${formatearValor(cambio.campo, cambio.valorAnterior)} → ${formatearValor(cambio.campo, cambio.valorNuevo)}`;
+  });
 }
 
-export function historialPorMovimiento(eventos, entidad, entidadId) {
-  return listarEventos(eventos, { entidad, entidadId })
-    .sort((a, b) => compararFechas(a.fecha, b.fecha) || compararFechas(a.id, b.id));
-}
-
-export function puedeConsultarAuditoria(sesion) {
-  return puedeVerAuditoria(sesion);
+export function registrarCambios(tipoMovimiento, movimiento, campos = [], valoresAnteriores = {}) {
+  const cambios = (campos || []).filter((campo) => {
+    const nombre = texto(campo);
+    const anterior = valoresAnteriores?.[nombre];
+    const nuevo = movimiento?.[nombre];
+    return nombre && anterior !== nuevo;
+  }).map((campo) => ({
+    campo,
+    valorAnterior: valoresAnteriores?.[campo] ?? null,
+    valorNuevo: movimiento?.[campo] ?? null
+  }));
+  if (!cambios.length) return null;
+  return registrarAuditoria({
+    accion: 'editar',
+    tipoMovimiento,
+    movimientoId: texto(movimiento?.id),
+    numero: texto(movimiento?.numero),
+    camposModificados: cambios
+  });
 }

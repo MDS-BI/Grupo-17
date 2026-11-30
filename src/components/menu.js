@@ -1,224 +1,78 @@
-import { opcionesDeMenu, puedeAcceder } from '../contabilidad/permisos.js';
-import { iconoSeccion, mostrarMensaje } from '../contabilidad/interfaz-config.js';
+import { SECCIONES_MENU } from '../module-config.js';
+import { atributos, escapeHtml } from './utiles.js';
 
-const ROLES_TODOS = Object.freeze(['administrador', 'contador', 'tesorero', 'auditor']);
-const SECCIONES_PROHIBIDAS = new Set(['entidades', 'documentos', 'busqueda', 'datosDemo']);
-const ACCIONES_RESERVADAS = new Set(['cargarDatos', 'restablecerDatos', 'cerrarSesion', 'cerrar-sesion']);
+const TRAZOS_ICONO = {
+  'layout-dashboard': '<rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect>',
+  'chart-pie': '<path d="M12 3a9 9 0 1 0 9 9h-9z"></path><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"></path>',
+  'book-open': '<path d="M12 5c-2.5-2-5.5-2-9-1v15c3.5-1 6.5-1 9 1 2.5-2 5.5-2 9-1V4c-3.5-1-6.5-1-9 1z"></path><path d="M12 5v15"></path>',
+  'list-checks': '<path d="M8 6h13M8 12h13M8 18h13"></path><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"></path>',
+  banknote: '<rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="3"></circle><path d="M6 12h.01M18 12h.01"></path>',
+  'calendar-range': '<rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M8 3v4M16 3v4M3 10h18"></path>',
+  'file-chart': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M8 17v-4M12 17v-7M16 17v-2"></path>'
+};
 
-const DESTINOS = Object.freeze({
-  panel: { seccion: 'panel', pantalla: 'dashboard', control: 'Panel', etiqueta: 'Panel principal', roles: ROLES_TODOS },
-  resumen: { seccion: 'resumen', pantalla: 'resumen', control: 'Resumen financiero', etiqueta: 'Resumen financiero', roles: Object.freeze(['administrador', 'contador']) },
-  cuentas: { seccion: 'cuentas', pantalla: 'cuentas', control: 'Cuentas contables', etiqueta: 'Cuentas contables', roles: Object.freeze(['administrador', 'contador']) },
-  asientos: { seccion: 'asientos', pantalla: 'asientos', control: 'Asientos contables', etiqueta: 'Asientos contables', roles: Object.freeze(['administrador', 'contador']) },
-  pagos: { seccion: 'pagos', pantalla: 'pagos', control: 'Pagos y cobros', etiqueta: 'Pagos y cobros', roles: Object.freeze(['administrador', 'tesorero']) },
-  periodos: { seccion: 'periodos', pantalla: 'periodos', control: 'Gestión de periodos', etiqueta: 'Gestión de periodos', roles: Object.freeze(['administrador']) },
-  reportes: { seccion: 'reportes', pantalla: 'reportes', control: 'Reportes financieros', etiqueta: 'Reportes financieros', roles: Object.freeze(['administrador', 'contador', 'auditor']) }
-});
-
-function documentoActivo() {
-  return typeof document === 'undefined' ? null : document;
+function iconoDe(clave) {
+  const trazo = TRAZOS_ICONO[clave] || '<circle cx="12" cy="12" r="9"></circle>';
+  return `<svg class="icono-opcion" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${trazo}</svg>`;
 }
 
 function texto(valor) {
-  return valor === null || valor === undefined ? '' : String(valor);
+  return String(valor ?? '').trim();
 }
 
-function destinoDe(seccion) {
-  const nombre = texto(seccion);
-  return nombre === 'dashboard' ? 'panel' : nombre;
+function destinoDe(opcion) {
+  return texto(opcion?.destino ?? opcion?.seccion ?? opcion?.pantalla ?? opcion?.id) || 'panel';
 }
 
-function seccionDe(pantalla) {
-  return destinoDe(pantalla);
+function configuracionDe(destino) {
+  return SECCIONES_MENU.find((seccion) => seccion.id === destino || seccion.destino === destino) || null;
 }
 
-function controlDe(destino) {
-  return DESTINOS[destino]?.control ?? DESTINOS[destino === 'dashboard' ? 'panel' : '']?.control ?? '';
-}
-
-function crearElemento(etiqueta, atributos = {}) {
-  const doc = documentoActivo();
-  if (!doc) return null;
-  const nodo = doc.createElement(etiqueta);
-  for (const [clave, valor] of Object.entries(atributos)) {
-    if (valor !== null && valor !== undefined && valor !== false) nodo.setAttribute(clave, String(valor));
-  }
-  return nodo;
-}
-
-function emitir(doc, nombre, detalle) {
-  if (!doc) return;
-  const Constructor = typeof CustomEvent === 'function' ? CustomEvent : doc.defaultView?.CustomEvent;
-  if (typeof Constructor !== 'function') return;
-  doc.dispatchEvent(new Constructor(nombre, { detail: detalle, bubbles: true }));
-}
-
-export function obtenerMapaNavegacion() {
-  const mapa = {};
-  for (const [clave, destino] of Object.entries(DESTINOS)) {
-    const entrada = Object.freeze({
-      seccion: destino.seccion,
-      pantalla: destino.pantalla,
-      control: destino.control,
-      etiqueta: destino.etiqueta,
-      roles: Object.freeze([...destino.roles])
-    });
-    Object.defineProperty(mapa, clave, { value: entrada, enumerable: true, configurable: false, writable: false });
-  }
-  Object.defineProperty(mapa, 'dashboard', {
-    value: Object.freeze({
-      seccion: 'panel',
-      pantalla: 'dashboard',
-      control: 'Panel',
-      etiqueta: 'Panel principal',
-      roles: ROLES_TODOS
-    }),
-    enumerable: false,
-    configurable: false,
-    writable: false
-  });
-  return Object.freeze(mapa);
-}
-
-function crearOpcion(opcion, activa, sesion) {
-  const destino = destinoDe(opcion.seccion);
-  const boton = crearElemento('button', {
-    type: 'button',
-    class: 'opcion-menu',
+export function renderOpcionMenu(opcion, vistaActiva = 'panel') {
+  const destino = destinoDe(opcion);
+  const configuracion = configuracionDe(destino);
+  const etiqueta = texto(opcion?.etiqueta ?? opcion?.control) || configuracion?.etiqueta || destino;
+  const icono = texto(opcion?.icono) || configuracion?.icono || 'layout-dashboard';
+  const activa = opcion?.activo === true || destino === texto(vistaActiva);
+  const puedeAcceder = opcion?.puedeAcceder !== false && opcion?.acceso !== 'noDisponible';
+  const atributosEnlace = {
+    id: `enlace-menu-${destino}`,
+    href: `#${destino}`,
+    class: `enlace-menu${activa ? ' activo' : ''}${puedeAcceder ? '' : ' sin-acceso'}`,
     'data-menu': 'opcion',
+    'data-vista': destino,
     'data-destino': destino,
-    'data-seccion': destino,
-    'data-pantalla': DESTINOS[destino]?.pantalla ?? destino,
-    'data-control': opcion.control ?? DESTINOS[destino]?.control ?? destino,
-    'data-rol': texto(sesion?.rolId)
+    'data-rol': opcion?.rolId ?? opcion?.rol ?? configuracion?.rol ?? '',
+    'data-puede-acceder': String(puedeAcceder),
+    'aria-current': activa ? 'page' : undefined,
+    'aria-disabled': puedeAcceder ? undefined : 'true'
+  };
+
+  return `<a${atributos(atributosEnlace)}>${iconoDe(icono)}<span class="etiqueta-opcion">${escapeHtml(etiqueta)}</span></a>`;
+}
+
+export function renderMenu(opcionesMenu = [], vistaActiva = 'panel', esMovil = false) {
+  const opcionesBase = SECCIONES_MENU.map((seccion) => ({
+    seccion: seccion.id,
+    destino: seccion.destino,
+    etiqueta: seccion.etiqueta,
+    icono: seccion.icono,
+    puedeAcceder: true
+  }));
+  const proporcionadas = Array.isArray(opcionesMenu) ? opcionesMenu : [];
+  const opcionesFinales = opcionesBase.map((opcion) => {
+    const externa = proporcionadas.find((candidata) => destinoDe(candidata) === opcion.destino);
+    return externa ? { ...opcion, ...externa, destino: opcion.destino } : opcion;
   });
-  if (!boton) return null;
-  if (destino === activa) boton.setAttribute('aria-current', 'page');
-  const icono = crearElemento('span', { class: 'icono-menu', 'aria-hidden': 'true' }, iconoSeccion(opcion.seccion));
-  const etiqueta = crearElemento('span', { class: 'texto-menu' }, opcion.etiqueta || DESTINOS[destino]?.etiqueta || destino);
-  boton.append(icono, etiqueta);
-  return boton;
-}
+  const enlaces = opcionesFinales.map((opcion) => renderOpcionMenu(opcion, vistaActiva)).join('');
+  const atributosNav = {
+    id: 'menu-principal',
+    class: `menu-principal ${esMovil ? 'menu-movil' : 'menu-lateral'}`,
+    'aria-label': 'Menú principal',
+    'data-menu-lateral': true,
+    'data-menu-movil': esMovil ? 'true' : undefined,
+    'data-vista-activa': vistaActiva
+  };
 
-export function renderizarMenu(sesion, activa = 'panel') {
-  const doc = documentoActivo();
-  if (!doc) return null;
-  const menu = doc.querySelector('[data-menu]') || doc.querySelector('#menu-principal');
-  if (!menu) return null;
-  let lista = menu.querySelector('ul.lista-menu');
-  if (!lista) {
-    lista = crearElemento('ul', { class: 'lista-menu' });
-    if (!lista) return null;
-    menu.appendChild(lista);
-  }
-  const permitidas = opcionesDeMenu(sesion).filter((opcion) => (
-    !SECCIONES_PROHIBIDAS.has(opcion.seccion)
-    && !SECCIONES_PROHIBIDAS.has(destinoDe(opcion.seccion))
-    && puedeAcceder(opcion.seccion, sesion)
-  ));
-  const destinoActivo = destinoDe(activa);
-  const nodos = permitidas.map((opcion) => crearOpcion(opcion, destinoActivo, sesion)).filter(Boolean);
-  lista.replaceChildren(...nodos);
-  return menu;
-}
-
-function listaControles(entrada) {
-  if (entrada === null || entrada === undefined) return [];
-  if (typeof entrada === 'string') {
-    const doc = documentoActivo();
-    return doc ? [...doc.querySelectorAll(entrada)] : [];
-  }
-  if (typeof entrada.length === 'number' && typeof entrada !== 'object') return [entrada];
-  if (Array.isArray(entrada) || (typeof entrada.length === 'number' && typeof entrada.forEach === 'function')) {
-    return [...entrada];
-  }
-  return [entrada];
-}
-
-function esVisible(control) {
-  if (!control || typeof control !== 'object') return false;
-  if (control.visible === false || control.oculto === true) return false;
-  if (typeof control.nodeType !== 'number') return true;
-  if (control.hidden === true || control.disabled === true) return false;
-  if (control.getAttribute?.('aria-hidden') === 'true') return false;
-  if (control.closest?.('[hidden]')) return false;
-  const ventana = documentoActivo()?.defaultView;
-  if (ventana && typeof ventana.getComputedStyle === 'function') {
-    const estilo = ventana.getComputedStyle(control);
-    if (estilo && (estilo.display === 'none' || estilo.visibility === 'hidden')) return false;
-  }
-  return true;
-}
-
-function destinoControl(control) {
-  if (!control || typeof control !== 'object') return '';
-  if (typeof control.nodeType === 'number') {
-    const destino = texto(
-      control.dataset?.destino
-      ?? control.dataset?.seccion
-      ?? control.dataset?.vista
-      ?? control.dataset?.control
-      ?? control.getAttribute?.('data-destino')
-      ?? control.getAttribute?.('data-seccion')
-      ?? control.getAttribute?.('data-vista')
-      ?? control.getAttribute?.('data-control')
-    );
-    return destino === 'dashboard' ? 'panel' : destino;
-  }
-  const destino = texto(control.destino ?? control.seccion ?? control.pantalla ?? control.control?.destino);
-  return destino === 'dashboard' ? 'panel' : destino;
-}
-
-export function validarUnicidadControles(controles) {
-  const destinosVistos = new Set();
-  for (const control of listaControles(controles)) {
-    if (!esVisible(control)) continue;
-    const destino = destinoControl(control);
-    if (destino === '') continue;
-    if (destinosVistos.has(destino)) return false;
-    destinosVistos.add(destino);
-  }
-  return true;
-}
-
-export function esAccion(control) {
-  if (typeof control === 'string') {
-    const nombre = control.replace(/^data-accion=/, '').trim();
-    return ACCIONES_RESERVADAS.has(nombre) || nombre.startsWith('accion:');
-  }
-  if (!control || typeof control !== 'object') return false;
-  if (typeof control.nodeType === 'number') {
-    const nombre = texto(control.dataset?.accion ?? control.getAttribute?.('data-accion'));
-    return nombre !== '' || ACCIONES_RESERVADAS.has(texto(control.dataset?.destino));
-  }
-  const nombre = texto(control.accion ?? control.destino);
-  return ACCIONES_RESERVADAS.has(nombre) || nombre.startsWith('accion:');
-}
-
-function bloquearNavegacion(doc, pantalla) {
-  const mensaje = 'Sección no disponible';
-  const aviso = doc?.querySelector('[data-mensaje="acceso"]');
-  if (aviso) {
-    aviso.textContent = mensaje;
-    aviso.hidden = false;
-  }
-  mostrarMensaje(mensaje, 'error');
-  emitir(doc, 'navegacion:acceso-bloqueado', { pantalla, mensaje });
-}
-
-export function navegar(pantalla, sesion) {
-  const destino = destinoDe(pantalla);
-  if (!puedeAcceder(seccionDe(destino), sesion)) {
-    bloquearNavegacion(documentoActivo(), destino);
-    return false;
-  }
-  const doc = documentoActivo();
-  if (doc) {
-    for (const vista of doc.querySelectorAll('[data-vista]')) {
-      vista.hidden = texto(vista.getAttribute('data-vista')) !== destino;
-    }
-    renderizarMenu(sesion, destino);
-  }
-  emitir(doc, 'navegacion:seccion-cambiada', { pantalla: destino, control: controlDe(destino) });
-  return true;
+  return `<nav${atributos(atributosNav)}>${enlaces}</nav>`;
 }

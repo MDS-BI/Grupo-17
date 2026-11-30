@@ -1,114 +1,188 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { vi } from 'vitest';
+import { CLAVES } from '../../src/contabilidad/almacenamiento.js';
 
-const RUT_ADMINISTRADOR = '11.111.111-1';
-const CONTRASEÑA_ADMINISTRADOR = 'Admin2026!';
+export const CREDENCIALES = {
+  administrador: { rut: '11.111.111-1', contraseña: 'Admin2026!' },
+  contador: { rut: '22.222.222-2', contraseña: 'Contador2026!' },
+  tesorero: { rut: '33.333.333-3', contraseña: 'Tesorero2026!' },
+  auditor: { rut: '44.444.444-4', contraseña: 'Auditor2026!' }
+};
 
-function esAlmacen(valor) {
-  return Boolean(valor)
-    && typeof valor.getItem === 'function'
-    && typeof valor.setItem === 'function'
-    && typeof valor.removeItem === 'function';
-}
+const RUTA_INDEX = new URL('../../index.html', import.meta.url);
 
-function crearAlmacenMemoria() {
-  const datos = new Map();
-  return {
-    getItem(clave) {
-      const texto = String(clave);
-      return datos.has(texto) ? datos.get(texto) : null;
-    },
-    setItem(clave, valor) {
-      datos.set(String(clave), String(valor));
-    },
-    removeItem(clave) {
-      datos.delete(String(clave));
-    },
-    clear() {
-      datos.clear();
-    },
-    key(indice) {
-      return Array.from(datos.keys())[Number(indice)] ?? null;
-    },
-    get length() {
-      return datos.size;
-    }
-  };
-}
+const CLAVES_COLECCION = {
+  cuentas: CLAVES.cuentas,
+  asientos: CLAVES.asientos,
+  lineas: CLAVES.lineas,
+  pagos: CLAVES.pagos,
+  periodos: CLAVES.periodos,
+  entidades: CLAVES.entidades,
+  documentos: CLAVES.documentos,
+  usuarios: CLAVES.usuarios,
+  roles: CLAVES.roles,
+  auditoria: CLAVES.auditoria,
+  sesion: CLAVES.sesion,
+  inicializado: CLAVES.inicializado,
+  vistaActiva: CLAVES.vistaActiva
+};
 
-function almacenDe(ventana, nombre) {
-  try {
-    const valor = ventana?.[nombre];
-    return esAlmacen(valor) ? valor : null;
-  } catch {
-    return null;
+class AlmacenMemoria {
+  constructor() {
+    this.datos = new Map();
+  }
+
+  getItem(clave) {
+    return this.datos.has(clave) ? this.datos.get(clave) : null;
+  }
+
+  setItem(clave, valor) {
+    this.datos.set(clave, String(valor));
+  }
+
+  removeItem(clave) {
+    this.datos.delete(clave);
+  }
+
+  clear() {
+    this.datos.clear();
+  }
+
+  key(indice) {
+    return Array.from(this.datos.keys())[indice] ?? null;
+  }
+
+  get length() {
+    return this.datos.size;
   }
 }
 
-function fijarAlmacen(ventana, nombre, almacen) {
-  if (!ventana || almacenDe(ventana, nombre) === almacen) return;
-  try {
-    Object.defineProperty(ventana, nombre, { value: almacen, configurable: true });
-  } catch {
-    return;
-  }
+function definirGlobal(clave, valor) {
+  Object.defineProperty(globalThis, clave, {
+    value: valor,
+    configurable: true,
+    writable: true
+  });
 }
 
 export function instalarAlmacen() {
-  const ventana = globalThis.window;
-  const sesion = almacenDe(ventana, 'sessionStorage')
-    ?? (esAlmacen(globalThis.sessionStorage) ? globalThis.sessionStorage : crearAlmacenMemoria());
-  const local = almacenDe(ventana, 'localStorage')
-    ?? (esAlmacen(globalThis.localStorage) ? globalThis.localStorage : crearAlmacenMemoria());
-  globalThis.sessionStorage = sesion;
-  globalThis.localStorage = local;
-  fijarAlmacen(ventana, 'sessionStorage', sesion);
-  fijarAlmacen(ventana, 'localStorage', local);
-  return { sessionStorage: sesion, localStorage: local };
+  const almacen = {
+    sessionStorage: new AlmacenMemoria(),
+    localStorage: new AlmacenMemoria()
+  };
+  definirGlobal('sessionStorage', almacen.sessionStorage);
+  definirGlobal('localStorage', almacen.localStorage);
+  return almacen;
 }
 
 export function crearDom() {
-  const ruta = resolve(process.cwd(), 'index.html');
-  const contenido = readFileSync(ruta, 'utf8');
-  const dom = new JSDOM(contenido, { url: 'http://localhost/', pretendToBeVisual: true });
-  globalThis.window = dom.window;
-  globalThis.document = dom.window.document;
-  globalThis.CustomEvent = dom.window.CustomEvent;
-  globalThis.HTMLElement = dom.window.HTMLElement;
-  globalThis.Node = dom.window.Node;
-  instalarAlmacen();
-  return { window: dom.window, document: dom.window.document };
+  const html = readFileSync(RUTA_INDEX, 'utf8').replace(
+    '<script type="module" src="/src/main.js"></script>',
+    ''
+  );
+  const dom = new JSDOM(html, { url: 'http://localhost:5173/', pretendToBeVisual: true });
+  definirGlobal('window', dom.window);
+  definirGlobal('document', dom.window.document);
+  definirGlobal('location', dom.window.location);
+  definirGlobal('sessionStorage', dom.window.sessionStorage);
+  definirGlobal('localStorage', dom.window.localStorage);
+  definirGlobal('HTMLFormElement', dom.window.HTMLFormElement);
+  definirGlobal('Element', dom.window.Element);
+  definirGlobal('FormData', dom.window.FormData);
+  return dom;
 }
 
-export function qs(id, raiz = document) {
-  const texto = String(id ?? '').replace(/^#/, '');
-  return raiz?.querySelector(`#${texto}`) ?? null;
+export function qs(id, dom = globalThis.document) {
+  const documento = dom?.window?.document ?? dom?.document ?? dom;
+  return documento?.getElementById?.(id) ?? null;
+}
+
+function vaciarAlmacen(almacen) {
+  for (const clave of Object.keys(almacen)) {
+    if (typeof almacen.getItem(clave) === 'string') almacen.removeItem(clave);
+  }
+  const claves = [];
+  for (let indice = 0; indice < almacen.length; indice += 1) {
+    const clave = almacen.key(indice);
+    if (clave) claves.push(clave);
+  }
+  claves.forEach((clave) => almacen.removeItem(clave));
+}
+
+function aplicarConfiguracion(config) {
+  const valores = { ...config };
+  if (valores.vacio) {
+    Object.assign(valores, {
+      cuentas: [], asientos: [], lineas: [], pagos: [], periodos: [],
+      entidades: [], documentos: [], auditoria: [], sesion: null, inicializado: true
+    });
+  }
+  Object.entries(valores).forEach(([clave, valor]) => {
+    if (valor === undefined) return;
+    const destino = CLAVES_COLECCION[clave]
+      || (Object.values(CLAVES).includes(clave) ? clave : null);
+    if (destino) globalThis.sessionStorage.setItem(destino, JSON.stringify(valor));
+  });
+}
+
+function despacharSubmit(formulario, ventana) {
+  formulario.dispatchEvent(new ventana.Event('submit', { bubbles: true, cancelable: true }));
+}
+
+function despacharClick(elemento, ventana) {
+  elemento.dispatchEvent(new ventana.MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+
+export function hacerClick(elemento, ventana = globalThis.window) {
+  elemento.dispatchEvent(new ventana.MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+
+export function enviarFormulario(formulario, ventana = globalThis.window) {
+  formulario.dispatchEvent(new ventana.Event('submit', { bubbles: true, cancelable: true }));
 }
 
 export async function bootContabilidad(config = {}, opciones = {}) {
   vi.resetModules();
-  if (typeof globalThis.document === 'undefined' || !globalThis.document.querySelector('#pantalla-acceso')) {
-    crearDom();
-  } else {
-    instalarAlmacen();
-  }
+  const dom = crearDom();
+  vaciarAlmacen(globalThis.sessionStorage);
+  vaciarAlmacen(globalThis.localStorage);
+  aplicarConfiguracion(config);
+  const modulo = await import('../../src/app.js');
+  const estadoApp = modulo.boot(opciones);
+  const documento = dom.window.document;
+  const app = { ...modulo, estado: estadoApp };
 
-  let sesion = null;
-  if (opciones.sesion !== false) {
-    if (opciones.sesion && typeof opciones.sesion === 'object') {
-      const { guardarSesion } = await import('../../../src/contabilidad/almacenamiento.js');
-      sesion = guardarSesion({ id: 'ses-1', estado: 'autenticada', ...opciones.sesion });
-    } else {
-      const { iniciarSesion } = await import('../../../src/contabilidad/sesion.js');
-      const resultado = iniciarSesion(RUT_ADMINISTRADOR, CONTRASEÑA_ADMINISTRADOR);
-      if (resultado.error) throw new Error(resultado.error);
-      sesion = resultado.sesion ?? null;
+  if (opciones.autenticar !== false && !estadoApp.sesion) {
+    const rol = opciones.usuario || 'administrador';
+    const credenciales = CREDENCIALES[rol] || CREDENCIALES.administrador;
+    const rut = qs('input-rut', documento);
+    const contraseña = qs('input-contraseña', documento);
+    const formulario = qs('form-acceso', documento);
+    if (rut && contraseña && formulario) {
+      rut.value = credenciales.rut;
+      contraseña.value = credenciales.contraseña;
+      despacharSubmit(formulario, dom.window);
     }
   }
 
-  const { initApp } = await import('../../../src/app.js');
-  await initApp(config);
-  return { window: globalThis.window, document: globalThis.document, sesion };
+  if (opciones.vista && app.obtenerEstadoApp().sesion) {
+    const enlace = documento.querySelector(`[data-vista="${opciones.vista}"]`);
+    if (enlace) despacharClick(enlace, dom.window);
+    else if (opciones.vista === 'auditoria') {
+      const boton = documento.querySelector('[data-accion="verAuditoria"]');
+      if (boton) despacharClick(boton, dom.window);
+    }
+  }
+
+  return {
+    dom,
+    app,
+    ventana: dom.window,
+    documento,
+    almacen: {
+      sessionStorage: dom.window.sessionStorage,
+      localStorage: dom.window.localStorage
+    }
+  };
 }
