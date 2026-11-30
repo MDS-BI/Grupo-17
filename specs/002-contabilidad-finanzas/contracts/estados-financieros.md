@@ -56,6 +56,7 @@ Todos los importes son enteros en centavos; solo la capa de presentación los co
 - El Libro Mayor presenta una fila por cuenta con `codigo`, `nombre`, `naturaleza`, `saldoInicial`, `debitos`, `creditos` y `saldoFinal`; el saldo final es deudor cuando `normalBalance = debit` y acreedor cuando `normalBalance = credit`.
 - Una cuenta con movimientos en el periodo incluye sus importes reales: 0 cuentas con movimientos muestran `$0` en saldo inicial, débitos, créditos o saldo final.
 - La fila de totales del Libro Mayor incluye saldo inicial, débitos, créditos y saldo final; con `TDE-002`, los totales por periodo son `$335.000` en `2026-07`, `$71.500` en `2026-08`, `$60.000` en `2026-09`, `$96.000` en `2026-10` y `$40.000` en `2026-11`, con débitos y créditos iguales.
+- Los botones y desgloses de totales muestran etiquetas legibles («Saldo inicial», «Débitos», «Créditos», «Saldo final» y equivalentes para los demás reportes); las claves internas `saldoInicial`, `debitos`, `creditos` y `saldoFinal` nunca se muestran.
 - Con `TDE-002`, `DI-1001` aporta `$300.000` en débitos y `$300.000` en créditos; el total global del Libro Mayor es `$602.500` en cada columna.
 - Los encabezados monetarios indican `(CLP)` y la columna `Tipo` admite orden alfabético con `aria-sort`.
 - Activar un total abre un desglose con origen, referencia e importe; la suma del desglose coincide con el total sin alterar importes ni reglas contables.

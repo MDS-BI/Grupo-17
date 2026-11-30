@@ -620,10 +620,6 @@ function gestionarCambio(estado, evento) {
     estado.periodoSeleccionadoId = objetivo.value ?? '';
     renderizar(estado);
   }
-  if (objetivo.dataset?.accion === 'cambiar-reporte') {
-    estado.reporteSeleccionado = objetivo.value ?? 'libroMayor';
-    renderizar(estado);
-  }
 }
 
 function gestionarEntrada(estado, evento) {

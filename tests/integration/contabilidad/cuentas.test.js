@@ -27,6 +27,18 @@ describe('gestión de cuentas contables', () => {
     expect(documento.body.textContent).toContain('Bancos');
   });
 
+  it('muestra contadores sin importe en cuentas y periodos', () => {
+    const documento = contexto.document;
+    const contadorCuentas = documento.querySelector('[data-vista="cuentas"] [data-resultado-filtros]');
+    expect(contadorCuentas.textContent).toMatch(/^\d+ registro\(s\)$/);
+    expect(contadorCuentas.textContent).not.toContain('$');
+
+    contexto.app.navegar('periodos');
+    const contadorPeriodos = documento.querySelector('[data-vista="periodos"] [data-resultado-filtros]');
+    expect(contadorPeriodos.textContent).toMatch(/^\d+ registro\(s\)$/);
+    expect(contadorPeriodos.textContent).not.toContain('$');
+  });
+
   it('crea una cuenta nueva', () => {
     const documento = contexto.document;
     const formulario = documento.querySelector('[data-formulario="cuenta"]');

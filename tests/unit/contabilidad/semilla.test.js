@@ -73,4 +73,38 @@ describe('semilla contable TDE-002', () => {
     expect(semilla.pagos.find((pago) => pago.numero === 'COB-1001').monto).toBe(2500000);
     expect(semilla.pagos.find((pago) => pago.numero === 'PAG-1002').estado).toBe('anulado');
   });
+
+  it('asigna terceros y conceptos realistas a los pagos y cobros de ejemplo', () => {
+    const semilla = crearSemilla();
+    const pagos = new Map(semilla.pagos.map((pago) => [pago.numero, pago]));
+    const entidades = new Map(semilla.entidades.map((entidad) => [entidad.id, entidad.nombre]));
+
+    expect(semilla.entidades.map((entidad) => entidad.nombre)).toEqual(expect.arrayContaining([
+      'Arriendos Metropolitanos SpA',
+      'Servicios del Sur SpA',
+      'Comercial Andino Ltda.',
+      'Ingeniería Costera S.A.'
+    ]));
+
+    expect(pagos.get('COB-1001').concepto).toBe('Cobro de servicios de julio');
+    expect(pagos.get('PAG-1001').concepto).toBe('Pago a proveedor por insumos de agosto');
+    expect(pagos.get('PAG-1002').concepto).toBe('Pago de mantención anulado por error en factura');
+    expect(pagos.get('COB-1002').concepto).toBe('Cobro de factura de servicios de octubre');
+    expect(pagos.get('PAG-1003').concepto).toBe('Pago de arriendo de bodega de noviembre');
+    expect(pagos.get('COB-1003').concepto).toBe('Cobro de venta de servicios de noviembre');
+
+    expect(entidades.get(pagos.get('COB-1001').entidadId)).toBe('Constructora Andes SpA');
+    expect(entidades.get(pagos.get('PAG-1001').entidadId)).toBe('Servicios del Sur SpA');
+    expect(entidades.get(pagos.get('PAG-1002').entidadId)).toBe('Servicios del Pacífico Ltda.');
+    expect(entidades.get(pagos.get('COB-1002').entidadId)).toBe('Comercial Andino Ltda.');
+    expect(entidades.get(pagos.get('PAG-1003').entidadId)).toBe('Arriendos Metropolitanos SpA');
+    expect(entidades.get(pagos.get('COB-1003').entidadId)).toBe('Ingeniería Costera S.A.');
+
+    expect(pagos.get('COB-1001').monto).toBe(2500000);
+    expect(pagos.get('PAG-1001').fecha).toBe('2026-08-20');
+    expect(pagos.get('PAG-1002').estado).toBe('anulado');
+    expect(pagos.get('COB-1002').vencimiento).toBe('2026-11-14');
+    expect(pagos.get('PAG-1003').monto).toBe(3300000);
+    expect(pagos.get('COB-1003').estado).toBe('pendiente');
+  });
 });

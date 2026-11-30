@@ -81,7 +81,7 @@ export function renderizarCuentas(contexto = {}) {
       errores: contexto.errores ?? {}
     })}
     ${renderizarFiltros({ tipo: 'cuentas', periodos: contexto.periodos ?? [] }, contexto.valoresFiltros ?? {})}
-    ${renderizarResultadoFiltrado(resultado)}
+    ${renderizarResultadoFiltrado(resultado, { mostrarMonto: false })}
     ${tabla}
   </section>`;
 }

@@ -24,6 +24,22 @@ describe('pagos y cobros', () => {
     expect(documento.body.textContent).toContain('COB-1002');
   });
 
+  it('muestra el tercero de cada pago en la tabla y conserva el monto en el contador', () => {
+    const documento = contexto.document;
+    const tabla = documento.querySelector('[data-tabla="pago"]');
+    const alertas = documento.querySelector('.alertas-vencimientos');
+    expect(tabla.textContent).toContain('Constructora Andes SpA');
+    expect(tabla.textContent).toContain('Servicios del Pacífico Ltda.');
+    expect(tabla.textContent).toContain('Arriendos Metropolitanos SpA');
+    expect(tabla.textContent).toContain('Servicios del Sur SpA');
+    expect(tabla.textContent).toContain('Comercial Andino Ltda.');
+    expect(tabla.textContent).toContain('Ingeniería Costera S.A.');
+    expect(tabla.textContent).not.toContain('Sin entidad');
+    expect(alertas.textContent).not.toContain('Sin entidad');
+    const contador = documento.querySelector('[data-vista="pagos"] [data-resultado-filtros]');
+    expect(contador.textContent).toMatch(/\d+ registro\(s\) · \$/);
+  });
+
   it('filtra los pagos vencidos', () => {
     const documento = contexto.document;
     const formulario = documento.querySelector('[data-tipo-filtro="pagos"]');

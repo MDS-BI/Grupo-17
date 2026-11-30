@@ -42,7 +42,6 @@ export function renderizarShell({
       <aside id="menu-movil" class="menu-movil" data-menu-movil ${!esEscritorio && menuAbierto ? '' : 'hidden'}>${esEscritorio ? '' : menu}</aside>
       <main id="contenido-principal" class="contenido-principal" data-contenido-principal>
         ${renderizarMensajeGlobal()}
-        <div class="estado-vista" data-estado-vista role="status">Listo.</div>
         ${contenido ?? ''}
       </main>
     </div>

@@ -12,7 +12,7 @@ InterfazConfig = {
   iconos: { [seccion]: "caracter-o-svg" },
   ordenTabla: { columna, sentido: "asc" | "desc" },
   mensaje: { tipo: "exito" | "error" | "advertencia" | "informacion", texto },
-  estadoVista: { estado: "cargando" | "vacio" | "error" | "listo", texto }
+  estadoVista: { estado: "cargando" | "vacio" | "error", texto }
 }
 ```
 
@@ -23,7 +23,7 @@ Todas las funciones viven en `src/contabilidad/interfaz-config.js`.
 - `ordenarRegistros(registros, columna, sentido, tipo)`: devuelve una copia ordenada por fecha ISO, centavos o estado; no muta la entrada.
 - `confirmarEliminacion(mensaje)`: muestra `window.confirm`; `false` cancela sin cambios.
 - `mostrarMensaje(tipo, texto)`: escribe en `[data-mensaje="global"]`, aplica `dataset.tipo` y oculta el contenedor con texto vacío.
-- `estadoVista(vista, estado, mensaje)`: aplica en `[data-estado-vista]` los estados mínimos `cargando` (texto exacto "Cargando…"), `vacio` (sin registros) y `error` (falló la lectura), sin sustituir unos por otros.
+- `estadoVista(vista, estado, mensaje)`: aplica en `[data-estado-vista]` los estados mínimos `cargando` (texto exacto "Cargando…"), `vacio` (sin registros) y `error` (falló la lectura), sin sustituir unos por otros y sin un estado persistente «Listo.».
 - `obtenerOpcionesMenu(sesion, ancho)`: devuelve siempre las siete secciones fijas en el mismo orden para menú amplio y drawer móvil; los permisos efectivos solo determinan `puedeAcceder` y las acciones dentro de cada sección. En escritorio el menú es permanente y en pantallas pequeñas se controla con "Menú".
 - `IDENTIDAD_EMPRESA` y `NOMBRE_EMPRESA`: identidad corporativa fija, sin override persistente ni formulario de configuración.
 - `PALETA_ESTADOS` y `paleta`: fuente única para insignias de estado y tokens semánticos `--exito`, `--advertencia`, `--informacion`, `--error`.
@@ -33,7 +33,7 @@ Todas las funciones viven en `src/contabilidad/interfaz-config.js`.
 | Elemento | Selector | Contenido |
 |---|---|---|
 | Mensajes | `[data-mensaje]`, `[data-mensaje="global"]` | Confirmaciones de éxito, error, advertencia e información |
-| Estado de vista | `[data-estado-vista]` | `Cargando…`, lista vacía o error de lectura según corresponda |
+| Estado de vista | `[data-estado-vista]` | `Cargando…`, lista vacía o error de lectura según corresponda; no existe un mensaje persistente «Listo.» |
 | Encabezado de sección | `[data-icono-seccion]` | SVG Lucide consistente con el menú |
 | Columnas ordenables | `[data-ordenar]` | Encabezado clicable con `aria-sort` e indicador visual |
 | Confirmación de eliminación | `[data-confirmar-eliminacion]` | Cancelar y confirmar antes de eliminar, inactivar o anular |
@@ -43,7 +43,7 @@ Todas las funciones viven en `src/contabilidad/interfaz-config.js`.
 
 ## Comportamiento
 
-- Toda vista que lea datos muestra "Cargando…" durante la lectura, un mensaje claro cuando no hay registros y un mensaje de error cuando la lectura falla; el estado vacío no sustituye al error ni al estado de carga.
+- Toda vista que lea datos muestra "Cargando…" durante la lectura, un mensaje claro cuando no hay registros y un mensaje de error cuando la lectura falla; el estado vacío no sustituye al error ni al estado de carga, y la parte superior de las páginas no muestra un banner persistente «Listo.».
 - La paleta y el significado de colores son idénticos en todas las pantallas.
 - Toda fecha visible sin hora usa `dd/mm/aaaa`; toda marca visible con hora, incluida la auditoría, usa `dd/mm/aaaa hh:mm`; las cadenas ISO quedan solo en almacenamiento y comparaciones.
 - El campo RUT se formatea al escribir y al pegar con puntos y guion, y acepta indistintamente `K` y `k`.

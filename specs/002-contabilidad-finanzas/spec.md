@@ -27,6 +27,8 @@
 
 **Entrada adicional**: Descripción del usuario: "Precisa las gráficas y el acceso: la dona de gastos por cuenta muestra un segmento de color por cuenta con leyenda de cuenta, monto y porcentaje, y el total al centro, sin quedar vacía cuando el periodo tiene gastos; las barras de ingresos y gastos del periodo muestran dos barras en verde y rojo con montos visibles, leyenda y eje en CLP; la tendencia del resultado usa una línea sin relleno con un punto por periodo de 2026-07 a 2026-11, referencia en $0, eje en CLP y monto visible al pasar el mouse; y el campo RUT acepta hasta 12 caracteres, se formatea automáticamente en cada pulsación con o sin puntos y permite iniciar sesión en ambos formatos."
 
+**Entrada adicional**: Descripción del usuario: "Cerrar la terminación del módulo: eliminar el mensaje de estado «Listo.» que aparece sobre cada página; mostrar solo «N registro(s)» sin monto en Cuentas contables y Periodos contables, conservando el monto en Asientos contables y Pagos y cobros; agregar los terceros de ejemplo «Arriendos Metropolitanos SpA», «Servicios del Sur SpA», «Comercial Andino Ltda.» e «Ingeniería Costera S.A.» y asignar un tercero a cada pago o cobro de ejemplo para que la columna Tercero y las alertas de vencimiento muestren siempre el nombre; reemplazar los conceptos de los seis pagos o cobros por textos realistas sin cambiar montos, fechas ni estados; dejar un único selector de reporte en pestañas y un único selector de periodo contable, eliminando el selector duplicado «Reporte financiero» y el bloque de filtro «Periodo / Todos los periodos / Aplicar filtros / Limpiar»; y mostrar los totales de los reportes con etiquetas legibles «Saldo inicial», «Débitos», «Créditos» y «Saldo final», nunca con las claves internas `saldoInicial`, `debitos`, `creditos` o `saldoFinal`."
+
 ## Propósito
 
 El objetivo de este módulo es incorporar funcionalidades de contabilidad y finanzas a un sistema ERP, permitiendo organizar y consultar las operaciones económicas de una empresa.
@@ -46,6 +48,14 @@ La implementación inicial se enfocará en una interfaz frontend funcional que p
 - Q: ¿Cómo se conserva la trazabilidad de un asiento originado en un Documento? → A: Mediante `sourceDocumentId`; la gestión de documentos queda fuera del MVP.
 - Q: ¿El sistema debe permitir que existan periodos contables con fechas superpuestas? → A: Prohibir cualquier solapamiento entre periodos, abiertos o cerrados.
 - Q: ¿El módulo manejará una sola moneda o registrará operaciones en varias monedas? → A: Una sola moneda (CLP) para todo el módulo, sin conversión.
+
+### Session 2026-11-30
+
+- Q: ¿Debe mostrarse un estado permanente en la parte superior de las páginas? → A: No; se elimina el mensaje «Listo.» y cualquier contenedor persistente de estado. Solo se muestran estados de carga, lista vacía o error dentro de la vista cuando corresponda.
+- Q: ¿Qué contadores incluyen importe? → A: Solo los listados de asientos y pagos conservan «N registro(s) · $total»; cuentas contables y periodos contables muestran únicamente «N registro(s)».
+- Q: ¿Cómo se garantiza que la columna Tercero y las alertas muestren un nombre? → A: Cada uno de los seis pagos o cobros de `TDE-002` referencia una `Entity` de ejemplo y las vistas resuelven el nombre desde esa relación; para los datos de ejemplo nunca se muestra «—» ni «Sin entidad».
+- Q: ¿Cuántos selectores de reporte y de periodo debe tener «Reportes financieros»? → A: Un único selector de reporte mediante pestañas y un único selector de periodo contable; se elimina el selector «Reporte financiero» y el bloque de filtro «Periodo / Todos los periodos / Aplicar filtros / Limpiar».
+- Q: ¿Cómo se presentan las claves de totales de un reporte? → A: Con etiquetas legibles para la persona usuaria; las claves internas `saldoInicial`, `debitos`, `creditos` y `saldoFinal` nunca se muestran.
 
 ## Escenarios de Usuario y Pruebas 
 
@@ -1327,6 +1337,12 @@ Como usuario del módulo, quiero que todas las cifras, unidades y datos de ejemp
 - **FR-409**: Toda fecha visible en listados, formularios, reportes y exportaciones DEBE presentarse como `dd/mm/aaaa`.
 - **FR-410**: Toda fecha con hora visible, incluido el registro de auditoría, DEBE presentarse como `dd/mm/aaaa hh:mm`, mientras la persistencia interna conserva marcas ISO.
 - **FR-411**: El campo RUT DEBE aceptar como máximo 12 caracteres visibles compuestos por dígitos, puntos, guion y `K`/`k`, DEBE formatearse automáticamente en cada pulsación y al pegar (`111111111` → `11.111.111-1`), DEBE aceptar `K` o `k`, DEBE conservar la misma identidad con o sin puntos y guion, y el inicio de sesión DEBE funcionar con cualquiera de esos formatos.
+- **FR-412**: La interfaz NO DEBE mostrar un mensaje de estado «Listo.» ni un contenedor persistente de estado en la parte superior de las páginas; los estados de carga, lista vacía o error solo DEBEN aparecer dentro de la vista cuando corresponda.
+- **FR-413**: Los contadores de Cuentas contables y Periodos contables DEBEN mostrar únicamente «N registro(s)», sin importe en CLP; los contadores de Asientos contables y Pagos y cobros DEBEN conservar el formato «N registro(s) · $total».
+- **FR-414**: `TDE-002` DEBE incluir los terceros de ejemplo `Constructora Andes SpA`, `Servicios del Pacífico Ltda.`, `Arriendos Metropolitanos SpA`, `Servicios del Sur SpA`, `Comercial Andino Ltda.` e `Ingeniería Costera S.A.`, y cada uno de los seis pagos o cobros DEBE referenciar exactamente un tercero existente. La columna Tercero y las alertas de vencimiento DEBEN mostrar el nombre del tercero y, para estos datos de ejemplo, NUNCA DEBEN mostrar «—» ni «Sin entidad».
+- **FR-415**: Los seis pagos o cobros de `TDE-002` DEBEN usar exactamente estos conceptos: `COB-1001` «Cobro de servicios de julio», `PAG-1001` «Pago a proveedor por insumos de agosto», `PAG-1002` «Pago de mantención anulado por error en factura», `COB-1002` «Cobro de factura de servicios de octubre», `PAG-1003` «Pago de arriendo de bodega de noviembre» y `COB-1003` «Cobro de venta de servicios de noviembre»; estos cambios NO DEBEN alterar montos, fechas ni estados.
+- **FR-416**: «Reportes financieros» DEBE tener un único selector de reporte expresado mediante pestañas y un único selector de periodo contable (`#selector-periodo-resumen`). NO DEBE mostrar el selector duplicado «Reporte financiero» (`#selector-reporte-financiero`) ni el bloque de filtro «Periodo / Todos los periodos / Aplicar filtros / Limpiar».
+- **FR-417**: Los totales visibles en los reportes financieros y en sus exportaciones DEBEN usar etiquetas legibles («Saldo inicial», «Débitos», «Créditos», «Saldo final» y etiquetas equivalentes para los demás reportes); NUNCA DEBEN mostrarse las claves internas `saldoInicial`, `debitos`, `creditos` o `saldoFinal`.
 
 ### Requisitos de Extensibilidad 
 
@@ -1604,6 +1620,12 @@ El módulo de Contabilidad y Finanzas DEBE:
 - **SC-199**: El 100% de los periodos seleccionados muestra la gráfica de ingresos y gastos con exactamente dos barras, Ingresos en verde y Gastos en rojo, con montos visibles, leyenda y eje Y en CLP.
 - **SC-200**: El 100% de las aperturas de la tendencia muestra una línea sin relleno, una referencia en `$0`, eje Y en CLP y el monto de cada punto al pasar el mouse; con `TDE-002` muestra exactamente cinco puntos entre `2026-07` y `2026-11`.
 - **SC-201**: El 100% de las entradas en el campo RUT se formatea en cada pulsación, el campo no supera los 12 caracteres visibles y el 100% de los accesos con RUT escrito con o sin puntos y guion autentica correctamente.
+- **SC-202**: El 100% de las páginas se abre sin el mensaje «Listo.» y con 0 contenedores persistentes de estado en la parte superior; los estados de carga, lista vacía o error solo aparecen dentro de la vista cuando corresponda.
+- **SC-203**: El 100% de los contadores de Cuentas contables y Periodos contables muestra solo «N registro(s)», y el 100% de los contadores de Asientos contables y Pagos y cobros conserva «N registro(s) · $total».
+- **SC-204**: El 100% de los pagos o cobros de `TDE-002` referencia un tercero existente, y 0 celdas de la columna Tercero o detalles de alertas de esos registros muestran «—» o «Sin entidad».
+- **SC-205**: El 100% de los seis conceptos de `TDE-002` coincide con los textos de FR-415 y 0 montos, fechas o estados de esos registros cambian por el reemplazo de conceptos.
+- **SC-206**: El 100% de las vistas de «Reportes financieros» muestra exactamente cuatro pestañas de reporte y un único selector de periodo contable; 0 vistas muestran `#selector-reporte-financiero` o el bloque de filtro «Periodo / Todos los periodos / Aplicar filtros / Limpiar».
+- **SC-207**: El 100% de los totales visibles de reportes y exportaciones usa etiquetas legibles, y 0 totales muestran las claves internas `saldoInicial`, `debitos`, `creditos` o `saldoFinal`.
 
 ## Suposiciones
 

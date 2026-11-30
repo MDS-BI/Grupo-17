@@ -45,6 +45,7 @@ SemanaReferencia = { inicioLunes, finDomingo }
 - Hasta tres detalles y contador `+N más` cuando existan más pagos.
 - Se recalculan al iniciar sesión, al volver al panel y al actualizar pagos.
 - `TDE-002` en `data-model.md` incluye el cobro pendiente `COB-1003` con vencimiento `2026-12-04` para demostrar "vence esta semana" cuando la fecha actual del sistema cae en la semana que contiene esa fecha; su importe exacto se toma solo de esa tabla.
+- `TDE-002` asigna un tercero de ejemplo a cada pago o cobro: `COB-1001` → Constructora Andes SpA, `PAG-1001` → Servicios del Sur SpA, `PAG-1002` → Servicios del Pacífico Ltda., `COB-1002` → Comercial Andino Ltda., `PAG-1003` → Arriendos Metropolitanos SpA y `COB-1003` → Ingeniería Costera S.A. Cada detalle de alerta resuelve `entidad` desde la relación `entity_id`; para estos datos nunca se muestra «—» ni «Sin entidad».
 - Sin enlaces ni `data-action` que abran "Pagos y cobros".
 
 ## Restricciones

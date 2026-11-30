@@ -979,6 +979,28 @@ description: "Task list for feature implementation"
 
 ---
 
+## Fase 43: Terminación de la interfaz, terceros y totales de reportes
+
+**Propósito**: Cerrar los seis ajustes de terminación: quitar «Listo.», ajustar contadores, completar terceros y conceptos de `TDE-002`, dejar un único selector de reporte y de periodo, y mostrar etiquetas legibles en los totales (FR-412–FR-417, SC-202–SC-207).
+
+**Prueba independiente**: Se recorre cada página y se comprueba que no aparece «Listo.»; los contadores de cuentas y periodos muestran solo `N registro(s)`; los seis pagos o cobros muestran un tercero y un concepto realista; «Reportes financieros» tiene solo pestañas y un selector de periodo; y los totales usan «Saldo inicial», «Débitos», «Créditos» y «Saldo final».
+
+### Documentación y pruebas
+
+- [X] T396 [P] [US13] Documentar en `spec.md`, `data-model.md`, `contracts/interfaz-profesional.md`, `contracts/filtros-movimientos.md`, `contracts/alertas-vencimientos.md`, `contracts/estados-financieros.md` y `contracts/exportacion-reportes.md` los seis ajustes de terminación, los terceros y conceptos de `TDE-002`, y las etiquetas legibles de totales (FR-412–FR-417, SC-202–SC-207)
+- [X] T397 [P] [US10] Agregar pruebas unitarias de los seis terceros, las asignaciones de `entity_id`, los conceptos exactos y la conservación de montos, fechas y estados en `tests/unit/contabilidad/semilla.test.js` per FR-414–FR-415, SC-204–SC-205
+- [X] T398 [P] [US13] Agregar pruebas de integración de ausencia de «Listo.», contadores sin monto en cuentas y periodos, un único selector de reporte y periodo, y etiquetas legibles de totales en `tests/integration/contabilidad/cuentas.test.js`, `tests/integration/contabilidad/pagos.test.js` y `tests/integration/contabilidad/reportes-auditoria.test.js` per FR-412–FR-413, FR-416–FR-417, SC-202–SC-203, SC-206–SC-207
+
+### Implementación y verificación
+
+- [X] T399 [US21] Quitar el mensaje «Listo.» del shell en `src/components/shell.js`
+- [X] T400 [US20] Ajustar `src/components/filtros.js`, `src/components/contabilidad/cuentas.js` y `src/components/contabilidad/periodos.js` para mostrar solo `N registro(s)` sin importe
+- [X] T401 [US10] Ajustar `src/contabilidad/semilla.js` con los seis terceros, los `entity_id` de cada pago o cobro y los conceptos exactos, sin cambiar montos, fechas ni estados
+- [X] T402 [US13] Ajustar `src/components/contabilidad/reportes.js`, `src/app.js` y `src/contabilidad/exportacion-reportes.js` para eliminar el selector duplicado y el bloque de filtros, y mostrar etiquetas legibles en totales y exportaciones
+- [X] T403 Verificar con `npx vitest run` y `npm run build` que los ajustes de terminación no alteran permisos, reglas contables ni otras funcionalidades
+
+---
+
 ## Dependencias y Orden de Ejecución
 
 - La Fase 1 (Configuración) y la Fase 2 (Fundacional) bloquean todas las historias de usuario.
@@ -986,7 +1008,7 @@ description: "Task list for feature implementation"
 - US1 debe completarse antes que US7 porque `calcularGastosPorCuenta()` se reutiliza en las series de la sección "Análisis financiero".
 - US8, US9 y US10 son prerrequisitos para la verificación final de vistas por sesión, permisos y semilla de US1 y US7, pero no bloquean la implementación de US1.
 - US11 y US24–US26 cierran la navegación y el formato antes de las mejoras visuales P2.
-- Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias; la Fase 39 cierra la trazabilidad documental del comportamiento vigente, la Fase 40 implementa y verifica los requisitos precisados de interfaz y semilla, y la Fase 41 documenta y deja pendiente la precisión de reportes, resumen, filtros y formatos.
+- Las fases de pulido, verificación y convergencia se ejecutan al final, después de todas las historias; la Fase 39 cierra la trazabilidad documental del comportamiento vigente, la Fase 40 implementa y verifica los requisitos precisados de interfaz y semilla, la Fase 41 documenta la precisión de reportes, resumen, filtros y formatos, la Fase 42 cierra las gráficas y el RUT, y la Fase 43 cierra la terminación de la interfaz, los terceros y los totales de reportes.
 - Los archivos compartidos `src/contabilidad/reportes.js`, `src/contabilidad/dinero.js`, `src/app.js` y `src/styles.css` son puntos de serialización: no marcar tareas que los modifiquen como `[P]`.
 
 ## Ejemplos Paralelos por Historia de Usuario

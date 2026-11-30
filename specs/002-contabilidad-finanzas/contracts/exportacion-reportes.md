@@ -24,6 +24,7 @@ ModeloExportacion = {
 
 - `REPORTES_EXPORTABLES`: catálogo inmutable con `libroMayor`, `balanceComprobacion`, `estadoResultados`, `balanceGeneral` y `movimientos`.
 - `ETIQUETAS_REPORTES.movimientos`: etiqueta visible "Movimientos por Periodo".
+- `ETIQUETAS_TOTALES` y `etiquetaTotal(clave)`: traducen las claves internas de totales a etiquetas legibles («Saldo inicial», «Débitos», «Créditos», «Saldo final» y equivalentes); nunca se exporta una clave interna como texto visible.
 - `construirModeloExportacion(reporte, periodo, datos)`: crea el único modelo usado por pantalla y archivos.
 - `exportarPDF(modelo)`: descarga un PDF mínimo vanilla con encabezado, filas y totales.
 - `exportarExcel(modelo)`: descarga un archivo SpreadsheetML `.xls` con el mismo contenido.
@@ -45,6 +46,7 @@ ModeloExportacion = {
 - La fecha de generación y cualquier fecha visible en filas o encabezados usa `dd/mm/aaaa`; si se muestra hora, usa `dd/mm/aaaa hh:mm`.
 - Solo se exporta el periodo seleccionado en el reporte; los archivos no mezclan movimientos de otros periodos.
 - Las cifras exportadas coinciden exactamente con las mostradas en pantalla.
+- Los totales exportados usan las etiquetas legibles de `ETIQUETAS_TOTALES`; las claves internas `saldoInicial`, `debitos`, `creditos` y `saldoFinal` no aparecen en el PDF ni en el Excel.
 - Un reporte vacío válido se exporta con totales en cero y texto "Sin movimientos".
 - Un reporte con descuadre bloquea la exportación y muestra la advertencia.
 - "Movimientos por Periodo" usa el mismo modelo, permisos, periodo y validación que los reportes financieros.

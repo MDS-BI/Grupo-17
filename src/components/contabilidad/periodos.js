@@ -67,7 +67,7 @@ export function renderizarPeriodos(contexto = {}) {
     <header class="cabecera-vista"><h1 id="titulo-periodos">Periodos contables</h1>${renderizarBoton({ etiqueta: 'Crear periodo', accion: 'crear-periodo', modificador: 'primario' })}</header>
     ${renderizarFormularioPeriodo({ periodo: contexto.periodo ?? {}, errores: contexto.errores ?? {} })}
     ${renderizarFiltros({ tipo: 'periodos' }, contexto.valoresFiltros ?? {})}
-    ${renderizarResultadoFiltrado(resultado)}
+    ${renderizarResultadoFiltrado(resultado, { mostrarMonto: false })}
     ${tabla}
     ${confirmacion}
   </section>`;

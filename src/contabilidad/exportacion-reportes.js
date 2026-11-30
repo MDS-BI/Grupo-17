@@ -18,6 +18,26 @@ export const ETIQUETAS_REPORTES = Object.freeze({
   movimientos: 'Movimientos por Periodo'
 });
 
+export const ETIQUETAS_TOTALES = Object.freeze({
+  saldoInicial: 'Saldo inicial',
+  debitos: 'Débitos',
+  creditos: 'Créditos',
+  saldoFinal: 'Saldo final',
+  totalDeudor: 'Total deudor',
+  totalAcreedor: 'Total acreedor',
+  ingresos: 'Ingresos',
+  gastos: 'Gastos',
+  resultado: 'Resultado',
+  activos: 'Activos',
+  pasivos: 'Pasivos',
+  patrimonio: 'Patrimonio',
+  resultadoAcumulado: 'Resultado acumulado'
+});
+
+export function etiquetaTotal(clave) {
+  return ETIQUETAS_TOTALES[clave] ?? clave;
+}
+
 const COLUMNAS_REPORTES = {
   libroMayor: ['Código', 'Cuenta', 'Naturaleza', 'Saldo inicial (CLP)', 'Débitos (CLP)', 'Créditos (CLP)', 'Saldo final (CLP)'],
   balanceComprobacion: ['Código', 'Cuenta', 'Saldo deudor (CLP)', 'Saldo acreedor (CLP)'],
@@ -234,7 +254,7 @@ function contenidoModelo(modelo) {
     )).join(' | ')),
     '',
     modelo.vacio ? 'Sin movimientos' : '',
-    `Totales: ${Object.entries(modelo.totales).map(([clave, valor]) => `${clave}: ${formatearCLP(valor)}`).join(' · ')}`
+    `Totales: ${Object.entries(modelo.totales).map(([clave, valor]) => `${etiquetaTotal(clave)}: ${formatearCLP(valor)}`).join(' · ')}`
   ];
   return lineas.filter((linea, indice) => linea !== '' || indice > 3).join('\n');
 }
@@ -291,7 +311,7 @@ function construirExcel(modelo) {
     ...modelo.filas.map((fila) => modelo.columnas.map((columna) => fila[columna] ?? '')),
     [],
     [modelo.vacio ? 'Sin movimientos' : ''],
-    ...Object.entries(modelo.totales).map(([clave, valor]) => [clave, valor])
+    ...Object.entries(modelo.totales).map(([clave, valor]) => [etiquetaTotal(clave), valor])
   ];
   const cuerpo = filas.map((fila) => `<Row>${fila.map(celdaXml).join('')}</Row>`).join('');
   return `<?xml version="1.0"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="${escaparXml(modelo.etiqueta.slice(0, 31))}"><Table>${cuerpo}</Table></Worksheet></Workbook>`;

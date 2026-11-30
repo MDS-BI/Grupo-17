@@ -16,6 +16,26 @@ afterEach(() => {
 });
 
 describe('reportes financieros y auditoría', () => {
+  it('no muestra el estado Listo y deja un solo selector de reporte y periodo', () => {
+    const documento = contexto.document;
+    expect(documento.body.textContent).not.toContain('Listo.');
+    expect(documento.querySelector('#selector-reporte-financiero')).toBe(null);
+    expect(documento.querySelectorAll('#selector-periodo-resumen')).toHaveLength(1);
+    expect(documento.querySelectorAll('[data-vista="reportes"] [data-filtros]')).toHaveLength(0);
+    expect(documento.querySelectorAll('[data-accion="seleccionar-reporte"]')).toHaveLength(4);
+  });
+
+  it('muestra etiquetas legibles en los totales del reporte', () => {
+    const documento = contexto.document;
+    const totales = documento.querySelector('[data-totales-reporte]');
+    expect(totales.textContent).toContain('Saldo inicial');
+    expect(totales.textContent).toContain('Débitos');
+    expect(totales.textContent).toContain('Créditos');
+    expect(totales.textContent).toContain('Saldo final');
+    expect(totales.textContent).not.toContain('saldoInicial');
+    expect(totales.textContent).not.toContain('saldoFinal');
+  });
+
   it('muestra los cuatro reportes financieros', () => {
     const documento = contexto.document;
     expect(documento.querySelector('[data-vista="reportes"]')).not.toBe(null);

@@ -137,13 +137,13 @@ const ASIENTOS_SEMILLA = MOVIMIENTOS_SEMILLA.map((movimiento) => movimiento.asie
 const LINEAS_SEMILLA = MOVIMIENTOS_SEMILLA.flatMap((movimiento) => movimiento.lineas);
 
 const PAGOS_SEMILLA = [
-  ['pag-1001', 'COB-1001', 'cobro', '2026-07-15', '2026-07-30', 'Cobro de servicios de julio', 'pagado', 25000, 'cue-1010', 'per-2026-07'],
-  ['pag-1002', 'PAG-1001', 'pago', '2026-08-20', '2026-08-25', 'Gastos de agosto, conservado como histórico en periodo cerrado', 'pendiente', 12000, 'cue-2010', 'per-2026-08'],
-  ['pag-1003', 'PAG-1002', 'pago', '2026-09-18', '2026-09-25', 'Pago anulado conservado para auditoría', 'anulado', 45000, 'cue-2010', 'per-2026-09'],
-  ['pag-1004', 'COB-1002', 'cobro', '2026-10-25', '2026-11-14', 'Cobro visible como vencido cuando la fecha actual supera el vencimiento', 'pendiente', 58000, 'cue-1100', 'per-2026-10'],
-  ['pag-1005', 'PAG-1003', 'pago', '2026-11-20', '2026-11-25', 'Pago con vencimiento posterior a su fecha', 'pendiente', 33000, 'cue-2010', 'per-2026-11'],
-  ['pag-1006', 'COB-1003', 'cobro', '2026-11-25', '2026-12-04', 'Cobro pendiente para la alerta "vence esta semana"', 'pendiente', 42000, 'cue-1100', 'per-2026-11']
-].map(([id, numero, tipo, fecha, vencimiento, concepto, estado, monto, cuentaId, periodoId]) => ({
+  ['pag-1001', 'COB-1001', 'cobro', '2026-07-15', '2026-07-30', 'Cobro de servicios de julio', 'pagado', 25000, 'cue-1010', 'per-2026-07', 'ent-1'],
+  ['pag-1002', 'PAG-1001', 'pago', '2026-08-20', '2026-08-25', 'Pago a proveedor por insumos de agosto', 'pendiente', 12000, 'cue-2010', 'per-2026-08', 'ent-4'],
+  ['pag-1003', 'PAG-1002', 'pago', '2026-09-18', '2026-09-25', 'Pago de mantención anulado por error en factura', 'anulado', 45000, 'cue-2010', 'per-2026-09', 'ent-2'],
+  ['pag-1004', 'COB-1002', 'cobro', '2026-10-25', '2026-11-14', 'Cobro de factura de servicios de octubre', 'pendiente', 58000, 'cue-1100', 'per-2026-10', 'ent-5'],
+  ['pag-1005', 'PAG-1003', 'pago', '2026-11-20', '2026-11-25', 'Pago de arriendo de bodega de noviembre', 'pendiente', 33000, 'cue-2010', 'per-2026-11', 'ent-3'],
+  ['pag-1006', 'COB-1003', 'cobro', '2026-11-25', '2026-12-04', 'Cobro de venta de servicios de noviembre', 'pendiente', 42000, 'cue-1100', 'per-2026-11', 'ent-6']
+].map(([id, numero, tipo, fecha, vencimiento, concepto, estado, monto, cuentaId, periodoId, entidadId]) => ({
   id,
   numero,
   folio: Number(String(numero).split('-').pop()),
@@ -155,12 +155,17 @@ const PAGOS_SEMILLA = [
   estado,
   monto: aCentavos(monto),
   cuentaId,
-  periodoId
+  periodoId,
+  entidadId
 }));
 
 const ENTIDADES_SEMILLA = [
   { id: 'ent-1', entity_id: 'entidad-1', nombre: 'Constructora Andes SpA', rut: '76.123.456-7', tipo: 'cliente' },
-  { id: 'ent-2', entity_id: 'entidad-2', nombre: 'Servicios del Pacífico Ltda.', rut: '77.987.654-3', tipo: 'proveedor' }
+  { id: 'ent-2', entity_id: 'entidad-2', nombre: 'Servicios del Pacífico Ltda.', rut: '77.987.654-3', tipo: 'proveedor' },
+  { id: 'ent-3', entity_id: 'entidad-3', nombre: 'Arriendos Metropolitanos SpA', rut: '76.543.210-K', tipo: 'proveedor' },
+  { id: 'ent-4', entity_id: 'entidad-4', nombre: 'Servicios del Sur SpA', rut: '78.456.123-9', tipo: 'proveedor' },
+  { id: 'ent-5', entity_id: 'entidad-5', nombre: 'Comercial Andino Ltda.', rut: '79.321.654-8', tipo: 'cliente' },
+  { id: 'ent-6', entity_id: 'entidad-6', nombre: 'Ingeniería Costera S.A.', rut: '80.654.321-2', tipo: 'cliente' }
 ];
 
 const DOCUMENTOS_SEMILLA = [];

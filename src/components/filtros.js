@@ -88,14 +88,16 @@ export function leerFiltros(formulario) {
   return filtros;
 }
 
-export function renderizarResultadoFiltrado(resultado = {}) {
+export function renderizarResultadoFiltrado(resultado = {}, opciones = {}) {
   const registros = Array.isArray(resultado.registros) ? resultado.registros : [];
   const cantidad = Number(resultado.cantidad ?? registros.length);
   const totalCentavos = Number(resultado.totalCentavos ?? 0);
+  const mostrarMonto = opciones.mostrarMonto !== false;
   const errores = Object.values(resultado.errores ?? {}).filter((texto) => String(texto ?? '').trim() !== '');
+  const mensajeBase = mostrarMonto ? `${cantidad} registro(s) · ${formatearCLP(totalCentavos)}` : `${cantidad} registro(s)`;
   const mensaje = resultado.sinResultados
     ? 'No hay resultados para los filtros aplicados.'
-    : `${cantidad} registro(s) · ${formatearCLP(totalCentavos)}`;
+    : mensajeBase;
   const erroresHtml = errores.map((texto) => `<span class="error-filtro" role="alert">${escapeHtml(texto)}</span>`).join('');
   return `<div class="resultado-filtros" data-resultado-filtros role="status"><span>${escapeHtml(mensaje)}</span>${erroresHtml}</div>`;
 }

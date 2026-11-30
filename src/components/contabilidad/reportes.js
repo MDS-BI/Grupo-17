@@ -1,9 +1,9 @@
 import {
   ETIQUETAS_REPORTES,
   REPORTES_EXPORTABLES,
-  construirModeloExportacion
+  construirModeloExportacion,
+  etiquetaTotal
 } from '../../contabilidad/exportacion-reportes.js';
-import { filtrarReportes } from '../../contabilidad/filtros-movimientos.js';
 import { formatearFecha } from '../../contabilidad/fechas.js';
 import { puedeExportar, tieneAcceso } from '../../contabilidad/permisos.js';
 import {
@@ -15,10 +15,9 @@ import {
 } from '../../contabilidad/reportes.js';
 import { renderizarSelectorPeriodo } from '../analisis-financiero.js';
 import { renderizarMensaje } from '../alertas.js';
-import { renderizarFiltros, renderizarResultadoFiltrado } from '../filtros.js';
 import { obtenerPeriodoInicialResumen } from '../dashboard.js';
 import { obtenerMapaNavegacion } from '../menu.js';
-import { escapeHtml, formatearMonto, renderizarOpciones } from '../utiles.js';
+import { escapeHtml, formatearMonto } from '../utiles.js';
 
 function lista(valor) {
   return Array.isArray(valor) ? valor : [];
@@ -41,20 +40,6 @@ function identificadorPeriodo(periodo) {
 
 function etiquetaPeriodo(periodo) {
   return String(periodo?.nombre ?? periodo?.periodo ?? periodo?.etiqueta ?? identificadorPeriodo(periodo) ?? '');
-}
-
-export function renderizarSelectorReportes(reportes = [], seleccionado = '') {
-  const disponibles = lista(reportes);
-  const opciones = (disponibles.length > 0 ? disponibles : REPORTES_EXPORTABLES).map((reporte) => {
-    const clave = typeof reporte === 'string' ? reporte : (reporte?.id ?? reporte?.reporte ?? '');
-    return { valor: clave, etiqueta: ETIQUETAS_REPORTES[clave] ?? clave };
-  });
-  return `<div class="selector-reportes">
-    <label for="selector-reporte-financiero">Reporte financiero</label>
-    <select id="selector-reporte-financiero" data-campo="reporte" data-accion="cambiar-reporte" aria-label="Seleccionar reporte financiero">
-      ${renderizarOpciones(opciones, seleccionado)}
-    </select>
-  </div>`;
 }
 
 function filasVisibles(filas, columnas) {
@@ -90,12 +75,13 @@ function importeFila(fila) {
 
 function desgloseTotales(totales, registros) {
   return Object.entries(totales ?? {}).map(([clave, valor]) => {
+    const etiqueta = etiquetaTotal(clave);
     const filas = registros.map((fila) => `<tr data-detalle-filas>
-      <td>${escapeHtml(clave)}</td><td>${escapeHtml(referenciaFila(fila))}</td><td class="importe">${escapeHtml(formatearMonto(importeFila(fila)))}</td>
+      <td>${escapeHtml(etiqueta)}</td><td>${escapeHtml(referenciaFila(fila))}</td><td class="importe">${escapeHtml(formatearMonto(importeFila(fila)))}</td>
     </tr>`).join('');
     return `<section class="detalle-totales" data-detalle-totales data-total="${escapeHtml(clave)}" hidden>
-      <h3>Desglose de ${escapeHtml(clave)}</h3>
-      <table class="tabla-datos"><caption>Origen y referencia de ${escapeHtml(clave)}</caption>
+      <h3>Desglose de ${escapeHtml(etiqueta)}</h3>
+      <table class="tabla-datos"><caption>Origen y referencia de ${escapeHtml(etiqueta)}</caption>
         <thead><tr><th scope="col">Total</th><th scope="col">Referencia</th><th scope="col">Importe (CLP)</th></tr></thead>
         <tbody>${filas || '<tr><td colspan="3" role="status">Sin movimientos</td></tr>'}</tbody>
       </table>
@@ -113,9 +99,10 @@ export function renderizarReporte(reporte = '', modelo = {}, filas = []) {
     ? `<div class="advertencia-reporte advertencia-exportacion" data-advertencia-reporte data-advertencia-exportacion role="alert">${advertencias.map((texto) => `<p>${escapeHtml(texto)}</p>`).join('')}</div>`
     : '';
   const totales = modelo.totales ?? {};
-  const botonesTotales = Object.entries(totales).map(([clave, valor]) => (
-    `<button type="button" class="btn-detalle-total" data-detalle-total data-total="${escapeHtml(clave)}" aria-label="Ver desglose de ${escapeHtml(clave)}">${escapeHtml(clave)}: ${escapeHtml(formatearMonto(valor))}</button>`
-  )).join('');
+  const botonesTotales = Object.entries(totales).map(([clave, valor]) => {
+    const etiqueta = etiquetaTotal(clave);
+    return `<button type="button" class="btn-detalle-total" data-detalle-total data-total="${escapeHtml(clave)}" aria-label="Ver desglose de ${escapeHtml(etiqueta)}">${escapeHtml(etiqueta)}: ${escapeHtml(formatearMonto(valor))}</button>`;
+  }).join('');
   const pieTotales = botonesTotales
     ? `<tfoot data-totales-reporte><tr><th scope="row" colspan="${Math.max(1, columnas.length)}">Totales</th><td>${botonesTotales}</td></tr></tfoot>`
     : '';
@@ -164,7 +151,6 @@ export function renderizarReportes(contexto = {}) {
   const asientos = lista(contexto.asientos);
   const lineas = lista(contexto.lineas);
   const seleccionado = contexto.periodoSeleccionado ?? obtenerPeriodoInicialResumen(periodos);
-  const periodoId = identificadorPeriodo(seleccionado);
   const reporte = REPORTES_EXPORTABLES.includes(contexto.reporteSeleccionado)
     ? contexto.reporteSeleccionado
     : 'libroMayor';
@@ -176,16 +162,10 @@ export function renderizarReportes(contexto = {}) {
     puedeExportar: sesion ? puedeExportar('reportes', sesion) : true
   };
   const filas = Array.isArray(contexto.filas) ? contexto.filas : (modelo.filas ?? []);
-  const filtro = filtrarReportes([{ periodoId, periodo: etiquetaPeriodo(seleccionado), reporte }], {
-    periodo: contexto.valoresFiltros?.periodo ?? ''
-  });
   return `<section class="vista-reportes" data-vista="reportes" aria-labelledby="titulo-reportes">
     <header class="cabecera-vista"><h1 id="titulo-reportes">Reportes financieros</h1><p>Reportes del periodo seleccionado, en CLP.</p></header>
     ${renderizarPestanasReportes(reporte)}
-    ${renderizarSelectorReportes(REPORTES_EXPORTABLES, reporte)}
     ${renderizarSelectorPeriodo(periodos, seleccionado)}
-    ${renderizarFiltros({ tipo: 'reportes', periodos }, contexto.valoresFiltros ?? {})}
-    ${renderizarResultadoFiltrado(filtro)}
     ${renderizarReporte(reporte, modelo, filas)}
   </section>`;
 }

@@ -343,10 +343,11 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 - Los filtros de pagos y cobros aplican a `numero`, tercero vinculado, `notes`, tipo, estado visible y rango inclusivo de `date`; no existe un selector de entidad separado.
 - Los filtros de cuentas aplican a `code`, `name`, `type` y `status`, sin filtros de fecha.
 - Los filtros de periodos aplican a `name` y `status`, sin filtros de fecha.
-- El listado de reportes financieros usa un selector de periodo; el resto de tarjetas, tablas y gráficas del resumen financiero se calcula solo para ese periodo.
+- El listado de reportes financieros usa pestañas como único selector de reporte y un único selector de periodo contable; no muestra el selector duplicado «Reporte financiero» ni el bloque «Periodo / Todos los periodos / Aplicar filtros / Limpiar». El resto de tarjetas, tablas y gráficas del resumen financiero se calcula solo para ese periodo.
 - La comparación textual elimina tildes y uniforma mayúsculas; los rangos de fecha y monto son inclusivos y una entrada inválida muestra mensaje claro sin alterar el listado.
 - Los filtros se combinan con AND, se pueden limpiar y no persisten entre sesiones ni modifican registros.
-- El contador derivado de cada listado filtrado usa `registros.length` y `totalCentavos` y se presenta como `N registro(s) · $total`.
+- El contador derivado de cada listado filtrado usa `registros.length`; en asientos y pagos también usa `totalCentavos` y se presenta como `N registro(s) · $total`, mientras que en cuentas y periodos muestra solo `N registro(s)`.
+- Los totales de reportes y exportaciones se muestran con etiquetas legibles («Saldo inicial», «Débitos», «Créditos», «Saldo final» y equivalentes); las claves internas `saldoInicial`, `debitos`, `creditos` y `saldoFinal` nunca se presentan a la persona usuaria.
 - Ordenar tablas no muta entidades: se comparan fechas ISO como cronología, importes como enteros y estados según su orden definido.
 
 ## Precisión Monetaria y Validación de Totales
@@ -376,12 +377,12 @@ Ventana de tiempo (mes, trimestre o año) en la que se registran asientos. Los a
 
 ### DatosEjemplo (semilla determinista)
 
-`TDE-002` es la **tabla única de datos de ejemplo** de la característica. Toda mención a periodos, cuentas, asientos, pagos o importes de la semilla en `spec.md`, `contracts/` y `tasks.md` DEBE remitir a esta tabla; no se reproducen aquí otras tablas con montos exactos.
+`TDE-002` es la **tabla única de datos de ejemplo** de la característica. Toda mención a entidades, periodos, cuentas, asientos, pagos o importes de la semilla en `spec.md`, `contracts/` y `tasks.md` DEBE remitir a esta tabla; no se reproducen aquí otras tablas con montos exactos.
 
 - La semilla usa identificadores derivados de índices fijos y fechas literales; no incluye marcas de tiempo aleatorias.
 - Los importes se muestran en CLP sin decimales; internamente se almacenan como enteros en centavos (`$300.000` equivale a `30000000` centavos).
 - La fecha de referencia de vencimientos y alertas es siempre la fecha actual del sistema, inyectada como `fechaReferencia = fechaHoyISO()` o `fechaActual = fechaHoyISO()`; no existe `FECHA_REFERENCIA_SEMILLA`.
-- Cargar la semilla dos veces reemplaza periodos, cuentas, asientos, pagos y auditoría por copias idénticas, incluidos los periodos cerrados.
+- Cargar la semilla dos veces reemplaza entidades, periodos, cuentas, asientos, pagos y auditoría por copias idénticas, incluidos los periodos cerrados.
 - La regla de no modificar periodos cerrados aplica solo a operaciones normales del usuario; cargar o restablecer datos de demostración reemplaza el conjunto completo.
 - Si un periodo de la semilla está cerrado, todos los periodos anteriores también están cerrados.
 - Después de cargar, paneles, listados, reportes y gráficas leen el mismo estado sin recálculos divergentes.
@@ -397,6 +398,12 @@ Los totales derivados de `TDE-002` son obligatorios y no se persisten: el asient
 | Periodo | `per-2026-09` | 2026-09-01 a 2026-09-30 | 2026-09 | cerrado | — |
 | Periodo | `per-2026-10` | 2026-10-01 a 2026-10-31 | 2026-10 | abierto | — |
 | Periodo | `per-2026-11` | 2026-11-01 a 2026-11-30 | 2026-11 | abierto | — |
+| Entidad | `ent-1` | — | Constructora Andes SpA · cliente · `entidad-1` | activa | — |
+| Entidad | `ent-2` | — | Servicios del Pacífico Ltda. · proveedor · `entidad-2` | activa | — |
+| Entidad | `ent-3` | — | Arriendos Metropolitanos SpA · proveedor · `entidad-3` | activa | — |
+| Entidad | `ent-4` | — | Servicios del Sur SpA · proveedor · `entidad-4` | activa | — |
+| Entidad | `ent-5` | — | Comercial Andino Ltda. · cliente · `entidad-5` | activa | — |
+| Entidad | `ent-6` | — | Ingeniería Costera S.A. · cliente · `entidad-6` | activa | — |
 | Cuenta | `1010` | — | Caja | activo | — |
 | Cuenta | `1020` | — | Bancos | activo | — |
 | Cuenta | `1100` | — | Clientes | activo | — |
@@ -420,11 +427,11 @@ Los totales derivados de `TDE-002` son obligatorios y no se persisten: el asient
 | Asiento | `DI-1009` | 2026-10-22 · `per-2026-10` | Venta de servicios de octubre: Débito `1100 Clientes` / Crédito `4020 Servicios` | aprobado | $30.000 / $30.000 |
 | Asiento | `DI-1010` | 2026-11-05 · `per-2026-11` | Arriendo de noviembre: Débito `5020 Arriendo` / Crédito `1020 Bancos` | aprobado | $40.000 / $40.000 |
 | Pago | `COB-1001` | 2026-07-15 · vence 2026-07-30 | Cobro de servicios de julio | pagado | $25.000 |
-| Pago | `PAG-1001` | 2026-08-20 · vence 2026-08-25 | Gastos de agosto, conservado como histórico en periodo cerrado | pendiente | $12.000 |
-| Pago | `PAG-1002` | 2026-09-18 · vence 2026-09-25 | Pago anulado conservado para auditoría | anulado | $45.000 |
-| Pago | `COB-1002` | 2026-10-25 · vence 2026-11-14 | Cobro visible como vencido cuando la fecha actual supera el vencimiento | pendiente | $58.000 |
-| Pago | `PAG-1003` | 2026-11-20 · vence 2026-11-25 | Pago con vencimiento posterior a su fecha | pendiente | $33.000 |
-| Pago | `COB-1003` | 2026-11-25 · vence 2026-12-04 | Cobro pendiente para la alerta "vence esta semana" | pendiente | $42.000 |
+| Pago | `PAG-1001` | 2026-08-20 · vence 2026-08-25 | Pago a proveedor por insumos de agosto | pendiente | $12.000 |
+| Pago | `PAG-1002` | 2026-09-18 · vence 2026-09-25 | Pago de mantención anulado por error en factura | anulado | $45.000 |
+| Pago | `COB-1002` | 2026-10-25 · vence 2026-11-14 | Cobro de factura de servicios de octubre | pendiente | $58.000 |
+| Pago | `PAG-1003` | 2026-11-20 · vence 2026-11-25 | Pago de arriendo de bodega de noviembre | pendiente | $33.000 |
+| Pago | `COB-1003` | 2026-11-25 · vence 2026-12-04 | Cobro de venta de servicios de noviembre | pendiente | $42.000 |
 
 Verificación de TDE-002:
 
@@ -432,6 +439,8 @@ Verificación de TDE-002:
 - Doce cuentas contables, con "IVA Débito Fiscal" e "IVA Crédito Fiscal" con sus nombres exactos.
 - Diez asientos, todos `aprobado`, balanceados y con al menos un asiento en cada uno de los cinco periodos.
 - Seis pagos o cobros: `COB-1001` pagado, `PAG-1002` anulado y cuatro pendientes; entre los pendientes existe al menos un registro visible como `vencido` y `COB-1003` con vencimiento `2026-12-04`.
+- Cada pago o cobro referencia un tercero de ejemplo: `COB-1001` → Constructora Andes SpA (`ent-1`), `PAG-1001` → Servicios del Sur SpA (`ent-4`), `PAG-1002` → Servicios del Pacífico Ltda. (`ent-2`), `COB-1002` → Comercial Andino Ltda. (`ent-5`), `PAG-1003` → Arriendos Metropolitanos SpA (`ent-3`) y `COB-1003` → Ingeniería Costera S.A. (`ent-6`). La columna Tercero y las alertas de vencimiento muestran esos nombres y nunca «—» ni «Sin entidad» para los datos de ejemplo.
+- Los seis conceptos de pago o cobro son exactamente los de `TDE-002`; reemplazarlos no altera montos, fechas ni estados.
 - Los importes están en miles o decenas de miles de pesos chilenos y se presentan sin decimales.
 - No existe un booleano `anulado` ni el campo `anuladoEn`; `vencido` se deriva cuando `status = pendiente` y `fechaVencimiento < fechaActual`.
 
@@ -716,7 +725,7 @@ Estas vistas no introducen colecciones persistentes nuevas. Se calculan en memor
 | Vista derivada | Origen | Regla de presentación |
 |---|---|---|
 | `FiltroPorPagina` | Entrada local del usuario | Cuentas: `texto` sobre código o nombre, `tipo` y `estado`, sin fechas. Periodos: `texto` sobre nombre y `estado`, sin fechas. Asientos: `texto` sobre número o glosa, `estado`, `periodo`, `fechaDesde` y `fechaHasta`. Pagos y cobros: `texto` sobre número, tercero o nota, `tipoPago`, `estado`, `fechaDesde` y `fechaHasta`. Reportes: `periodo`. Todos se combinan con AND, los rangos son inclusivos y el texto se compara sin tildes ni mayúsculas |
-| `ListadoFiltrado` | Entidades del listado y `FiltroPorPagina` | Solo registros visibles para el rol; `registros.length` y `totalCentavos` alimentan `N registro(s) · $total`; mensaje específico cuando no hay resultados |
+| `ListadoFiltrado` | Entidades del listado y `FiltroPorPagina` | Solo registros visibles para el rol; `registros.length` y `totalCentavos` alimentan `N registro(s) · $total` en asientos y pagos; cuentas y periodos muestran solo `N registro(s)` sin importe; mensaje específico cuando no hay resultados |
 | `OrdenTabla` | Columna seleccionada y sentido | Comparadores por fecha ISO, centavos y estado; no muta entidades |
 | `PaletaColores` e `IconoSeccion` | `src/contabilidad/interfaz-config.js` | Mismos tokens e íconos en menú, encabezados, mensajes y tablas |
 | `MensajeConfirmacion` | Guardado o eliminación permitida | Confirmación antes de borrar, mensaje de éxito después de guardar/borrar y ningún mensaje de éxito en fallos |
